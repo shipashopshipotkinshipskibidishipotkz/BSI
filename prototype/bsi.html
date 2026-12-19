@@ -1,0 +1,319 @@
+<div id="bsi-mini" lang="ru">
+<style>
+#bsi-mini{font:14px "Segoe UI",sans-serif;max-width:760px;margin:auto;color:light-dark(#192635,#e4edff);color-scheme:light dark}
+#bsi-mini canvas{width:100%;display:block;image-rendering:pixelated;background:#0a1a3f}
+#bsi-mini .keys,#bsi-mini .opts{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+#bsi-mini button,#bsi-mini select{font:600 13px "Segoe UI",sans-serif;border:1px solid light-dark(#bac9da,#465568);background:light-dark(#f3f7fc,#192433);color:inherit;border-radius:8px;min-height:44px;padding:0 12px}
+#bsi-mini button:enabled:hover{border-color:#209ccf}
+#bsi-mini button:disabled{opacity:.42}
+#bsi-mini #bsi-play{background:#38cfff;color:#04162f;border-color:#38cfff;min-width:94px}
+#bsi-mini label{display:flex;gap:5px;align-items:center;min-height:44px}
+</style>
+<div class="viz-dotted-background"><canvas width="320" height="170" aria-label="Дисплей BSI"></canvas></div>
+<div class="keys">
+<button class="cursor-interaction" data-key="left">‹ BACK</button>
+<button class="cursor-interaction" id="bsi-play" data-key="play">▶ PLAY</button>
+<button class="cursor-interaction" data-key="right">MENU ›</button>
+</div>
+<div class="opts">
+<button class="cursor-interaction" data-key="minus">−10 с</button>
+<button class="cursor-interaction" data-key="plus">+10 с</button>
+<select aria-label="Пример трека">
+<option>С обложкой</option><option>Без обложки</option><option>Длинное название</option><option>Без истории</option>
+</select>
+<select aria-label="Скорость переходов"><option>250 мс</option><option>Замедлить ×4</option><option>Без переходов</option></select>
+</div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('bsi-mini'),screen=root.querySelector('canvas'),out=screen.getContext('2d'),
+[example,speed]=root.querySelectorAll('select'),[left,play,right,minus,plus]=root.querySelectorAll('button')
+const names=['Главная','Воспроизведение','Медиатека','Плейлисты','Настройки']
+const ice='#47e5ff',blue='#2ec4ff',ink='#030a20',white='#f6ffff',navy='#0a1a3f'
+const pref={sky:true,bt:true,charge:true}
+let c=out,tab=0,mode=0,playing=false,position=84,beat=0,transition=null,start=0,last=performance.now()
+const clamp=t=>Math.max(0,Math.min(1,t)),clock=s=>[Math.floor(s/60),Math.floor(s%60)].map(n=>String(n).padStart(2,'0')).join(':')
+function layer(w=320,h=170){const a=document.createElement('canvas');a.width=w;a.height=h;return a}
+function box(x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h)}
+function shape(color,...p){c.fillStyle=color;c.beginPath();for(let i=0;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);c.closePath();c.fill()}
+function dot(x,y,r,col){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=col;c.fill()}
+function txt(s,x,y,size,color=white,align='left',style='bold'){
+ c.font=style+' '+size+'px Arial, sans-serif';c.textAlign=align;c.fillStyle=color;c.fillText(s,x,y)
+}
+function grad(y,h,...colors){const g=c.createLinearGradient(0,y,0,y+h);colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g}
+function star(x,y,r,col){box(x-r,y,2*r+1,1,col);box(x,y-r,1,2*r+1,col)}
+function landscape(cover){
+ const a=cover?layer(80,80):layer(),old=c;c=a.getContext('2d')
+ let seed=341,rand=n=>Math.floor((seed=seed*16807%2147483647)/2147483647*n)
+ const w=a.width,h=a.height,H=cover?52:82,X=cover?42:225,Y=cover?33:56,R=cover?18:24
+ box(0,0,w,H,cover?grad(0,H,'#551455','#fc375d','#ff9e50','#ffcd73'):grad(18,65,'#09165e','#1341b6','#068deb','#5ffaff'))
+ for(let i=0;i<w*.54;i++)box(rand(w),rand(H-8),1,1,'#ffffff95')
+ let glow=c.createRadialGradient(X,Y,R-1,X,Y,R*2.35)
+ glow.addColorStop(0,cover?'#ffcd7388':'#65ffffac');glow.addColorStop(1,'#ffffff00')
+ box(0,0,w,H,glow)
+ dot(X,Y,R,cover?grad(17,34,'#ffffcd','#ffb43d'):'#d5ffff')
+ if(cover){for(let i=0;i<5;i++)box(23,33+i*4,38,1,'#fa6050')}
+ else{
+  for(const [x,y] of [[152,34],[284,45],[176,58],[27,38],[258,26]])star(x,y,2,'#acffff')
+  for(const [x,y] of [[163,49],[273,38],[121,61]])shape('#a9ffff',x,y,x+39,y-16,x+4,y)
+ }
+ for(let i=0;i<w/4;i++)box(rand(w),H-4-rand(21),rand(w/9)+1,1,cover?'#ffe9c54a':'#aefff957')
+ const hills=cover?['#de4055','#9a2557','#411343','#180e32']:['#2883de','#1456bf','#103191','#071953']
+ hills.forEach((col,j)=>{
+ let drift=0
+ for(let x=0;x<w;x++){
+ drift=Math.min(5,Math.max(-5,drift+rand(3)-1))
+ let up=Math.floor((cover?9:13)*(1+.46*Math.sin(x*.09+j*2)+.18*Math.cos(x*.21))+drift-j*1.6)
+ up=Math.max(0,Math.floor(up*Math.min(1,Math.abs(x-X)/(R*1.6))))
+ box(x,H-up,1,up,col)
+ }})
+ box(0,H,w,h-H,cover?grad(H,28,'#ff7460','#ae1c59','#130d31'):grad(H,37,'#1ea7ff','#0a55c4','#051447'))
+ for(let i=0;i<w*2;i++){
+ let x=rand(w),y=rand(35)
+ box(x,H+y,rand(10)+1,1,rand(2)?'#ffffff3b':'#001f593d')
+ }
+ for(let i=0;i<85;i++){
+ let y=rand(33),d=6+Math.floor(y*.6)
+ box(X+rand(2*d)-d-3,H+y,rand(9)+1,1,cover?'#ffdb8fa0':'#baffffbb')
+ }
+ for(let side of [-1,1]){
+ c.save();if(side<0){c.translate(w,0);c.scale(-1,1)}
+ let width=cover?29:61
+ for(let i=0;i<width;i++){
+ let y=H+Math.floor(i*.42)+rand(3)
+ box(i,y,1,h-y,ink)
+ if(rand(5)==1){
+ let t=rand(cover?14:23)+4
+ box(i,y-t,1,t,ink)
+ for(let k=0;k<4;k++)shape(ink,i,y-t+k*3,i-1-k,y-t+6+k*3,i+2+k,y-t+6+k*3)
+ }}
+ c.restore()}
+ if(!cover){
+ for(const [x,y] of [[289,42],[266,61]]){
+ box(x,y,2,66,ink);box(x-6,y+4,15,2,ink);box(x-4,y+2,1,3,ink);box(x+6,y+2,1,3,ink)
+ for(let k of [0,4]){c.beginPath();c.moveTo(x-3,y+3+k);c.quadraticCurveTo(x+13,y+15+k,328,y-26+k);c.strokeStyle=ink;c.lineWidth=.85;c.stroke()}
+ }
+ }
+ for(const [x,y] of (cover?[[17,27],[24,24],[55,14]]:[[188,48],[198,43],[204,51]]))shape(ink,x-4,y-2,x,y,x+4,y-3,x,y+2)
+ c=old;return a
+}
+const sky=landscape(false),art=landscape(true)
+function header(i){
+ box(0,0,320,20,ink)
+ const now=new Date()
+ txt(now.toTimeString().slice(0,5),6,14,12)
+ txt(now.toLocaleDateString('ru-RU').slice(0,5),42,14,11,'#b7d4ee')
+ shape('#103678',85,0,241,0,236,20,80,20)
+ txt(names[i].toUpperCase(),160,12,11,white,'center','italic bold')
+ for(let j=0;j<5;j++)box(136+j*10,16,8,2,j===i?ice:'#5372a3')
+ if(pref.bt){
+ c.strokeStyle=ice;c.lineWidth=1.5;c.beginPath()
+ for(const p of [[248,6],[256,13],[252,16],[252,4],[256,7],[248,14]])c.lineTo(...p)
+ c.stroke()}
+ txt('82%',263,14,11)
+ box(289,5,21,10,white);box(310,8,2,4,white);box(290,6,19,8,ink);box(291,7,14,6,ice)
+ if(pref.charge)shape(ink,301,5,295,11,299,11,297,15,304,9,300,9)
+}
+function title(){return ['За горизонтом','Сигнал','Город, в котором никогда не гаснут огни ночных поездов',''][mode]}
+function artist(){return mode===1?'MIRA':'Северный свет'}
+function home(t){
+ if(pref.sky){
+ c.drawImage(sky,0,0)
+ for(let i=0;i<16;i++)box(204+i*23%36+Math.sin(t/400+i)*5,83+i*7%17,5,1,'#dbffffaa')
+ }else box(0,0,320,170,navy)
+ shape('#02134ee6',0,20,144,20,93,105,0,118)
+ for(let x=0;x<130;x+=4)for(let y=21;y<104;y+=4)if(x+y*.6<153)dot(x,y,.9,'#0763a8')
+ shape(ice,0,85,110,73,102,82,0,92)
+ c.save();c.translate(11,82);c.rotate(-.095);c.transform(1,0,-.17,1,0,0)
+ for(let j=0;j<2;j++){c.font='900 51px "Arial Black",Arial';c.lineWidth=2;c.strokeStyle=c.fillStyle=j?white:ink;c.strokeText('BSI',0,3-j*3);c.fillText('BSI',0,3-j*3)}
+ c.restore()
+ if(mode===3){box(0,111,320,45,ink);txt('Нет недавних треков',160,138,15,white,'center');return}
+ shape(blue,12,105,314,99,299,164,1,164)
+ shape(ink,9,102,310,97,296,161,0,161)
+ if(mode===1)txt('♫',37,144,38,ice,'center')
+ else c.drawImage(art,13,108,47,47)
+ txt(playing?'СЕЙЧАС ИГРАЕТ':'ПОСЛЕДНИЙ ТРЕК',70,115,10,ice)
+ marquee(title(),70,132,174,16,white,t,false)
+ txt(artist(),70,148,12,'#bed2f4')
+ txt(clock(position),242,148,12,white,'right')
+ shape(ice,262,105,301,104,290,154,251,154)
+ shape(ink,273,120,286,129,270,138)
+}
+function marquee(s,x,y,w,size,color,t,center=true){
+ c.save();c.beginPath();c.rect(x,y-size,w,size+5);c.clip();c.font='bold '+size+'px Arial'
+ let len=c.measureText(s).width
+ if(len<=w)txt(s,center?x+w/2:x,y,size,color,center?'center':'left')
+ else{
+ let dx=Math.max(0,(t-start)%((len+26)*32+1000)-1000)/32
+ for(let k=0;k<2;k++)txt(s,x-dx+k*(len+26),y,size,color)
+ }
+ c.restore()
+}
+function dancer(){
+ let f=Math.floor(beat/150)%8,s=[0,1,2,1,0,-1,-2,-1][f],b=f%2
+ c.save();c.translate(160+s*2,62+b*2);c.scale(2,2)
+ const skin='#ffd4b5',hair='#99faff',shade='#3379e8'
+ function limb(x,y,u,v,col,w){
+ c.lineWidth=w;c.strokeStyle=col;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()}
+ for(let d of [-1,1]){
+ let foot=5*d-s,kick=d*s>1?4:0
+ limb(d*2,9,foot,17-kick,ink,4);limb(d*2,9,foot,17-kick,'#6772c7',2)
+ box(foot-2,16-kick,5,2,white)
+ let y=d*s*3+2
+ limb(d*3,3,d*10,y,ink,5);limb(d*3,3,d*10,y,white,3)
+ box(d*11-1,y-1,3,3,skin)
+ box(d*9-2,-10,5,10,shade);box(d*10-2-s,-3,4,8,hair)
+ }
+ box(-4,1,9,8,white);box(-5,8,11,3,ink);box(-5,10,11,1,ice);box(0,3,2,5,shade)
+ box(-8,-12,17,12,ink);box(-6,-14,13,16,hair);box(-7,-8,15,8,skin);box(-5,0,11,2,skin)
+ box(-7,-11,15,5,hair);box(-5,-15,11,2,hair);box(-2,-8,3,4,hair)
+ for(let d of [-1,1]){
+ box(d*3,-5,2,3,ink);box(d*3,-5,1,1,white);box(d*5,-2,2,1,'#ff838a')
+ box(d*8-1,-9,3,8,ink);box(d*8,-7,1,4,'#ff6286')
+ }
+ box(0,-1,2,1,ink);box(-4,-12,6,1,white)
+ c.restore()
+}
+function pattern(){
+ box(0,0,320,170,grad(20,150,'#092567','#081947','#03091e'))
+ for(let side of [-1,1]){
+ c.save();if(side<0){c.translate(320,0);c.scale(-1,1)}
+ shape('#1041ac',0,20,104,20,0,93)
+ shape('#0f71dc',0,20,65,20,0,57)
+ shape(ice,0,50,59,25,0,56)
+ shape('#0c3896',0,115,98,78,0,134)
+ shape('#0e69c6',0,127,82,88,0,132)
+ for(let x=1;x<110;x+=5)for(let y=21;y<150;y+=5)if(y<52||y>86)dot(x,y,1.35*(1-x/116),'#55dcff77')
+ c.restore()
+ }
+}
+function player(t){
+ pattern()
+ if(mode===3){txt('Нет активного трека',160,83,16,white,'center');txt('PLAY   /   Выбрать музыку',160,105,12,ice,'center');return}
+ for(let d of [-1,1])for(let i=0;i<24;i++){
+ let h=playing?2+Math.round((1-i/27)*(10+8*Math.sin(i*1.6+beat/143)+6*Math.cos(i*.54+beat/252))):1+i%3
+ box(159+d*(51+i*4),62-h,2,2*h+1,i<11?ice:blue)
+ }
+ if(mode===1)dancer()
+ else{
+ shape(ice,124,23,207,21,196,102,113,104)
+ box(119,21,82,82,ink);c.drawImage(art,120,22)
+ }
+ if(!playing){box(77,50,26,24,ink);box(84,55,4,14,white);box(92,55,4,14,white)}
+ marquee(title(),15,118,290,16,white,t)
+ txt(artist(),160,133,13,ice,'center')
+ txt(mode===1?'Радиоволны':'Тихий океан',160,146,11,'#c7d7f0','center','normal')
+ txt(clock(position),7,164,12);txt('03:42',313,164,12,white,'right')
+ let x=47+Math.round(position/222*226)
+ box(47,158,226,4,'#354874');box(47,158,x-47,4,blue)
+ shape(white,x,155,x+5,160,x,165,x-5,160)
+}
+function list(i){
+ pattern()
+ const rows=[['Внутренняя память','microSD','Все треки','Альбомы'],['Избранное','Текущая очередь','Ночные поездки','Утренний микс'],['Анимация вкладок','Оформление BSI','Звук и эквалайзер','Bluetooth']][i-2]
+ rows.forEach((s,j)=>{
+ let y=31+j*33,col=j?white:ink
+ shape(j?ink:ice,20,y,307,y,300,y+28,13,y+28)
+ txt('0'+(j+1),28,y+19,12,j?blue:navy)
+ txt(s,58,y+19,14,col)
+ txt(i===4&&!j?(speed.selectedIndex===2?'Выкл':'Вкл'):'›',287,y+19,14,col,'right')
+ })
+}
+const prev=layer(),next=layer()
+function draw(a,i,t){
+ c=a.getContext('2d');c.imageSmoothingEnabled=false;c.textAlign='left'
+ if(i===0)home(t);else if(i===1)player(t);else list(i)
+ header(i)
+}
+function slide(t){
+ const {dir,from,time,rate}=transition,ms=(t-time)/rate
+ if(ms>=250){transition=null;return}
+ draw(prev,from,t);c=out;c.save()
+ const p=clamp((ms-45)/120),q=p*p*(3-2*p),x=-36+392*q
+ c.translate(dir===1?0:320,0);c.scale(dir,1)
+ function pane(a,dx){
+ c.save();c.translate(Math.round(dx),0)
+ if(dir===-1){c.translate(320,0);c.scale(-1,1)}
+ c.drawImage(a,0,0);c.restore()}
+ box(0,0,320,170,ink)
+ pane(prev,q*320)
+ c.save();shape(ink,-40,0,x+36,0,x-36,170,-40,170);c.clip()
+ pane(next,(q-1)*320);c.restore()
+ function slash(cx,w,col){shape(col,cx+36,0,cx+36+w,0,cx-36+w,170,cx-36,170)}
+ slash(x-12,20,ice);slash(x-4,5,white);slash(x+12,3,blue)
+ if(ms<45){const z=400*ms/45-40;slash(z-16,16,ice);slash(z,4,white)}
+ c.restore()
+ if(ms>=120){
+ let u=clamp((ms-120)/100),v=clamp((ms-220)/30)
+ c.save();c.translate(160+dir*(-340*(1-u)**3+19*Math.sin(Math.PI*u)),85-82*v);c.rotate(-.12*dir);c.scale(1-v*.85,1-v*.85)
+ shape(ice,-144,-19,153,-19,140,21,-154,21);shape(ink,-138,-24,149,-24,135,15,-149,15)
+ txt(names[tab].toUpperCase(),0,4,24,white,'center','italic bold');c.restore()
+ }
+}
+function render(t){
+ draw(next,tab,t)
+ if(transition)slide(t)
+ if(!transition)out.drawImage(next,0,0)
+}
+function sync(){
+ left.disabled=tab===0;right.disabled=tab===4
+ minus.disabled=plus.disabled=mode===3||tab>1
+ screen.classList.toggle('cursor-interaction',tab<2)
+ play.disabled=tab===3
+ play.textContent=tab===4?'Анимация':tab===2?'Выбрать':tab===1&&playing?'Ⅱ Пауза':'▶ PLAY'
+ screen.setAttribute('aria-label','BSI — '+names[tab])
+}
+function go(to){
+ if(to===tab||to<0||to>4)return
+ if(speed.selectedIndex!==2)transition={dir:Math.sign(to-tab),from:tab,time:performance.now(),rate:speed.selectedIndex?4:1}
+ tab=to;start=performance.now()
+}
+function act(key){
+ transition=null
+ if(key==='left'||key==='right')go(tab+(key==='right'?1:-1))
+ else if(key==='play'){
+ if(tab===4)speed.selectedIndex=speed.selectedIndex===2?0:2
+ else if(tab===2){mode=example.selectedIndex=0;position=0;playing=true;go(1)}
+ else if(tab<2){
+ if(mode===3)go(2)
+ else{playing=tab===0||!playing;go(1)}
+ }
+ }else if(mode!==3&&tab<2)position=Math.max(0,Math.min(222,position+(key==='plus'?10:-10)))
+ sync();render(performance.now())
+}
+root.querySelectorAll('button').forEach(b=>b.onclick=()=>act(b.dataset.key))
+screen.onclick=e=>{
+ const r=screen.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*170/r.height
+ if(tab===1&&mode!==3&&y>=149){
+ transition=null;position=222*clamp((x-47)/226);render(performance.now())
+ }else if(tab<2)act('play')
+}
+example.onchange=()=>{
+ mode=example.selectedIndex;start=performance.now();transition=null
+ if(mode===3)playing=false
+ if(tab>1)tab=1
+ position=84;sync();render(start)
+}
+speed.onchange=()=>{transition=null;render(performance.now())}
+document.addEventListener('keydown',e=>{
+ if(e.metaKey||e.ctrlKey||e.altKey)return
+ if(e.target.tagName==='SELECT'&&!['ArrowLeft','ArrowRight'].includes(e.key))return
+ let key={ArrowLeft:'left',ArrowRight:'right',' ':'play',ArrowUp:'plus',ArrowDown:'minus'}[e.key]
+ if(key){e.preventDefault();act(key)}
+})
+let painted=0
+function frame(t){
+ const delta=Math.max(0,t-last);last=t
+ if(playing){beat+=delta;position+=delta/1000;if(position>=222){position=0;playing=false;sync()}}
+ if(transition||t-painted>=32){render(t);painted=t}
+ requestAnimationFrame(frame)
+}
+sync();render(0);requestAnimationFrame(frame)
+if(globalThis.Tweak){
+ const tweak=new Tweak({container:root,onChange:()=>render(performance.now())})
+ tweak.addToggle(pref,'sky',{label:'Фон побережья'})
+ tweak.addToggle(pref,'bt',{label:'Bluetooth'})
+ tweak.addToggle(pref,'charge',{label:'Зарядка'})
+}
+})()
+</script>
