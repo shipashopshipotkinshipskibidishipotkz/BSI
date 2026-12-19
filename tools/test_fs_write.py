@@ -527,7 +527,8 @@ def screenshot():
                            os.path.join(ROOT, 'firmware/services/screenshot.c'),
                            os.path.join(ROOT, 'firmware/services/fs_target.c'), os.path.join(ROOT, 'firmware/services/fs_write_ext.c'),
                            os.path.join(ROOT, 'firmware/services/fs_write_host.c')] +
-                          [os.path.join(d, f) for f in ('display.c', 'text_stub.c', 'font.c', 'font8x8.c',
+                          [os.path.join(d, f) for f in ('display.c', 'text.c', 'icons.c', 'fonts/icons_data.c',
+                                                       'fonts/fonts_s8.c', 'font.c', 'font8x8.c',
                                                         'panel_init_rknanoc.c', 'panel_io_sim.c')])
     img = os.path.join(T, 'shot.img')
     build(img, fixture(1))

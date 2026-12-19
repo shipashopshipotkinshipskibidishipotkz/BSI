@@ -169,15 +169,15 @@ static void test_ops(void)
     CHECK(panel_io_sim_pixel(52, 52) == 0x0000);       /* (12 x 12) */
     CHECK(panel_io_sim_pixel(149, 100) == 0xF800);     /* half the bar */
     CHECK(panel_io_sim_pixel(150, 100) != 0xF800);
-    {                                                  /* the 'H' cell: only fg and bg, both */
+    {                                                  /* S8 stub blends the first 6 columns and column 7 of Hi */
         int fg = 0, bg = 0;
 
         for (int y = 0; y < 8; y++)
             for (int x = 200; x < 208; x++) {
-                fg += panel_io_sim_pixel(x, y) == 0xFFFF;
+                fg += panel_io_sim_pixel(x, y) == blend(0x001F, 0xFFFF);
                 bg += panel_io_sim_pixel(x, y) == 0x001F;
             }
-        CHECK(fg > 8 && bg > 8 && fg + bg == 64);
+        CHECK(fg == 12 && bg == 52);
     }
     CHECK(panel_io_sim_overflow() == 0);
 
@@ -220,7 +220,7 @@ static void test_overflow(void)
         snprintf(s, sizeof s, "%03d the quick brown fox jumps over the lazy dog", i);
         display_draw_text(0, (i % 20) * 8, s, 0xFFFF, 0);   /* the same rows again and again */
     }
-    CHECK(display_op_count() == 21);                          /* the clear + one per row */
+    CHECK(display_op_count() == 1 + 2 * 20);  /* clear + background and S8 text per row */
     panel_io_sim_reset();
     display_flush_rows(0, DISPLAY_H - 1);
     snapshot(snap_a);

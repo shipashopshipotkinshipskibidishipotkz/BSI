@@ -170,6 +170,9 @@ static void test_ppm_render(const char *path)
     display_clear(bg);
     display_draw_text(4, 4, "ReChord 0.9.2", FG, bg);
 
+    /* S8 uses two operations per cell. Flush the header separately. */
+    display_flush_rows(0, 23);
+    display_clear(bg);
     /* Full printable-ASCII sheet, 32 glyph cells per row. */
     for (i = 0; i < FONT_GLYPH_COUNT; i++) {
         cell[0] = (char)(FONT_FIRST_CODE + i);
@@ -177,7 +180,7 @@ static void test_ppm_render(const char *path)
         display_draw_text(4 + (i % SHEET_COLS) * 9,
                           24 + (i / SHEET_COLS) * 9, cell, FG, bg);
     }
-    display_flush_rows(0, DISPLAY_H - 1);
+    display_flush_rows(24, DISPLAY_H - 1);
     CHECK(panel_io_sim_overflow() == 0);
 
     /* Visual artifact for humans (and CI inspection). */

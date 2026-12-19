@@ -509,9 +509,9 @@ int main(int argc, char **argv)
 
     test_utf8();
     test_not_loaded();
-    CHECK(text_fonts_init(rechord_fonts_blob, rechord_fonts_len) == 4);
+    CHECK(text_fonts_init(rechord_fonts_blob, rechord_fonts_len) == 5);
     CHECK(text_font_loaded(&font_b13) && text_font_loaded(&font_m13) && text_font_loaded(&font_t17) &&
-          text_font_loaded(&font_d28));
+          text_font_loaded(&font_d28) && text_font_loaded(&font_px));
     CHECK(text_line_h(&font_b13) == 22 && text_base(&font_b13) == 15 && text_line_h(&font_t17) == 20);
     test_goldens(gdir, outdir);
     test_deva(deva);

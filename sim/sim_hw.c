@@ -358,7 +358,7 @@ void usb_dwc2_idle_tick(void) { }
 void usb_dwc2_park(void) { }
 void usb_dwc2_stop(void) { }
 void usb_regs_read(uint32_t r[10]) { memset(r, 0, 10 * sizeof r[0]); }
-int usb_msc_run(const usb_lun_t *luns, unsigned nluns, int (*user_exit)(void),
+int usb_msc_run(usb_lun_t *luns, unsigned nluns, int (*user_exit)(void),
                 uint32_t *rd_sectors, uint32_t *wr_sectors)
 {
     const char *cmd = g_sim_usb_cmd;
