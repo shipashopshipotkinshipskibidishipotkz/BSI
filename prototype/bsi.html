@@ -29,7 +29,7 @@
 const root=document.getElementById('bsi-mini'),screen=root.querySelector('canvas'),out=screen.getContext('2d'),
 [example,speed]=root.querySelectorAll('select'),[left,play,right,minus,plus]=root.querySelectorAll('button')
 const names=['Главная','Воспроизведение','Медиатека','Плейлисты','Настройки']
-const ice='#97e5c4',muted='#a5b5b1',ink='#0b1011',white='#eff6f4',navy=ink,blue=ice
+const ice='#97e5c4',muted='#a5b5b1',ink='#0b1011',white='#eff6f4'
 const pref={sky:false,bt:true,charge:true}
 let c=out,tab=0,mode=0,playing=false,position=84,beat=0,transition=null,start=0,last=performance.now()
 const clamp=t=>Math.max(0,Math.min(1,t)),clock=s=>[Math.floor(s/60),Math.floor(s%60)].map(n=>String(n).padStart(2,'0')).join(':')
@@ -98,42 +98,54 @@ function landscape(cover){
  c=old;return a
 }
 const sky=landscape(false),art=landscape(true)
+const surface='#172324',rule='#304041'
+const tracks=[
+ ['FLAC','24 бит · 96 кГц','2840 кбит/с','Прилив','07'],
+ ['MP3','44,1 кГц','320 кбит/с','Эфир','08'],
+ ['FLAC','16 бит · 44,1 кГц','962 кбит/с','За горизонтом','09']
+]
 function header(i,to=i,q=0){
- box(0,0,320,24,ink)
- const now=new Date()
- txt(now.toTimeString().slice(0,5),10,16,12)
- txt(now.toLocaleDateString('ru-RU').slice(0,5),48,16,11,muted)
+ box(0,0,320,26,ink);box(0,0,26,26,surface);box(0,25,320,1,rule)
  c.save()
- c.globalAlpha=1-clamp(q*2)
- txt(names[i],160,15,12,white,'center','normal')
- c.globalAlpha=clamp(q*2-1)
- txt(names[to],160,15,12,white,'center','normal')
+ for(const [j,opacity] of [[i,1-clamp(q*2)],[to,clamp(q*2-1)]]){
+  c.globalAlpha=opacity
+  txt(['⌂','♫','≡','☷','⚙'][j],13,19,17,ice,'center')
+  txt(j===1?'Плеер':names[j],34,18,14)
+ }
  c.restore()
- for(let j=0;j<5;j++)box(143+j*8,20,2,2,'#41504e')
- box(141+8*(i+(to-i)*q),20,6,2,ice)
+ if(mode!==3){
+  if(playing)shape(ice,131,7,131,19,140,13)
+  else{box(131,8,3,10,muted);box(136,8,3,10,muted)}
+ }
  if(pref.bt){
- c.strokeStyle=ice;c.lineWidth=1.4;c.beginPath()
- for(const p of [[246,8],[254,15],[250,18],[250,6],[254,9],[246,16]])c.lineTo(...p)
- c.stroke()}
- txt('82%',261,16,11)
- box(287,7,21,10,muted);box(308,10,2,4,muted);box(288,8,19,8,ink);box(289,9,14,6,ice)
- if(pref.charge)shape(ink,299,7,293,13,297,13,295,17,302,11,298,11)
+  c.strokeStyle=ice;c.lineWidth=1.5;c.beginPath()
+  for(const p of [[149,9],[157,16],[153,19],[153,7],[157,10],[149,17]])c.lineTo(...p)
+  c.stroke()
+ }else txt('HP',153,17,10,ice,'center')
+ txt('−24 дБ',166,17,12)
+ txt(new Date().toTimeString().slice(0,5),214,17,12,muted)
+ txt('82%',258,17,11)
+ box(289,8,21,10,muted);box(310,11,2,4,muted);box(290,9,19,8,ink);box(291,10,14,6,ice)
+ if(pref.charge)shape(ink,301,8,295,14,299,14,297,18,304,12,300,12)
 }
 function title(){return ['За горизонтом','Сигнал','Город, в котором никогда не гаснут огни ночных поездов',''][mode]}
 function artist(){return mode===1?'MIRA':'Северный свет'}
 function home(t){
  box(0,0,320,170,ink)
  if(pref.sky){c.drawImage(sky,0,0);box(0,24,320,146,'#080e10dd')}
- if(mode===3){txt('Нет недавних треков',160,98,15,muted,'center','normal');return}
- txt(playing?'Сейчас играет':'Продолжить',17,49,12,ice,'left','normal')
- txt('BSI',303,49,11,muted,'right')
- if(mode===1){box(17,61,64,64,'#152223');txt('♫',49,104,30,ice,'center')}
- else c.drawImage(art,17,61,64,64)
- marquee(title(),95,80,209,17,white,t,false)
- txt(artist(),95,99,13,muted,'left','normal')
- txt(clock(position)+'  /  03:42',95,121,11,muted,'left','normal')
- dot(285,109,15,ice);shape(ink,282,103,291,109,282,115)
- box(17,143,286,2,'#303a3a');box(17,143,Math.round(286*position/222),2,ice)
+ txt(new Date().toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'long'}),10,46,13,ice)
+ txt('microSD   18,6 ГБ свободно',310,46,11,muted,'right')
+ box(10,55,300,1,rule)
+ if(mode===3){txt('Нет недавних треков',160,102,15,white,'center');txt('PLAY   /   Выбрать музыку',160,125,12,ice,'center');return}
+ if(mode===1)dancer(10,65,84)
+ else c.drawImage(art,10,65,84,84)
+ txt(playing?'Сейчас играет':'Продолжить',106,76,12,ice)
+ txt(tracks[mode][0],310,76,11,muted,'right')
+ marquee(title(),106,99,204,17,white,t,false)
+ txt(artist(),106,117,13,muted,'left','normal')
+ txt(clock(position)+'  /  03:42',106,144,13)
+ txt(tracks[mode][4]+' / 24',310,144,12,muted,'right')
+ box(10,158,300,3,rule);box(10,158,Math.round(300*position/222),3,ice)
 }
 function marquee(s,x,y,w,size,color,t,center=true){
  c.save();c.beginPath();c.rect(x,y-size,w,size+5);c.clip();c.font='bold '+size+'px Arial'
@@ -145,97 +157,71 @@ function marquee(s,x,y,w,size,color,t,center=true){
  }
  c.restore()
 }
-// Original four-shade sprite. Stippling follows the moving parts.
-function dancer(){
- const f=Math.floor(beat/90)%16,s=Math.round(2*Math.sin(f*Math.PI/8)),b=Math.round(1-Math.cos(f*Math.PI/4))
- const shadow='#183d37',mid='#377e69',lit='#75d4a9',hi='#c1ffda'
- c.save();c.translate(160+s,26+b)
- function tile(x,y,w,h,col){box(x,y,w,h,col);box(-x-w,y,w,h,col)}
- for(const d of [-1,1]){
- c.save();c.scale(d,1)
- const kick=Math.max(0,s*d)*2
- box(4,58,7,14-kick,mid);box(5,59,3,10-kick,hi)
- box(4,64-kick,7,6,shadow);box(4,65-kick,7,1,lit)
- box(4,70-kick,10,4,mid);box(4,73-kick,11,1,hi);box(11,71-kick,2,1,lit)
- // Layered sleeves and raised hands
- const lift=3*s*d
- for(let j=0;j<12;j++){
- let y=41+Math.round(j*lift/10)-Math.max(0,j-6)
- box(11+j,y,1,10,shadow);box(11+j,y,1,2,lit);box(11+j,y+3,1,4,mid)
- }
- box(21,33+lift,5,7,lit);box(22,31+lift,2,6,hi);box(20,36+lift,2,3,hi)
- box(19,39+lift,7,4,shadow);box(20,40+lift,5,1,hi)
- c.restore()
- }
- box(-13,38,26,20,mid);box(-12,39,24,14,lit)
- tile(9,43,3,10,mid);tile(6,47,3,2,shadow)
- box(-1,43,2,13,shadow);box(-13,54,26,4,shadow)
- for(let x=-12;x<13;x+=3)box(x,55,1,2,lit)
- box(-14,58,28,4,shadow);tile(8,58,2,4,mid);box(-14,61,28,1,lit)
- box(-10,36,20,5,shadow);box(-6,40,12,2,mid);tile(4,41,1,6,hi)
- for(let y=42;y<54;y++)for(let x=2+y%2;x<12;x+=2){
-  if(x+y>55)tile(x,y,1,1,mid)
-  if(x+y>61)tile(x,y,1,1,shadow)
- }
- tile(2,42,1,10,hi);tile(5,51,5,1,shadow)
- box(6,44,4,4,shadow);box(7,45,2,2,hi)
- box(-5,32,10,8,mid);box(-3,34,6,5,lit)
- c.translate(s,-b)
- // Twin braided loops, headphones, fringe
- for(let j=0;j<6;j++){
- const x=17+(j<3?j:5-j)
- tile(x,17+j*4,5,5,shadow);tile(x+1,17+j*4,3,2,mid);tile(x+1,17+j*4,1,1,hi)
- }
- for(const [w,y,h,col] of [[8,0,2,lit],[12,2,3,lit],[15,5,4,mid],[17,9,18,mid],[15,26,5,shadow],[12,31,3,shadow],[8,34,2,lit],[5,36,1,hi]])box(-w,y,2*w,h,col)
- box(-12,16,24,14,hi);box(-10,30,20,3,hi);box(-7,33,14,2,hi)
- tile(11,17,2,10,lit)
- for(let x=-13;x<14;x++){
- const n=14+Math.round(3*Math.cos(.83*x))+Math.floor(Math.abs(x)/4)
- box(x,5,1,n-5,mid);box(x,6+Math.floor(x*x/32),1,2,lit)
- if(x%4===0)box(x,10,1,n-10,shadow)
- }
- tile(4,7,3,1,hi);tile(12,10,2,8,lit)
- tile(15,13,4,15,ink);tile(16,14,4,12,lit);tile(17,16,3,8,shadow)
- tile(18,18,1,4,hi);tile(13,9,3,2,hi)
- tile(4,21,6,2,ink);tile(9,20,2,2,ink)
- if(f!==12){tile(4,22,5,6,shadow);tile(5,22,3,4,ink);tile(5,22,2,2,hi);tile(5,26,3,1,lit)}
- tile(8,29,3,1,mid);box(-1,31,3,1,shadow)
- for(let x=0;x<14;x++){
-  const y=6+Math.floor(x*x/32)
-  tile(x,y-2-x%2,1,1,lit);tile(x,y+2+x%2,1,1,lit)
-  if(x%3===0)tile(x,y+4,1,2,shadow)
- }
- for(let x=0;x<11;x++){
-  tile(x,16+x%2,1,1,lit)
-  if(x>5)tile(x,28+x%2*2,1,1,lit)
- }
- tile(14,12,1,9,shadow);tile(10,23,1,1,mid)
- box(-10,11,7,1,hi);box(-9,10,1,3,hi)
- box(-11,13,6,1,lit)
+// Monospaced ASCII frames share the playback clock, including pause.
+function dancer(x,y,size){
+ const f=Math.floor(beat/180)%8,lean=[0,-1,-1,0,0,1,1,0][f]
+ const eyes=f===3?'-.-':f===6?'^.^':'o.o'
+ const lines=[
+  "    .:::::::.    ",
+  "  .:'       ':.  ",
+  " // /\\.../\\ \\\\ ",
+  ".||/  ' '  \\||.",
+  "[:(  "+eyes+"  ):]",
+  "[:| .  v  . |:]",
+  " ':.>.___.<.:' ",
+  lean<0?" \\.._/:::\\_..  ":lean>0?"  .._/:::\\_../ ":"  ._/:::\\_.  ",
+  lean<0?"  ' /.:#:.\\  ' ":"  ' /.:#:.\\ '  ",
+  "    |:...:|    ",
+  "    '-----'    ",
+  lean<0?"  ._/  |   ":lean>0?"   |  \\_.  ":"  /   \\  ",
+  lean<0?"       L.. ":lean>0?" ..J       ":" ._J   L_. "
+ ]
+ box(x,y,size,size,surface)
+ c.save();c.translate(x+size/2,y);c.scale(size/112,size/112)
+ c.font='bold 11px Consolas, monospace';c.textAlign='center'
+ lines.forEach((line,j)=>{
+  c.fillStyle=j===4||j===5?white:j===0||j===12?muted:ice
+  c.fillText(line,j<7?lean*3:0,9+j*8+(j<10&&f%2?2:0))
+ })
  c.restore()
 }
+const seekX=35,seekWidth=277
 function player(t){
  box(0,0,320,170,ink)
  if(mode===3){txt('Нет активного трека',160,83,16,white,'center');txt('PLAY   /   Выбрать музыку',160,105,12,ice,'center');return}
- if(mode===1)dancer()
- else c.drawImage(art,123,27,74,74)
- if(!playing){box(211,60,3,10,muted);box(217,60,3,10,muted)}
- marquee(title(),15,118,290,16,white,t)
- txt(artist(),160,133,13,ice,'center','normal')
- txt(mode===1?'Радиоволны':'Тихий океан',160,146,11,muted,'center','normal')
- txt(clock(position),9,164,11);txt('03:42',311,164,11,white,'right')
- let x=47+Math.round(position/222*226)
- box(47,159,226,2,'#354442');box(47,159,x-47,2,ice);dot(x,160,3,ice)
+ const [codec,format,rate,nextSong,num]=tracks[mode]
+ box(0,26,26,144,surface);box(0,26,26,28,ice)
+ txt('♫',13,46,16,ink,'center')
+ for(let j=0;j<3;j++){box(6,64+j*4,j===2?9:14,2,muted);box(6,92+j*4,2,2,muted);box(10,92+j*4,10,2,muted)}
+ txt(num,13,137,12,ice,'center');box(6,143,14,1,rule);txt('24',13,158,11,muted,'center')
+ if(mode===1)dancer(204,32,108)
+ else c.drawImage(art,204,32,108,108)
+ marquee(title(),35,49,161,17,white,t,false)
+ txt(artist(),35,67,14,ice)
+ txt(mode===1?'Радиоволны':'Тихий океан',35,83,13,muted,'left','normal')
+ txt(codec+'   '+format,35,100,11,white)
+ txt(rate,35,114,11,muted)
+ txt(clock(position),34,139,24)
+ txt('/  03:42',103,138,13,muted)
+ const w=Math.round(position/222*seekWidth)
+ box(seekX,146,seekWidth,3,rule);box(seekX,146,w,3,ice);dot(seekX+w,147,3,ice)
+ txt('Далее',35,164,11,ice);txt(nextSong,76,164,11)
+ txt('−'+clock(Math.ceil(222-position)),312,164,11,muted,'right')
 }
 function list(i){
- box(0,0,320,170,ink)
- const rows=[['Внутренняя память','microSD','Все треки','Альбомы'],['Избранное','Текущая очередь','Ночные поездки','Утренний микс'],['Анимация вкладок','Оформление BSI','Звук и эквалайзер','Bluetooth']][i-2]
- rows.forEach((s,j)=>{
- let y=31+j*33,col=j?white:ink
- box(14,y,292,28,j?ink:ice)
- txt('0'+(j+1),28,y+19,12,j?muted:navy)
- txt(s,58,y+19,14,col)
- txt(i===4&&!j?(speed.selectedIndex===2?'Выкл':'Вкл'):'›',287,y+19,14,col,'right')
+ box(0,0,320,170,ink);box(0,26,26,144,surface)
+ const rows=[
+  [['Внутренняя память','512 МБ'],['microSD','64 ГБ'],['Все треки','1 248'],['Альбомы','96'],['Исполнители','73']],
+  [['Избранное','42'],['Текущая очередь',mode===3?'Пусто':tracks[mode][4]+' / 24'],['Ночные поездки','36'],['Утренний микс','18'],['Недавние',mode===3?'Пусто':'20']],
+  [['Анимация вкладок',['250 мс','1 с','Выкл'][speed.selectedIndex]],['Оформление','BSI'],['Эквалайзер','Выкл'],['Bluetooth',pref.bt?'Подключено':'Выкл'],['Питание',pref.charge?'Зарядка · 82%':'82%']]
+ ][i-2]
+ rows.forEach(([label,value],j)=>{
+  const y=28+j*28
+  if(!j){box(0,y,26,28,ice);box(27,y,293,28,surface)}
+  txt(String(j+1),13,y+19,12,j?muted:ink,'center')
+  txt(label,35,y+19,14,white,'left',j?'normal':'bold')
+  txt(value,296,y+19,12,j?muted:ice,'right')
+  txt('›',310,y+19,15,j?muted:ice,'center')
  })
 }
 const prev=layer(),next=layer()
@@ -289,8 +275,8 @@ function act(key){
 root.querySelectorAll('button').forEach(b=>b.onclick=()=>act(b.dataset.key))
 screen.onclick=e=>{
  const r=screen.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*170/r.height
- if(tab===1&&mode!==3&&y>=149){
- transition=null;position=222*clamp((x-47)/226);render(performance.now())
+ if(tab===1&&mode!==3&&y>=141&&y<=154){
+ transition=null;position=222*clamp((x-seekX)/seekWidth);render(performance.now())
  }else if(tab<2)act('play')
 }
 example.onchange=()=>{

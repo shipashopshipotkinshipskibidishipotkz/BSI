@@ -23,7 +23,8 @@ if(process.env.BSI_PREVIEW){
  }
  await capture(25);await key('Space');await capture(33)
  await page.locator('select').first().selectOption({index:1});await capture(72)
- await key('ArrowLeft');await capture(9)
+ for(let i=0;i<3;i++){await key('ArrowRight');await capture(32)}
+ for(let i=0;i<4;i++){await key('ArrowLeft');await capture(8)}
  fs.writeFileSync('.work/preview.json',JSON.stringify(frames))
  await page.reload()
 }
@@ -42,6 +43,10 @@ await key("ArrowRight");await key("Space");await tick(60)
 let a=await snap();await tick(500);assert.equal(a===await snap(),true)
 await key("Space");await tick(310);assert.notEqual(a===await snap(),true)
 await key("Space");await tick(40);a=await snap();await key("ArrowUp");assert.notEqual(a===await snap(),true)
+const rect=await page.locator('canvas').boundingBox()
+const seek=f=>page.mouse.click(rect.x+(35+277*f)*rect.width/320,rect.y+147*rect.height/170)
+await seek(.25);a=await snap();await seek(.75);assert.notEqual(a,await snap())
+await seek(.25);assert.equal(a,await snap())
 await page.locator("select").first().selectOption({index:2})
 await tick(100);a=await snap();await tick(2000);assert.notEqual(a===await snap(),true)
 await page.locator("select").first().selectOption({index:3})
