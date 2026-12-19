@@ -1,7 +1,7 @@
 <div id="bsi-mini" lang="ru">
 <style>
 #bsi-mini{font:14px "Segoe UI",sans-serif;max-width:760px;margin:auto;color:light-dark(#192635,#e4edff);color-scheme:light dark}
-#bsi-mini canvas{width:100%;display:block;image-rendering:pixelated;background:#0a1a3f}
+#bsi-mini canvas{width:100%;display:block;image-rendering:pixelated;background:#0b1011}
 #bsi-mini .keys,#bsi-mini .opts{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
 #bsi-mini button,#bsi-mini select{font:600 13px "Segoe UI",sans-serif;border:1px solid light-dark(#bac9da,#465568);background:light-dark(#f3f7fc,#192433);color:inherit;border-radius:8px;min-height:44px;padding:0 12px}
 #bsi-mini button:enabled:hover{border-color:#209ccf}
@@ -98,13 +98,19 @@ function landscape(cover){
  c=old;return a
 }
 const sky=landscape(false),art=landscape(true)
-function header(i){
+function header(i,to=i,q=0){
  box(0,0,320,24,ink)
  const now=new Date()
  txt(now.toTimeString().slice(0,5),10,16,12)
  txt(now.toLocaleDateString('ru-RU').slice(0,5),48,16,11,muted)
+ c.save()
+ c.globalAlpha=1-clamp(q*2)
  txt(names[i],160,15,12,white,'center','normal')
- for(let j=0;j<5;j++)box(141+j*8,20,j===i?6:3,2,j===i?ice:'#41504e')
+ c.globalAlpha=clamp(q*2-1)
+ txt(names[to],160,15,12,white,'center','normal')
+ c.restore()
+ for(let j=0;j<5;j++)box(143+j*8,20,2,2,'#41504e')
+ box(141+8*(i+(to-i)*q),20,6,2,ice)
  if(pref.bt){
  c.strokeStyle=ice;c.lineWidth=1.4;c.beginPath()
  for(const p of [[246,8],[254,15],[250,18],[250,6],[254,9],[246,16]])c.lineTo(...p)
@@ -139,11 +145,11 @@ function marquee(s,x,y,w,size,color,t,center=true){
  }
  c.restore()
 }
-// Original two-tone terminal sprite. One grid unit equals a display pixel.
+// Original four-shade sprite. Stippling follows the moving parts.
 function dancer(){
- const f=Math.floor(beat/145)%8,s=[0,1,2,1,0,-1,-2,-1][f],b=f%2
+ const f=Math.floor(beat/90)%16,s=Math.round(2*Math.sin(f*Math.PI/8)),b=Math.round(1-Math.cos(f*Math.PI/4))
  const shadow='#183d37',mid='#377e69',lit='#75d4a9',hi='#c1ffda'
- c.save();c.translate(160+s,27+b)
+ c.save();c.translate(160+s,26+b)
  function tile(x,y,w,h,col){box(x,y,w,h,col);box(-x-w,y,w,h,col)}
  for(const d of [-1,1]){
  c.save();c.scale(d,1)
@@ -167,7 +173,14 @@ function dancer(){
  for(let x=-12;x<13;x+=3)box(x,55,1,2,lit)
  box(-14,58,28,4,shadow);tile(8,58,2,4,mid);box(-14,61,28,1,lit)
  box(-10,36,20,5,shadow);box(-6,40,12,2,mid);tile(4,41,1,6,hi)
- c.translate(s,-b*2)
+ for(let y=42;y<54;y++)for(let x=2+y%2;x<12;x+=2){
+  if(x+y>55)tile(x,y,1,1,mid)
+  if(x+y>61)tile(x,y,1,1,shadow)
+ }
+ tile(2,42,1,10,hi);tile(5,51,5,1,shadow)
+ box(6,44,4,4,shadow);box(7,45,2,2,hi)
+ box(-5,32,10,8,mid);box(-3,34,6,5,lit)
+ c.translate(s,-b)
  // Twin braided loops, headphones, fringe
  for(let j=0;j<6;j++){
  const x=17+(j<3?j:5-j)
@@ -185,9 +198,20 @@ function dancer(){
  tile(15,13,4,15,ink);tile(16,14,4,12,lit);tile(17,16,3,8,shadow)
  tile(18,18,1,4,hi);tile(13,9,3,2,hi)
  tile(4,21,6,2,ink);tile(9,20,2,2,ink)
- if(f!==6){tile(4,22,5,6,shadow);tile(5,22,3,4,ink);tile(5,22,2,2,hi);tile(5,26,3,1,lit)}
+ if(f!==12){tile(4,22,5,6,shadow);tile(5,22,3,4,ink);tile(5,22,2,2,hi);tile(5,26,3,1,lit)}
  tile(8,29,3,1,mid);box(-1,31,3,1,shadow)
- for(let y=1;y<37;y+=3)box(-15,y,30,1,'#0718121a')
+ for(let x=0;x<14;x++){
+  const y=6+Math.floor(x*x/32)
+  tile(x,y-2-x%2,1,1,lit);tile(x,y+2+x%2,1,1,lit)
+  if(x%3===0)tile(x,y+4,1,2,shadow)
+ }
+ for(let x=0;x<11;x++){
+  tile(x,16+x%2,1,1,lit)
+  if(x>5)tile(x,28+x%2*2,1,1,lit)
+ }
+ tile(14,12,1,9,shadow);tile(10,23,1,1,mid)
+ box(-10,11,7,1,hi);box(-9,10,1,3,hi)
+ box(-11,13,6,1,lit)
  c.restore()
 }
 function player(t){
@@ -229,7 +253,7 @@ function slide(t){
  out.drawImage(prev,-dx,0)
  out.drawImage(next,dir*320-dx,0)
  c=out
- header(q<.5?from:tab)
+ header(from,tab,q)
 }
 function render(t){
  draw(next,tab,t)
