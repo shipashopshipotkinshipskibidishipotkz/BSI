@@ -20,10 +20,10 @@ from make_fw1 import rknano_crc32  # noqa: E402
 
 OVL_MAGIC = 0x314C564F            # "OVL1"
 HDR = 24                          # magic, abi, id, len, crc, api
-IDS = {"usbdac": 1, "usbout": 2, "dev": 3, "fsw": 4, "lib": 5, "libtag": 6, "lwalk": 7, "lbuild": 8, "npx": 9, "viz": 10, "lay": 11, "layb": 12, "prg": 13}   # services/ovl.h OVL_*
+IDS = {"usbdac": 1, "usbout": 2, "dev": 3, "fsw": 4, "lib": 5, "libtag": 6, "lwalk": 7, "lbuild": 8, "npx": 9, "viz": 10, "lay": 11, "layb": 12, "prg": 13, "bsi": 14}   # services/ovl.h OVL_*
 WINDOW = {"lib": "__ovl_lib_start", "fsw": "__ovl_fs_start",      # their own windows; the others: __ovl_win_start
           "lwalk": "__ovl_lph_start", "lbuild": "__ovl_lph_start", "layb": "__ovl_lph_start",
-          "prg": "__ovl_lph_start"}
+          "prg": "__ovl_lph_start", "bsi": "__ovl_lph_start"}
 
 
 def sections(d):
@@ -74,6 +74,14 @@ def main():
         if addr != win or magic != OVL_MAGIC or h_id != IDS[name] or h_abi != abi or size < HDR:
             raise SystemExit(f"ovl_pack: .ovl_{name}: bad header (at 0x{addr:08X}, magic {magic:08X}, "
                              f"id {h_id}, abi {h_abi:08X} vs {abi:08X})")
+        if name == "bsi":
+            # bsi_api_t is four Thumb function pointers in the phase window.
+            api = struct.unpack_from("<I", blob, 20)[0] - win
+            if api < HDR or api % 4 or api + 16 > size:
+                raise SystemExit("ovl_pack: invalid BSI API table")
+            for entry in struct.unpack_from("<4I", blob, api):
+                if not (entry & 1 and win + HDR <= entry - 1 < win + size):
+                    raise SystemExit("ovl_pack: BSI callback outside the phase module")
         blob += bytes(-len(blob) % 4)
         struct.pack_into("<II", blob, 12, len(blob), 0)
         struct.pack_into("<I", blob, 16, rknano_crc32(bytes(blob)))

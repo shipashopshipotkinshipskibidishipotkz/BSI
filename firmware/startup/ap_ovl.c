@@ -31,6 +31,7 @@
 #include "audio/audio.h"
 #include "ui/frame.h"
 #include "ui/nav.h"
+#include "ui/bsi.h"
 #include "services/fs_target_int.h"
 #include "services/lib.h"
 #include "services/fs_target.h"
@@ -72,7 +73,14 @@ const ovl_desc_t ovl_desc[OVL_COUNT] = {
     [OVL_LAY]    = { "ov_lay", "Layout", NULL, 0 },
     [OVL_LAYB]   = { "ov_layb", "Layout", NULL, 3 },
     [OVL_PRG]    = { "ov_prg", "Programs", NULL, 3 },
+    [OVL_BSI]    = { "ov_bsi", "BSI", NULL, 3 },
 };
+
+static const bsi_api_t k_bsi OVL_API(bsi) = { .row = {
+    [BSI_INFO] = bsi_info_row, [BSI_ABOUT] = bsi_about_row,
+    [BSI_BATTERY] = bsi_batt_row, [BSI_DIAG] = bsi_diag_row
+} };
+OVL_HEADER(bsi, OVL_BSI, &k_bsi);
 
 /* The USB interrupt goes wherever usb_irq_hook points (drivers/usb_msc_rknanoc.c): the USB DAC's
  * and the host's handlers are in their overlays and clear it when their mode ends. */

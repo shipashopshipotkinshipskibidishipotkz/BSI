@@ -39,6 +39,7 @@
 #include "services/scratch.h"
 #include "ui/ui.h"
 #include "ui/nav.h"
+#include "ui/bsi.h"
 
 void ap_bg_poll(void);                /* ap_bg.c: the queued writes, the log, the settings */
 void ap_bg_sync(void);
@@ -1400,9 +1401,9 @@ const char *ap_keys_text(void)
 /* Developer > Diagnostics: the system, then the UI's own numbers (DESIGN 4.7). */
 int ap_diag_count(void) { return 14; }
 
-void ap_diag_row(int i, row_t *r)
+OVL_TEXT(bsi) void bsi_diag_row(int i, row_t *r)
 {
-    static const char *const l[14] = { "Core A", "Core B", "Battery", "eMMC", "SD card", "USB", "USB diag",
+    static const char *const l[14] OVL_RODATA(bsi) = { "Core A", "Core B", "Battery", "eMMC", "SD card", "USB", "USB diag",
                                        "Frames", "Last frame", "Key to pixels", "Display path", "Display ops",
                                        "Keys", "Input" };
     const display_stats_t *d = display_stats();

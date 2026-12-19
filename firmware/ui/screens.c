@@ -16,6 +16,7 @@
 #include <strings.h>
 
 #include "nav.h"
+#include "bsi.h"
 #include "ui.h"
 #include "audio/audio.h"
 #include "drivers/board.h"
@@ -47,7 +48,6 @@ void ap_sd_test(void);
 void ap_cable_choice(int c);
 const char *ap_keys_text(void);
 int ap_diag_count(void);
-void ap_diag_row(int i, row_t *r);
 const char *player_source(void);
 int player_from_lib(void);
 extern const page_t pg_bt;
@@ -1673,11 +1673,26 @@ static void view_title(char *o, int cap, const char *name)
 
 static void pair(row_t *r, const char *l, const char *v) { snprintf(r->text, sizeof r->text, "%s", l); snprintf(r->value, sizeof r->value, "%s", v); }
 
+/* Keep page callbacks resident. The phase window can change between rows. */
+static void view_row(enum bsi_view view, int i, row_t *r)
+{
+    const bsi_api_t *api = ovl_get(OVL_BSI);
+    if (api)
+        api->row[view](i, r);
+    else if (i % VIEW_LINES == 0)
+        pair(r, "BSI", "Unavailable");
+}
+
+static void info_row(int i, row_t *r) { view_row(BSI_INFO, i, r); }
+static void about_row(int i, row_t *r) { view_row(BSI_ABOUT, i, r); }
+static void batt_row(int i, row_t *r) { view_row(BSI_BATTERY, i, r); }
+static void diag_row(int i, row_t *r) { view_row(BSI_DIAG, i, r); }
+
 /* Track info */
 static int info_count(void) { return 7; }
-static void info_row(int i, row_t *r)
+OVL_TEXT(bsi) void bsi_info_row(int i, row_t *r)
 {
-    static const char *const l[] = { "Title", "Artist", "Album", "File", "Format", "Length", "Queue" };
+    static const char *const l[] OVL_RODATA(bsi) = { "Title", "Artist", "Album", "File", "Format", "Length", "Queue" };
     track_info_t ti;
     audio_status_t st;
     char v[64];
@@ -1701,7 +1716,7 @@ VIEWER(info, "Track info", ICON_INFO, info_count, info_row);
 
 /* About */
 static int about_count(void) { return 5; }
-static void about_row(int i, row_t *r)
+OVL_TEXT(bsi) void bsi_about_row(int i, row_t *r)
 {
     char v[48];
     uint32_t s = time_ms() / 1000u;
@@ -1718,7 +1733,7 @@ VIEWER(about, "About", ICON_INFO, about_count, about_row);
 
 /* Battery (RECHO's Debug > Power page) */
 static int batt_count(void) { return 6; }
-static void batt_row(int i, row_t *r)
+OVL_TEXT(bsi) void bsi_batt_row(int i, row_t *r)
 {
     const power_battery_t *b = power_battery();
     char v[48];
@@ -1764,7 +1779,7 @@ static void batt_row(int i, row_t *r)
 VIEWER(batt, "Battery", ICON_CHARGE, batt_count, batt_row);
 
 /* Diagnostics (Developer): ap_ui.c's numbers */
-VIEWER(diag, "Diagnostics", ICON_BUG, ap_diag_count, ap_diag_row);
+VIEWER(diag, "Diagnostics", ICON_BUG, ap_diag_count, diag_row);
 
 /* The USB disk session (ap_ui.c pushes it, then the session holds the loop) */
 static int disk_count(void) { return 4; }

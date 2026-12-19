@@ -17,6 +17,8 @@ $CC $CFLAGS -I.. -o .work/test_fs      test_fs.c      ../fs_host.c
 $CC $CFLAGS -I.. -o .work/test_bt_proto test_bt_proto.c ../bt_proto.c
 $CC $CFLAGS -I.. -o .work/test_keyseq  test_keyseq.c  ../keyseq.c ../bt_keys.c
 $CC $CFLAGS -I.. -I../.. -o .work/test_lyrics  test_lyrics.c  ../lyrics.c
+$CC $CFLAGS -I.. -I../.. -no-pie -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -Wno-pointer-to-int-cast -o .work/test_bsi_overlay test_bsi_overlay.c ../ovl.c ../fw_update.c
 
 .work/test_settings
 .work/test_log
@@ -26,5 +28,6 @@ $CC $CFLAGS -I.. -I../.. -o .work/test_lyrics  test_lyrics.c  ../lyrics.c
 .work/test_bt_proto
 .work/test_keyseq
 .work/test_lyrics
+.work/test_bsi_overlay
 sh ./run_tags.sh
 echo "ALL SERVICES TESTS PASSED"

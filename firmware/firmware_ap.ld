@@ -260,6 +260,14 @@ SECTIONS
             *(.rodata.ovl_layb .rodata.ovl_layb.*)
             . = ALIGN(4);
         }
+        /* Synchronous information-page formatters. No retained callbacks or state. */
+        .ovl_bsi
+        {
+            KEEP(*(.ovl_hdr.bsi))
+            *(.ovl.bsi.*)
+            *(.text.ovl_bsi .ovl_text_bsi .rodata.ovl_bsi .rodata.ovl_bsi.*)
+            . = ALIGN(4);
+        }
         /* the program loader (services/programs.c, docs/PROGRAMS.md): here because a program takes
            every other window (ovl_take), and this one, its API table in it, stays while it runs */
         .ovl_prg
@@ -419,6 +427,12 @@ ASSERT(SIZEOF(.ovl_lwalk) <= LENGTH(OVL_LPH), "the walk overlay is over the phas
 ASSERT(SIZEOF(.ovl_lbuild) <= LENGTH(OVL_LPH), "the build overlay is over the phase window")
 ASSERT(ovl_hdr_layb == ORIGIN(OVL_LPH), "layb must start with its header")
 ASSERT(SIZEOF(.ovl_layb) <= LENGTH(OVL_LPH), "the layb overlay is over the phase window")
+ASSERT(ovl_hdr_bsi == ORIGIN(OVL_LPH), "bsi must start with its header")
+ASSERT(SIZEOF(.ovl_bsi) <= LENGTH(OVL_LPH), "bsi exceeds the phase window")
+NOCROSSREFS_TO(.ovl_bsi .vectors .text .data .ovl_lib .ovl_fsw .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+NOCROSSREFS_TO(.ovl_lib .ovl_bsi)
+NOCROSSREFS_TO(.ovl_fsw .ovl_bsi)
+NOCROSSREFS(.ovl_bsi .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
 /* prg calls resident code only; a program gets 0x03030000..0x0304C000 (sdk/include/gilb_app.h
    GILB_APP_BASE..GILB_APP_END): the input ring and the windows below this one, never this one */
 NOCROSSREFS_TO(.ovl_prg .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)

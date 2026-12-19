@@ -158,7 +158,8 @@ const void *ovl_get(unsigned id)
         return HDR(w)->api;
     if (s_bad >> id & 1u)
         return NULL;
-    if (s_taken >> w & 1u) {           /* a program holds the window (ovl_take) */
+    /* A running program's API lives in the phase window itself. */
+    if ((s_taken >> w & 1u) || (s_taken && w == 3)) {
         s_why[id] = "busy";
         return NULL;
     }
