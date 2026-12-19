@@ -184,9 +184,9 @@ static void test_ops(void)
     /* text runs: the engine is called once per band the op touches, inside its clip box */
     s_text_calls = 0;
     display_clear(0x0000);
-    display_text(&k_font, 0, 20, 99, 41, 5, 36, "abc", 3, 0xFFFF);   /* rows 20..41: bands 16-31, 32-47 */
+    display_text(&k_font, 0, 20, 99, 41, 5, 36, "abc", 3, 0xFFFF);
     display_flush_rows(0, DISPLAY_H - 1);
-    CHECK(s_text_calls == 2);
+    CHECK(s_text_calls == 41 / DISPLAY_BAND_ROWS - 20 / DISPLAY_BAND_ROWS + 1);
     s_text_calls = 0;
     display_flush_rect(200, 0, 300, DISPLAY_H - 1);                     /* outside its box */
     CHECK(s_text_calls == 0);

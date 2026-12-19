@@ -54,9 +54,12 @@
  * do not change it independently. */
 #define DISPLAY_ROW_BYTES (DISPLAY_W * 2)
 
-/* Rows rendered at a time (one band buffer, 16 x 320 x 2 = 10 KiB; RECHO 0.10 pushes 16-row bands too).
- * Two band buffers: while one is on its way to the panel (DMA), the next band renders into the other. */
-#define DISPLAY_BAND_ROWS 16
+/* Two 5 KiB buffers alternate between rendering and DMA. Keep complete
+ * bands sector aligned for screenshots and within the original DMA size. */
+#define DISPLAY_BAND_ROWS 8
+#if DISPLAY_BAND_ROWS < 1 || DISPLAY_BAND_ROWS > 16 || (DISPLAY_BAND_ROWS * DISPLAY_ROW_BYTES) % 512
+#error "Invalid display band size for DMA or screenshot writes"
+#endif
 
 /*
  * Bring up the panel transport and the panel itself (panel power-on init),

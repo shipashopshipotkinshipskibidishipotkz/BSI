@@ -245,7 +245,9 @@ def check(path, strict=True):
             c = fat[c]
 
     def read(cs):
-        return b''.join(img[(part + data0 + (c - 2) * spc) * SEC:][:cl] for c in cs)
+        # Slice only the requested clusters, avoiding a copy of the remaining disk per cluster.
+        offsets = ((part + data0 + (c - 2) * spc) * SEC for c in cs)
+        return b''.join(img[offset:offset + cl] for offset in offsets)
 
     files = {}
 
