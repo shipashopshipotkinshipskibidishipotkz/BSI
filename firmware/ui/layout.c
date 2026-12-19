@@ -459,6 +459,19 @@ int lay_load(void)
         return 0;
     }
     parse(&s, had | (had && !(had & 4) ? 4 : 16));
+    /* BSI uses the existing Noto glyphs. Leave Retro and file layouts intact. */
+    if (!look && !had && g_cfg.theme == THEME_BSI) {
+        for (int i = 0; i < g_lhdr_n; i++) {
+            lay_el_t *e = &g_lhdr[i];
+            if (e->kind == LK_TITLE || (e->kind == LK_PART && e->field == HP_VOLUME))
+                e->font = LFN_M13;
+            if (e->kind == LK_PART && (e->field == HP_CLOCK || e->field == HP_PERCENT))
+                e->font = LFN_B13;
+        }
+        for (int i = 0; i < g_lrow_n; i++)
+            if (g_lrow[i].kind == LK_VALUE)
+                g_lrow[i].font = LFN_M13;
+    }
     return 1;
 }
 

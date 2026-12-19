@@ -66,7 +66,7 @@ void config_defaults(void)
     g_cfg.hifi = 0;                          /* auto */
     g_cfg.cpu_b = CFG_CPU_B_AUTO;            /* the FLAC point for the tracks that need it (services/cpuclk.h;
                                                 at 96 MHz 24/192 FLAC stuttered on the 512 MB board, 2026-11-28) */
-    g_cfg.theme = 0;                         /* Classic */
+    g_cfg.theme = THEME_BSI;
     g_cfg.retro_theme = 0;                   /* LCD (Look: Retro's own list) */
     g_cfg.layout[0][0] = g_cfg.layout[1][0] = 0;   /* Built-in */
     g_cfg.eq = 0;                            /* Off, Custom flat */
@@ -385,7 +385,7 @@ static int text_of(char *t, unsigned long cap)
             return n + d;
         n += d;
     }
-    if (g_cfg.theme && theme_name_look(0, g_cfg.theme)) {   /* (written only when not Classic) */
+    if (theme_name_look(0, g_cfg.theme)) {   /* Persist Classic (index zero) too. */
         int d = snprintf(t + n, cap - (unsigned long)n, "theme=%s\n", theme_name_look(0, g_cfg.theme));
 
         if (d < 0 || (unsigned long)(n + d) >= cap)

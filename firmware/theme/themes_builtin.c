@@ -12,7 +12,8 @@
  * ((r >> 3) << 11 | (g >> 2) << 5 | b >> 3). tests/ui_tokens_check.py there
  * checks every one against the mockups.
  *
- *   Classic  — dark slate, the default.
+ *   Classic  — dark slate, base for file themes.
+ *   BSI      — mint on charcoal, the configuration default.
  *   Paper    — warm light/sepia for daylight (no pure white/black pair).
  *   Night    — very dim, for bedside use.
  *   Contrast — black, white and yellow, WCAG ratios 13..21.
@@ -179,6 +180,35 @@ static const theme_t builtin_themes[] =
         .warn       = 0xFD88,   /* FFB347 */
         .scroll     = 0x6AAC,   /* 6E5560 */
         .spacing = 8, .radius = 6, .font_id = 0,
+    },
+    {
+        .name = "BSI",
+        .background = 0x0882,   /* 0B1011 */
+        .surface    = 0x1104,   /* 172324 */
+        .text       = 0xEFBE,   /* EFF6F4 */
+        .text_dim   = 0xA5B6,   /* A5B5B1 */
+        .accent     = 0x9738,   /* 97E5C4 */
+        .danger     = 0xFB8E,   /* FF7272 */
+        .success    = 0x8734,   /* 86E4A1 */
+        .header_bg  = 0x0882,   /* 0B1011 */
+        .divider    = 0x3208,   /* 304041 */
+        .text_off   = 0x6C10,   /* 6A8380 */
+        .on_accent  = 0x0882,   /* 0B1011 */
+        .sel_bg     = 0x9738,   /* 97E5C4 */
+        .sel_text   = 0x0882,   /* 0B1011 */
+        .value      = 0x9738,   /* 97E5C4 */
+        .keybar_bg  = 0x1104,   /* 172324 */
+        .key_text   = 0xEFBE,   /* EFF6F4 */
+        .key_hold   = 0xA5B6,   /* A5B5B1 */
+        .key_press  = 0x332A,   /* 306454 */
+        .bar_track  = 0x3208,   /* 304041 */
+        .bar_fill   = 0x9738,   /* 97E5C4 */
+        .badge_bg   = 0x3208,   /* 304041 */
+        .badge_text = 0xEFBE,   /* EFF6F4 */
+        .hires      = 0xFE90,   /* FFD381 */
+        .warn       = 0xFDED,   /* FFBD6C */
+        .scroll     = 0x6C10,   /* 6A8380 */
+        .spacing = 8, .radius = 0, .font_id = 0,
     },
 };
 

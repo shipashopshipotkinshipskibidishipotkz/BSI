@@ -8,6 +8,8 @@ design, 2026-11-24: bold, 2-px strokes, capitals 12 px, x-height 9, descenders 3
   gilb_pixfont.py check                   every glyph's rows the same width; the sizes
   gilb_pixfont.py ext OUT.bin             GILB/RETRO.BIN: the glyphs with no room in the built-in font (Cyrillic)
 
+  gilb_pixfont.py modern OUT.bin          compact Cyrillic-only GILB/CJK.BIN for Modern
+
 Each glyph: its first row (0 = the capitals' top; 11 the row on the baseline; 12..14 below it)
 and its rows, '#' ink, '.' none. A glyph's advance is its width + 2 (space: 5). The blob's glyph
 records follow firmware/drivers/text.c: 2-bit alpha (ink = 3), four pixels a byte, high bits
@@ -475,26 +477,37 @@ def preview(path, lines):
                 o.write(line)
 
 
-def ext(dst):
+def ext(dst, modern=False):
     """GILB/RETRO.BIN: PX's glyphs the built-in font has no room for (Cyrillic), read by the player one
     at a time (services/cjk_font.c), CJK.BIN's format with 40-byte records: adv, w, h, left, top, 3 pad,
     16 rows of u16 (bit 15 = the ink box's left column)."""
+    height = 12 if modern else 16
+    stride = 8 + 2 * height
     recs = []
     for first, last in EXT_RANGES:
         for c in range(first, last + 1):
             ch = chr(c)
             if ch not in G:
-                recs.append(b'\0' * 40)
+                recs.append(b'\0' * stride)
                 continue
             w, h, left, top, adv, rows = glyph(ch)
             assert w <= 16 and h <= 16, ch
-            bits = [sum(v << (15 - i) for i, v in enumerate(row)) for row in rows] + [0] * (16 - h)
-            recs.append(struct.pack('<BBBbb3x16H', adv, w, h, left, top, *bits))
-    head = b'GCJK1\0\0\0' + struct.pack('<II', len(EXT_RANGES), 40)
+            if modern:
+                # Fit the 12+3 px PX design into the 12-row external font format.
+                end = round((top + h) * .8)
+                top = round(top * .8)
+                out_h, out_w = end - top, round(w * .8)
+                assert 0 < out_h <= height and out_w > 0, ch
+                rows = [[rows[int((y + .5) * h / out_h)][int((x + .5) * w / out_w)]
+                         for x in range(out_w)] for y in range(out_h)]
+                w, h, adv = out_w, out_h, left + out_w + 1
+            bits = [sum(v << (15 - i) for i, v in enumerate(row)) for row in rows] + [0] * (height - h)
+            recs.append(struct.pack(f'<BBBbb3x{height}H', adv, w, h, left, top, *bits))
+    head = b'GCJK1\0\0\0' + struct.pack('<II', len(EXT_RANGES), stride)
     at, table = 16 + 12 * len(EXT_RANGES), b''
     for first, last in EXT_RANGES:
         table += struct.pack('<III', first, last, at)
-        at += 40 * (last - first + 1)
+        at += stride * (last - first + 1)
     out = head + table + b''.join(recs)
     open(dst, 'wb').write(out)
     print('%s: %d B, %d glyphs' % (dst, len(out), sum(1 for r in recs if r[0])))
@@ -511,7 +524,7 @@ if __name__ == '__main__':
             c_array(sys.argv[3], sys.argv[4])
     elif sys.argv[1] == 'preview':
         preview(sys.argv[2], sys.argv[3:])
-    elif sys.argv[1] == 'ext':
+    elif sys.argv[1] in ('ext', 'modern'):
         if check():
             sys.exit(1)
-        ext(sys.argv[2])
+        ext(sys.argv[2], modern=sys.argv[1] == 'modern')

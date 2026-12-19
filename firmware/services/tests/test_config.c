@@ -7,6 +7,7 @@
  * and the save that follows must keep the PC's edit.
  */
 #include "config.h"
+#include "theme/theme.h"
 #include "fs.h"
 #include "fs_host.h"
 
@@ -29,8 +30,8 @@ static int s_failures;
 uint32_t time_ms(void) { return 1000u; }
 const char *theme_name(int i) { return i == 0 ? "Classic" : NULL; }
 int theme_index(const char *name) { return strcmp(name, "Classic") ? -1 : 0; }
-const char *theme_name_look(int retro, int i) { return i == 0 ? (retro ? "LCD" : "Classic") : NULL; }
-int theme_index_look(int retro, const char *name) { return strcmp(name, retro ? "LCD" : "Classic") ? -1 : 0; }
+const char *theme_name_look(int retro, int i) { return !retro && i == THEME_BSI ? "BSI" : i == 0 ? (retro ? "LCD" : "Classic") : NULL; }
+int theme_index_look(int retro, const char *name) { return !retro && !strcmp(name, "BSI") ? THEME_BSI : strcmp(name, retro ? "LCD" : "Classic") ? -1 : 0; }
 int ap_config_load(void) { return config_load(); }   /* (the player: through the lay overlay) */
 
 #define FILE_ON_HOST ".work/Internal/GILB.TXT"
@@ -114,6 +115,14 @@ int main(void)
     mkdir(".work", 0755);
     mkdir(".work/Internal", 0755);
     fs_host_set_root(".work");
+
+    file_put("play=normal\n");
+    CHECK(config_load() == 0 && g_cfg.theme == THEME_BSI);
+    CHECK(config_save() == 0 && file_has("theme=BSI\n"));
+    file_put("theme=Classic\n");
+    CHECK(config_load() == 0 && g_cfg.theme == 0);
+    CHECK(config_save() == 0 && file_has("theme=Classic\n"));
+    CHECK(config_load() == 0 && g_cfg.theme == 0);
 
     test_pc_edit_survives();
     test_pc_changed_a_value();

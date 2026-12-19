@@ -10,7 +10,7 @@
  *      to the file comes back unchanged, unknown/garbage lines are skipped,
  *      and a partial file overrides only the keys it contains;
  *   4. theme_set()/theme_get() identity;
- *   5. the DESIGN.md 5.1 tokens: five Modern built-ins in order (Pink last), sample values; Look:
+ *   5. the DESIGN.md 5.1 tokens: six Modern built-ins in order (BSI last), sample values; Look:
  *      Retro's own list (LCD, Amber, Green LCD, Mono), LCD worked out from its three colours,
  *      readable pairs, selection by index and name, `#RRGGBB` and the
  *      `bg`/`ok` key aliases in files.
@@ -214,20 +214,23 @@ int main(void)
 
     /* ---- 5. DESIGN.md 5.1 tokens and selection ---------------------- */
     {
-        static const char *const order[] = { "Classic", "Paper", "Night", "Contrast", "Pink" };
+        static const char *const order[] = { "Classic", "Paper", "Night", "Contrast", "Pink", "BSI" };
         theme_t t;
         int k;
 
-        CHECK(theme_count() == 5, "five Modern built-ins");
-        for (k = 0; k < 5; k++)
+        CHECK(theme_count() == 6, "six Modern built-ins");
+        for (k = 0; k < 6; k++)
             CHECK(theme_name(k) && strcmp(theme_name(k), order[k]) == 0, "built-in order");
         CHECK(theme_index("contrast") == 3 && theme_index("PAPER") == 1, "theme_index is case-insensitive");
         CHECK(theme_index("Sepia") < 0 && theme_index(0) < 0, "theme_index of an unknown name");
         CHECK(theme_load_index(3) == 0 && strcmp(theme_get()->name, "Contrast") == 0, "theme_load_index");
-        CHECK(theme_load_index(5) < 0 && theme_load_index(-1) < 0 &&
+        CHECK(theme_load_index(6) < 0 && theme_load_index(-1) < 0 &&
               strcmp(theme_get()->name, "Contrast") == 0, "out of range leaves the current theme");
-        CHECK(theme_builtin(0) && strcmp(theme_builtin(0)->name, "Classic") == 0 && theme_builtin(5) == 0,
+        CHECK(theme_builtin(0) && strcmp(theme_builtin(0)->name, "Classic") == 0 && theme_builtin(6) == 0,
               "theme_builtin");
+        CHECK(theme_index("BSI") == THEME_BSI && theme_load_index(THEME_BSI) == 0 &&
+              theme_get()->background == 0x0882 && theme_get()->accent == 0x9738 &&
+              theme_get()->on_accent == theme_get()->background, "BSI mint on charcoal");
         /* sample values (8-bit tokens quantised to RGB565) */
         CHECK(theme_builtin(0)->sel_bg == 0x2B37 && theme_builtin(0)->value == 0x6DBF &&
               theme_builtin(0)->keybar_bg == 0x18E4 && theme_builtin(0)->hires == 0xED89, "Classic tokens");
@@ -235,7 +238,7 @@ int main(void)
         CHECK(theme_builtin(2)->text == 0xAD56 && theme_builtin(2)->sel_bg == 0x1A6F, "Night tokens");
         CHECK(theme_builtin(3)->accent == 0xFEA0 && theme_builtin(3)->divider == 0xFFFF &&
               theme_builtin(3)->sel_text == 0x0000, "Contrast tokens");
-        for (k = 0; k < 5; k++) {
+        for (k = 0; k < 6; k++) {
             const theme_t *b = theme_builtin(k);
 
             CHECK(b->sel_text != b->sel_bg && b->key_text != b->keybar_bg && b->on_accent != b->accent &&
@@ -253,7 +256,7 @@ int main(void)
         theme_retro_derive(0xC69C, 0x218F, 0xFFFF, &t);
         CHECK(t.sel_bg == 0xFFFF && t.sel_text == 0x218F, "a light highlight: the ink on it");
         theme_set_look(0);
-        CHECK(theme_count() == 5 && theme_load_index(0) == 0, "back to Modern's");
+        CHECK(theme_count() == 6 && theme_load_index(0) == 0, "back to Modern's");
         /* files: #RRGGBB, aliases, new keys */
         t = *theme_builtin(0);
         CHECK(theme_file_parse("glass=#9BBC0F\nink=#0F380F\nhighlight=#306230\n", &t) == 3 && t.background == 0x9DE1 &&

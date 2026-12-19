@@ -18,6 +18,7 @@
 /* Max theme name length including the NUL terminator (embedded in the struct
  * so a theme_t copy is fully self-contained — no lifetime traps). */
 #define THEME_NAME_MAX 24
+#define THEME_BSI 5  /* Modern built-in, appended to preserve upstream indices */
 
 /* The picker's themes: the built-ins, then up to THEME_MAX in all from the
  * folder of theme files (GILB/THEMES/<name>.txt, theme_store.c). Look: Retro has
@@ -104,7 +105,7 @@ const char   *theme_name(int i);
 
 /*
  * Selection by index (the order of theme_name(): Classic, Paper, Night,
- * Contrast). theme_load_index() installs built-in i: 0 on success, < 0 out of
+ * Contrast, Pink, BSI). theme_load_index() installs built-in i: 0 on success, < 0 out of
  * range. theme_index() is the index of a built-in by name (ASCII case-
  * insensitive), < 0 if none. theme_builtin(i) is built-in i itself (NULL out
  * of range): a base for a user file, or a preview without switching.

@@ -12,6 +12,10 @@ case "$mode" in
     if [[ ! -f $image ]]; then
       mkdir -p "$HOME/demo"
       ffmpeg -loglevel error -n -f lavfi -i sine=frequency=440:duration=12 -af volume=0.1         -metadata title="SnowSky Mini" -metadata artist=Test "$HOME/demo/test.flac" || test -s "$HOME/demo/test.flac"
+      mkdir -p "$HOME/demo/GILB"
+      if [[ ! -e "$HOME/demo/GILB/CJK.BIN" ]]; then
+        python3 tools/gilb_pixfont.py modern "$HOME/demo/GILB/CJK.BIN"
+      fi
       sh sim/mkimage.sh "$HOME/demo" "$image" 128
     fi
     cd "$out"
@@ -48,6 +52,7 @@ if len(data) != 5242884 or rknano_crc32(data[:-4]) != int.from_bytes(data[-4:], 
     raise SystemExit('Invalid 512M image size or CRC')
 PY
 python3 tools/gilb_pixfont.py ext build/RETRO.BIN
-cp build/MINIV900.IMG build/RETRO.BIN build/cfw/ap_size.txt "$out/"
+python3 tools/gilb_pixfont.py modern build/CJK.BIN
+cp build/MINIV900.IMG build/CJK.BIN build/RETRO.BIN build/cfw/ap_size.txt "$out/"
 cd "$out"
-sha256sum MINIV900.IMG RETRO.BIN | tee SHA256SUMS.txt
+sha256sum MINIV900.IMG RETRO.BIN CJK.BIN | tee SHA256SUMS.txt
