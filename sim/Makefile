@@ -76,6 +76,9 @@ BIN := $(OUT)/rechord_sim$(if $(filter 512m,$(BOARD)),,_$(BOARD))
 
 all: $(BIN)
 
+# Recompile consumers of shared headers such as display.h when band geometry changes.
+-include $(FW_OBJS:.o=.d) $(SIM_OBJS:.o=.d) $(GEN_OBJS:.o=.d)
+
 $(BIN): $(FW_OBJS) $(SIM_OBJS) $(GEN_OBJS)
 	$(CC) $(CFLAGS) -o $@ $^ $(SDL_LIBS) -lm -lpthread
 	@echo "built $@ (BOARD=$(BOARD))"
