@@ -61,9 +61,9 @@ static inline uint16_t display_gray(uint16_t pixel)
     return (uint16_t)(l << 11 | l << 6 | l);
 }
 
-/* Rows rendered at a time (one band buffer, 16 x 320 x 2 = 10 KiB; RECHO 0.10 pushes 16-row bands too).
+/* Two 12 x 320 RGB565 buffers use 15 KiB together (5 KiB saved).
  * Two band buffers: while one is on its way to the panel (DMA), the next band renders into the other. */
-#define DISPLAY_BAND_ROWS 16
+#define DISPLAY_BAND_ROWS 12
 
 /*
  * Bring up the panel transport and the panel itself (panel power-on init),

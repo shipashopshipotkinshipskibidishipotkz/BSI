@@ -3,7 +3,7 @@
  *
  * Layout: BITMAPINFOHEADER with BI_BITFIELDS (565 masks) and a negative
  * height (rows top-down, as the display renders them), pixel data at 512
- * so every 16-row band (10240 bytes = 20 sectors) lands sector-aligned and
+ * so each full 12-row band (7680 bytes = 15 sectors) lands sector-aligned and
  * goes from the display's strip buffer straight to the eMMC. 109312 bytes.
  * RAM: the 512-byte header on the stack, nothing static.
  */
@@ -17,6 +17,7 @@
 
 #define PIX_OFF   512u
 #define ROW_BYTES (DISPLAY_W * 2u)
+_Static_assert(DISPLAY_STRIP_ROWS * ROW_BYTES % 512u == 0, "sector-aligned screenshot bands");
 
 static void put16(uint8_t *p, uint32_t x) { p[0] = (uint8_t)x; p[1] = (uint8_t)(x >> 8); }
 static void put32(uint8_t *p, uint32_t x) { put16(p, x); put16(p + 2, x >> 16); }

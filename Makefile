@@ -65,6 +65,11 @@ AP_LDFLAGS += -flto=auto -flto-partition=max -Os -ffunction-sections -fdata-sect
 else
 $(CFW_OBJS): AP_CFLAGS += -DOVL_STR_RESIDENT
 endif
+# Keep the BSI 512M build and its memory regression check on identical flags.
+ifeq ($(BOARD),512m)
+AP_CFLAGS += -Oz -finline-limit=32 -fipa-pta -fno-guess-branch-probability -fno-ipa-cp-clone -fno-early-inlining -fno-tree-loop-optimize -fno-tree-dominator-opts -fno-tree-sra -fno-reorder-blocks
+AP_LDFLAGS += -Oz -fno-guess-branch-probability -fno-tree-loop-optimize -fno-tree-dominator-opts -fno-tree-sra -fno-reorder-blocks
+endif
 CFW_ELF := $(CFW_BUILD_DIR)/rechord_ap.elf
 
 # ---- core B (decoder) images: one per codec family, linked at 0. They live in the
