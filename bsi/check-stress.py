@@ -25,7 +25,8 @@ for i, (t, seq, frame, hz, underruns, paused) in enumerate(points):
         assert 0 < dt < 1.5 and delta > 0 and abs(delta - dt) < .15, (labels[i], dt, delta)
 wall = (points[-1][0] - start) / 1000
 played = (points[-1][2] - first) / rate
-assert min(wall, played) >= 1800 and abs(played - wall) < wall * .035, (wall, played)
+drift = abs(played - wall) / wall
+clock_ok = min(wall, played) >= 1800 and drift < .035
 for screen, tab, box in [('home', 0, (2, 20, 52, 150)), ('player', 1, (22, 42, 114, 134))]:
     views = set()
     for i in range(1, 91):
@@ -40,6 +41,9 @@ for screen, tab, box in [('home', 0, (2, 20, 52, 150)), ('player', 1, (22, 42, 1
     im.save(out / f'{screen}.png')
 report = (f'FLAC {rate} Hz, SDL dummy, 90 Player/Home round trips, fast settings\n'
           f'{len(points)} observations, {wall:.3f} s elapsed, {played:.3f} s PCM\n'
-          f'{points[-1][2] - first} source frames, 0 underruns, 0 observed pauses\n')
+          f'{points[-1][2] - first} source frames, 0 underruns, 0 observed pauses\n'
+          f'Clock drift {drift:.3%} (limit 3.5%), test {"PASS" if clock_ok else "FAIL"}\n')
 (out / 'result.txt').write_text(report, encoding='utf-8')
 print(report)
+if not clock_ok:
+    raise SystemExit('Playback duration or clock drift outside limits')

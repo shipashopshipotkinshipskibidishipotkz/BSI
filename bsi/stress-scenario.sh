@@ -3,6 +3,8 @@
 set -euo pipefail
 out=$1/stress
 mkdir -p "$out"
+# Invalidate the previous success report before a fresh capture.
+: >"$out/result.txt"
 printf 'text_speed=fast\nanim_speed=fast\n' >music/BSI/SETTINGS.TXT
 sh sim/mkimage.sh music disk.img
 {
