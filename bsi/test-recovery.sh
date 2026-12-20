@@ -16,11 +16,23 @@ echo "$hash  MINIV400.IMG" | sha256sum -c -
 truncate -s 96M before.fat
 mkfs.fat -F32 -s 1 before.fat >/dev/null
 printf 'BSI settings and music marker\n' >USER.TXT
-mcopy -i before.fat USER.TXT MINIV400.IMG ::/
+mcopy -i before.fat USER.TXT ::/
+if [[ ${2:-} == fragmented ]]; then
+    # Leave less contiguous free space than the update needs.
+    truncate -s 24M GAP.BIN
+    truncate -s 48M KEEP.BIN
+    mcopy -i before.fat GAP.BIN KEEP.BIN ::/
+    mdel -i before.fat ::/GAP.BIN
+fi
+mcopy -i before.fat MINIV400.IMG ::/
 [[ -f $old ]]
 echo "Initial slots: $(basename "$old")" | tee "$out/recovery.log"
 ./test MINIV400.IMG "$old" before.fat | tee -a "$out/recovery.log"
 grep -q "MINIV400.IMG SHA256 $hash" "$out/recovery.log"
+if [[ -f KEEP.BIN ]]; then
+    grep -Eq 'extents=([2-9]|[1-9][0-9]+)$' "$out/recovery.log"
+    mtype -i after.fat ::/KEEP.BIN | cmp KEEP.BIN -
+fi
 fsck.fat -n after.fat | tee -a "$out/recovery.log"
 mtype -i after.fat ::/USER.TXT | cmp USER.TXT -
 echo 'User marker unchanged' | tee -a "$out/recovery.log"
