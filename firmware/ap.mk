@@ -39,6 +39,8 @@ AP_UI_SRCS := \
   firmware/ui/ui.c \
   firmware/ui/frame.c \
   firmware/ui/nav.c \
+  firmware/ui/gothic_tabs.c \
+  firmware/ui/bsi_media.c \
   firmware/ui/screens.c \
   firmware/ui/eq_page.c \
   firmware/ui/lib_ui.c

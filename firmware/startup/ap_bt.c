@@ -251,11 +251,11 @@ static const char *bt_verb(int i, int hold)
 }
 
 static const keydef_t k_bt[] = {
-    { KEY_UP, IG_DOWN, A_UP, "UP" }, { KEY_UP, IG_REPEAT, A_UP, NULL },
-    { KEY_DOWN, IG_DOWN, A_DOWN, "DOWN" }, { KEY_DOWN, IG_REPEAT, A_DOWN, NULL },
-    { KEY_SELECT, IG_TAP, A_OPEN, VERB }, { KEY_SELECT, IG_HOLD, A_GO_NP, "PLAYING" },
-    { KEY_MENU, IG_TAP, A_NP, "PLAYING" }, { KEY_MENU, IG_HOLD, A_OPTIONS, "OPTIONS" },
-    { KEY_BACK, IG_TAP, A_BACK, "BACK" }, { KEY_BACK, IG_HOLD, A_HOME, "HOME" },
+    { KEY_UP, IG_DOWN, A_UP, KL_UP }, { KEY_UP, IG_REPEAT, A_UP, KL_NONE },
+    { KEY_DOWN, IG_DOWN, A_DOWN, KL_DOWN }, { KEY_DOWN, IG_REPEAT, A_DOWN, KL_NONE },
+    { KEY_SELECT, IG_TAP, A_OPEN, KL_VERB }, { KEY_SELECT, IG_HOLD, A_GO_NP, KL_PLAYING },
+    { KEY_MENU, IG_TAP, A_NP, KL_PLAYING }, { KEY_MENU, IG_HOLD, A_OPTIONS, KL_OPTIONS },
+    { KEY_BACK, IG_TAP, A_BACK, KL_BACK }, { KEY_BACK, IG_HOLD, A_HOME, KL_HOME },
     { 0 }
 };
 

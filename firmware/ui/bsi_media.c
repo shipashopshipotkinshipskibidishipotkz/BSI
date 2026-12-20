@@ -1,0 +1,117 @@
+/* BSM1: four-bit grayscale, fixed 2x scale and cadence per slot. */
+#include <stdint.h>
+#include <string.h>
+
+#include "bsi_media.h"
+#include "ui.h"
+#include "audio/audio.h"
+#include "drivers/clock.h"
+#include "drivers/display.h"
+#include "services/fs.h"
+#include "services/config.h"
+
+enum { MEDIA_HEADER = 8, MAX_FRAMES = 120, PANEL_PITCH = DISPLAY_W / 4 };
+
+static const char *const paths[] = {
+    "/Internal/BSI/SPLASH.BSM", "/Internal/BSI/HOME.BSM", "/Internal/BSI/CHAR.BSM",
+};
+static uint8_t counts[3], frames[3];
+static uint8_t failed;
+static uint32_t last;
+static int8_t previous = -1;
+
+static int pitch(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE / 4 : PANEL_PITCH; }
+static int height(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE : DISPLAY_H; }
+static unsigned frame_bytes(int slot) { return (unsigned)(pitch(slot) * height(slot) / 2); }
+
+void bsi_media_scan(void)
+{
+    failed = 0;
+    for (int slot = BSI_SPLASH; slot <= BSI_CHARACTER; slot++) {
+        uint8_t h[MEDIA_HEADER];
+        fs_file_t *f = fs_open_read(paths[slot]);
+
+        counts[slot] = frames[slot] = 0;
+        if (f) {
+            long bytes = fs_file_size(f);
+
+            if (fs_read(f, h, sizeof h) == sizeof h && !memcmp(h, "BSM1", 4) &&
+                h[4] == slot && h[5] && h[5] <= MAX_FRAMES && !h[6] && !h[7] &&
+                bytes == (long)(MEDIA_HEADER + h[5] * frame_bytes(slot)))
+                counts[slot] = h[5];
+            fs_close(f);
+        }
+    }
+}
+
+unsigned bsi_media_count(int slot) { return counts[slot]; }
+unsigned bsi_media_frame(int slot)
+{
+    if ((slot == BSI_HOME && !g_cfg.home_motion) || (slot == BSI_CHARACTER && !g_cfg.char_motion))
+        return 0;
+    return frames[slot];
+}
+
+static void media_band(const display_band_t *b)
+{
+    uint8_t data[(DISPLAY_BAND_ROWS / 2 + 1) * PANEL_PITCH];
+    int slot = b->arg & 3u, row_bytes = pitch(slot);
+    int first = (b->ya - b->y0) / 2, rows = (b->yb - b->y0) / 2 - first + 1;
+    long length = rows * row_bytes, offset = (long)(MEDIA_HEADER + (b->arg >> 2) * frame_bytes(slot)) + first * row_bytes;
+    fs_file_t *f = counts[slot] ? fs_open_read(paths[slot]) : NULL;
+    int ok = f && fs_seek(f, offset) == offset && fs_read(f, data, (unsigned long)length) == length;
+
+    if (f)
+        fs_close(f);
+    if (!ok) {
+        counts[slot] = 0;
+        failed |= (uint8_t)(1u << slot);
+        return;
+    }
+    for (int y = b->ya; y <= b->yb; y++) {
+        uint16_t *d = b->band + (y - b->band_y) * DISPLAY_W;
+        const uint8_t *s = data + ((y - b->y0) / 2 - first) * row_bytes;
+
+        for (int x = b->cx0; x <= b->cx1; x++) {
+            int i = x - b->x0;
+            unsigned v = (s[i >> 2] >> (i & 2 ? 0 : 4)) & 15u;
+            unsigned c = v * 17u;
+
+            d[x] = (uint16_t)((c >> 3) << 11 | (c >> 2) << 5 | c >> 3);
+        }
+    }
+}
+
+int bsi_media_draw(int slot, unsigned frame, int x, int y)
+{
+    if (frame >= counts[slot])
+        return 0;
+    display_custom(x, y, x + pitch(slot) * 4 - 1, y + height(slot) - 1,
+                   media_band, frame << 2 | (unsigned)slot, 0);
+    return 1;
+}
+
+void bsi_media_tick(int slot, int playing)
+{
+    uint32_t now = time_ms();
+    static const uint16_t intervals[][3] = { { 300, 200, 150 }, { 190, 125, 90 } };
+    unsigned count = counts[slot] ? counts[slot] : slot == BSI_CHARACTER ? 4u : 0u;
+
+    if (failed & (1u << slot)) {
+        failed &= (uint8_t)~(1u << slot);
+        ui_invalidate_all();
+    }
+    if (slot != previous || !playing) {
+        previous = (int8_t)slot;
+        last = now;
+    } else if (count > 1 && now - last >= intervals[slot == BSI_CHARACTER][g_cfg.anim_speed] && audio_write_ok()) {
+        last = now;
+        if (++frames[slot] >= count)
+            frames[slot] = 0;
+        if (slot == BSI_HOME)
+            ui_invalidate_all();
+        else
+            ui_invalidate(BSI_CHARACTER_X, BSI_CHARACTER_Y, BSI_CHARACTER_X + BSI_CHARACTER_SIZE - 1,
+                          BSI_CHARACTER_Y + BSI_CHARACTER_SIZE - 1);
+    }
+}

@@ -46,7 +46,7 @@
 
 typedef struct
 {
-    char title[64];
+    char title[96];             /* match tag_info_t and the Now Playing UTF-8 buffer */
     char artist[64];
     char album[64];             /* tags; "" = none */
     char path[128];

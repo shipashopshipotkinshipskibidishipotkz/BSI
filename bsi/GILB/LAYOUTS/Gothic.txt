@@ -10,52 +10,59 @@ part volume font=b13 y=18 gap=8 color=text
 part output y=18 gap=13
 part lock y=18 gap=15 color=warn
 part play font=b13 y=18 gap=8
-title font=t17 x=30 y=18 ix=9 iy=6 on=accent count=18 toast=26
+title font=gothic x=30 y=18 ix=9 iy=6 color=text on=accent count=18 toast=26
 
 [list]
-row 28
-select 5 1 308 26 color=sel_bg
-select 5 1 308 26 color=divider style=outline
-select 5 6 2 16 color=accent
-select 311 6 2 16 color=accent
-mark 13 8 numx=10 numw=18 numy=19 numfont=s8
-value 34 19 262 font=b13 color=value on=accent gap=10
-label 34 19 262 font=b13 bold=m13 on=text
-chev 299 10 take=12 on=accent
+row 25
+select 5 1 308 23 color=sel_bg
+select 5 1 308 23 color=divider style=outline
+select 5 5 2 15 color=accent
+select 311 5 2 15 color=accent
+mark 13 6 numx=10 numw=18 numy=17 numfont=s8
+value 34 17 262 font=b13 color=value on=accent gap=10
+label 34 17 262 font=b13 bold=m13 on=text
+chev 299 8 take=12 on=accent
 scroll 317
 
 [np]
-frame 8 31 120 120 color=divider
-frame 10 33 116 116 color=accent
-cover 12 35 112 noart=solid color=accent pause=1
-box 136 40 174 1 color=divider
-box 217 40 12 1 color=accent
-box 222 36 2 9 color=accent
-text 136 65 174 field=title font=t17 align=c flow=1
-text 136 88 174 field=artist font=m13 color=accent align=c flow=1
-text 136 107 174 field=album font=b13 color=text_dim align=c flow=1
-text 136 133 174 field=facts font=s8 align=c color=text_dim
-text 8 164 51 field=elapsed font=s8
-bar 61 158 198 3 kind=progress style=line
-text 261 164 51 field=total font=s8 align=r
+box 8 36 120 103 color=surface
+frame 8 36 120 103 color=divider
+box 22 32 92 1 color=divider
+box 55 31 26 3 color=accent
+frame 20 40 96 96 color=accent
+cover 22 42 92 noart=solid color=accent tint=gray pause=1
+box 140 40 168 1 color=divider
+box 216 40 16 1 color=accent
+box 222 36 4 9 color=accent
+text 139 71 170 field=title font=gothic align=c
+text 139 94 170 field=artist font=m13 color=accent align=c
+text 139 114 170 field=album font=b13 color=text_dim align=c
+text 139 130 170 field=facts font=s8 align=c color=text_dim
+text 8 150 51 field=elapsed font=s8
+bar 61 145 198 3 kind=progress style=line
+text 261 150 51 field=total font=s8 align=r
 
 [idle]
 bar 277 9 23 10 kind=level style=outline track=text_dim
 box 300 12 2 4 color=text_dim
 text 208 18 65 field=battery font=s8 align=r color=text_dim
-text 54 83 212 field=clock font=d28 align=c
-text 49 106 222 field=date font=m13 align=c color=accent
-text 15 155 290 field=song font=b13 align=c color=text_dim
+text 54 73 212 field=clock font=d28 align=c
+text 49 93 222 field=date font=gothic align=c color=accent
+frame 50 106 220 45 color=divider
+box 52 108 216 41 color=surface
+text 99 125 161 field=title font=gothic
+text 99 144 122 field=artist font=b13 color=text_dim
+text 225 144 35 field=elapsed font=s8 align=r color=accent
 
 [lyrics]
 text 14 43 292 field=lyric at=-1 font=b13 color=text_off align=c
-text 14 71 292 field=lyric at=0 font=t17 color=accent wrap=2 pitch=20 grow=20 align=c
+text 14 71 292 field=lyric at=0 font=gothic color=accent wrap=2 pitch=20 grow=20 align=c
 text 14 99 292 field=lyric at=1 font=b13 color=text_dim flow=1 align=c
 text 14 119 292 field=lyric at=2 font=b13 color=text_dim flow=1 align=c
 text 14 76 292 field=nolyrics font=b13 color=text_dim align=c
 
 [next]
-text 12 40 292 text="Up next" font=t17 color=accent
+text 12 40 292 text="Up next" font=gothic color=accent
 text 12 66 16 field=upnum at=0 font=s8 color=accent
 text 34 66 270 field=upnext at=0 font=m13
 box 12 74 292 1 color=divider
@@ -67,7 +74,7 @@ text 34 122 270 field=upnext at=2 font=b13
 text 34 66 270 field=endqueue font=b13 color=text_dim
 
 [spectrum]
-bar 12 28 296 106 kind=spectrum color=bar_fill
+bar 12 28 296 97 kind=spectrum color=bar_fill
 
 [question]
 icon 10 28
@@ -95,7 +102,7 @@ bar 20 56 290 81 kind=eq font=s8 labels=152
 [rename]
 text 16 44 288 text="Name" font=m13 color=accent align=c
 frame 12 52 296 30 color=divider
-text 20 74 280 field=entry font=t17
+text 20 74 280 field=entry font=gothic
 box 146 96 28 34 color=sel_bg
 frame 146 96 28 34 color=accent
 text 18 120 28 field=letter at=-4 font=m13 align=c color=text_dim

@@ -453,6 +453,20 @@ static void test_not_loaded(void)
     }
 }
 
+static void test_advances(void)
+{
+    const char s[] = "A\xCC\x81" "Я月";  /* A + combining acute, Cyrillic, kanji */
+    uint8_t steps[sizeof s];
+    int total = text_advances(&font_m13, s, steps, sizeof s - 1);
+
+    CHECK(total == text_width(&font_m13, s, -1));
+    CHECK(!steps[0] && !steps[1] && steps[2]);
+    CHECK(!steps[3] && steps[4]);
+    CHECK(!steps[5] && !steps[6] && steps[7]);
+    CHECK(steps[2] + steps[4] + steps[7] == total);
+    CHECK(text_advances(&font_m13, s, steps, sizeof s - 2) == -1);
+}
+
 static double now(void)
 {
     struct timespec ts;
@@ -509,11 +523,13 @@ int main(int argc, char **argv)
 
     test_utf8();
     test_not_loaded();
-    CHECK(text_fonts_init(rechord_fonts_blob, rechord_fonts_len) == 4);
+    CHECK(text_fonts_init(rechord_fonts_blob, rechord_fonts_len) == 5);
+    CHECK(text_font_loaded(&font_px));
     CHECK(text_font_loaded(&font_b13) && text_font_loaded(&font_m13) && text_font_loaded(&font_t17) &&
           text_font_loaded(&font_d28));
     CHECK(text_line_h(&font_b13) == 22 && text_base(&font_b13) == 15 && text_line_h(&font_t17) == 20);
     test_goldens(gdir, outdir);
+    test_advances();
     test_deva(deva);
     test_fit_wrap();
     test_clip_and_edges();

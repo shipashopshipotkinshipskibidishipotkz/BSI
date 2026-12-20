@@ -1,6 +1,6 @@
 /*
  * dirlist.c -- a sorted folder view (dirlist.h). Entries: a ref (20 bytes) and a
- * name in a pool; sorted in place (insertion sort on an index array: a folder
+ * name in a pool; sorted in place (insertion sort on embedded indices: a folder
  * page is at most DL_MAX entries and is sorted once per visit).
  */
 #include <string.h>
@@ -12,12 +12,16 @@
 
 typedef struct {
     fs_ref_t ref;
-    uint16_t name;                           /* offset in s_pool */
-    uint8_t kind;
+    /* The permutation is independent of the entry at this slot. Only
+     * order moves during sorting. These fields are never serialized. */
+    uint32_t name : 14;
+    uint32_t kind : 8;
+    uint32_t order : 10;
 } dl_ent_t;
 
+_Static_assert(POOL <= (1u << 14) && DL_KINDS <= 256 && DL_MAX <= 1024, "directory index widths");
+_Static_assert(sizeof(dl_ent_t) == sizeof(fs_ref_t) + 4, "directory storage budget");
 static dl_ent_t s_ent[DL_MAX];
-static uint16_t s_idx[DL_MAX];               /* sorted order */
 static char s_pool[POOL];
 static uint32_t s_pool_used;
 static int s_n, s_skip, s_seen, s_more;
@@ -33,7 +37,7 @@ static int ext_is(const char *dot, const char *ext)
 
 int dirlist_kind(const char *name)
 {
-    static const struct { const char *ext; uint8_t kind; } k[] = {
+    static const struct { char ext[5]; uint8_t kind; } k[] = {
         { "flac", DL_FLAC }, { "wav", DL_WAV }, { "aif", DL_AIFF }, { "aiff", DL_AIFF }, { "aifc", DL_AIFF },
         { "mp3", DL_MP3 }, { "mp2", DL_MP3 }, { "m4a", DL_M4A }, { "m4b", DL_M4A }, { "mp4", DL_M4A },
         { "alac", DL_M4A }, { "ogg", DL_OGG }, { "oga", DL_OGG }, { "opus", DL_OPUS }, { "wv", DL_WV },
@@ -144,13 +148,11 @@ int dirlist_load(const char *path, const fs_ref_t *dir, int page, int *more)
     for (int i = 0; i < s_n; i++) {
         int j = i;
 
-        s_idx[i] = (uint16_t)i;
-        while (j > 0 && before(s_idx[j], s_idx[j - 1])) {
-            uint16_t t = s_idx[j];
-
-            s_idx[j] = s_idx[j - 1];
-            s_idx[--j] = t;
+        while (j > 0 && before(i, s_ent[j - 1].order)) {
+            s_ent[j].order = s_ent[j - 1].order;
+            j--;
         }
+        s_ent[j].order = i;
     }
     if (more)
         *more = s_more;
@@ -158,7 +160,7 @@ int dirlist_load(const char *path, const fs_ref_t *dir, int page, int *more)
 }
 
 int dirlist_count(void) { return s_n; }
-const char *dirlist_name(int i) { return s_pool + s_ent[s_idx[i]].name; }
-const fs_ref_t *dirlist_ref(int i) { return &s_ent[s_idx[i]].ref; }
-int dirlist_is_dir(int i) { return (s_ent[s_idx[i]].ref.flags & FS_REF_DIR) != 0; }
-int dirlist_kind_at(int i) { return s_ent[s_idx[i]].kind; }
+const char *dirlist_name(int i) { return s_pool + s_ent[s_ent[i].order].name; }
+const fs_ref_t *dirlist_ref(int i) { return &s_ent[s_ent[i].order].ref; }
+int dirlist_is_dir(int i) { return (s_ent[s_ent[i].order].ref.flags & FS_REF_DIR) != 0; }
+int dirlist_kind_at(int i) { return s_ent[s_ent[i].order].kind; }

@@ -18,6 +18,7 @@
 /* Max theme name length including the NUL terminator (embedded in the struct
  * so a theme_t copy is fully self-contained — no lifetime traps). */
 #define THEME_NAME_MAX 24
+#define THEME_GOTHIC "Gothic"
 
 /* The picker's themes: the built-ins, then up to THEME_MAX in all from the
  * folder of theme files (GILB/THEMES/<name>.txt, theme_store.c). Look: Retro has

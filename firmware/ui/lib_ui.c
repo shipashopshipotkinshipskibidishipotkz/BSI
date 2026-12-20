@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "nav.h"
+#include "gothic_tabs.h"
 #include "ui.h"
 #include "audio/audio.h"
 #include "drivers/clock.h"
@@ -84,17 +85,17 @@ static void push(const page_t *p, int kind, int vol, int sec, uint32_t first, ui
 
 /* ---- keys ---- */
 
-#define LIST_MOVE { KEY_LIST_UP, IG_DOWN, A_UP, "UP" }, { KEY_LIST_UP, IG_REPEAT, A_UP, NULL }, \
-                  { KEY_LIST_DN, IG_DOWN, A_DOWN, "DOWN" }, { KEY_LIST_DN, IG_REPEAT, A_DOWN, NULL }
+#define LIST_MOVE { KEY_LIST_UP, IG_DOWN, A_UP, KL_UP }, { KEY_LIST_UP, IG_REPEAT, A_UP, KL_NONE }, \
+                  { KEY_LIST_DN, IG_DOWN, A_DOWN, KL_DOWN }, { KEY_LIST_DN, IG_REPEAT, A_DOWN, KL_NONE }
 #define k_lst k_list                /* screens.c's: the same keys as its lists */
 #define k_opt k_opts
 #define k_ask k_question
 static const keydef_t k_txt[] = {
-    { KEY_UP, IG_DOWN, A_UP, "\xE2\x80\xB9" }, { KEY_UP, IG_REPEAT, A_UP, NULL },
-    { KEY_DOWN, IG_DOWN, A_DOWN, "\xE2\x80\xBA" }, { KEY_DOWN, IG_REPEAT, A_DOWN, NULL },
-    { KEY_SELECT, IG_TAP, A_OPEN, "TYPE" }, { KEY_SELECT, IG_HOLD, A_OPEN_HOLD, "Aa" },
-    { KEY_MENU, IG_TAP, A_DONE, "DONE" },
-    { KEY_BACK, IG_TAP, A_SAFE, "DEL" }, { KEY_BACK, IG_HOLD, A_CANCEL, "CANCEL" },   /* (A_BACK: nav pops) */
+    { KEY_UP, IG_DOWN, A_UP, KL_LEFT }, { KEY_UP, IG_REPEAT, A_UP, KL_NONE },
+    { KEY_DOWN, IG_DOWN, A_DOWN, KL_RIGHT }, { KEY_DOWN, IG_REPEAT, A_DOWN, KL_NONE },
+    { KEY_SELECT, IG_TAP, A_OPEN, KL_TYPE }, { KEY_SELECT, IG_HOLD, A_OPEN_HOLD, KL_CASE },
+    { KEY_MENU, IG_TAP, A_DONE, KL_DONE },
+    { KEY_BACK, IG_TAP, A_SAFE, KL_DEL }, { KEY_BACK, IG_HOLD, A_CANCEL, KL_CANCEL },   /* (A_BACK: nav pops) */
     { 0 }
 };
 
@@ -606,7 +607,8 @@ static void root_enter(int first)
 }
 
 const page_t pg_lroot = {
-    .name = "library", .kind = PK_LIST, .icon = ICON_LIBRARY, .live = 1, .keys = k_lst, .title_fn = root_title,
+    .name = "library", .kind = PK_LIST, .icon = ICON_LIBRARY, .live = 1, .tab = GOTHIC_LIBRARY,
+    .keys = k_lst, .title_fn = root_title,
     .count = root_count, .row = root_row, .act = root_act, .enter = root_enter, .verb = root_verb,
 };
 
@@ -928,7 +930,7 @@ static void lists_enter(int first)
 }
 
 const page_t pg_llists = {
-    .name = "playlists", .kind = PK_LIST, .icon = ICON_LIBRARY, .keys = k_lst, .title = "Playlists",
+    .name = "playlists", .kind = PK_LIST, .icon = ICON_LIBRARY, .tab = GOTHIC_PLAYLISTS, .keys = k_lst, .title = "Playlists",
     .count = lists_count, .row = lists_row, .act = lists_act, .enter = lists_enter, .tick = lists_tick,
     .verb = lists_verb, .options = &pg_lopts,
 };
@@ -1444,8 +1446,13 @@ const page_t pg_lask = {
 
 /* ---- the ways in (startup/ap_ovl.c's gates) ---- */
 
-void lib_ui_open(void)
+void lib_ui_open(int playlists)
 {
+    if (playlists) {
+        m3u_lists();
+        push(&pg_llists, V_LISTS, default_vol(), 0, 0, 0, "Playlists");
+        return;
+    }
     s_ctx[nav_depth() < NCTX ? nav_depth() : NCTX - 1].kind = V_ROOT;
     nav_push(&pg_lroot, 0);
 }
@@ -1532,7 +1539,7 @@ static void np_album(void)
 
                 snprintf(nm, sizeof nm, "%s", x.s1[0] ? x.s1 : "Unknown album");
                 nav_pop();               /* (Now Playing) */
-                lib_ui_open();
+                lib_ui_open(0);
                 s_vol = v;
                 push(&pg_lview, V_ALBUM, v, LS_ALBTRK, x.a, x.b, nm);
                 return;

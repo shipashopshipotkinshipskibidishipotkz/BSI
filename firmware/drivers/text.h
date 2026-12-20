@@ -42,6 +42,7 @@ typedef struct font font_t;
 struct font { uint8_t id; };          /* a handle: the data lives in the loaded tables */
 
 extern const font_t font_s8, font_b13, font_m13, font_t17, font_d28;
+extern const font_t font_gothic;
 extern const font_t font_px;           /* GILB's pixel font (tools/gilb_pixfont.py): ASCII and some punctuation, Look: Retro */
 
 #define TEXT_BAND_W 320                /* a band row is 320 RGB565 pixels */
@@ -60,6 +61,9 @@ int text_draw_band(const font_t *f, uint16_t *band, int band_y, int band_h,
 
 /* Width in px of the text as drawn (the sum of the advances). */
 int text_width(const font_t *f, const char *utf8, int nbytes);
+/* One byte per input byte. Only the last byte of a cluster carries its advance.
+ * Returns total width or -1 if the cache cannot represent the run. */
+int text_advances(const font_t *f, const char *utf8, uint8_t *steps, unsigned cap);
 /* 1 when f has a glyph for every code point of utf8 (NUL-terminated): nothing would draw as a box. */
 int text_has_all(const font_t *f, const char *utf8);
 
@@ -122,7 +126,8 @@ typedef struct {
     uint8_t pad[3];
     uint16_t rows[16];                /* bit 15 = the left column */
 } text_xglyph_t;
-void text_ext_set(int (*get)(uint32_t code, int px, text_xglyph_t *out), void *cache, uint32_t len);
+enum { TEXT_EXT_BODY, TEXT_EXT_RETRO, TEXT_EXT_GOTHIC };
+void text_ext_set(int (*get)(uint32_t code, int style, text_xglyph_t *out), void *cache, uint32_t len);
 
 int text_fonts_init(const void *blob, uint32_t len);
 int text_fonts_load(void);

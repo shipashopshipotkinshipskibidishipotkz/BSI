@@ -408,9 +408,9 @@ static uint32_t app_crc(const uint8_t *p, uint32_t n)
 static const char *check(const gilb_app_hdr_t *h, long size)
 {
     if (h->magic != GILB_APP_MAGIC || h->hdr_size != sizeof *h)
-        return "Not a GILB program";
+        return "Incompatible program";
     if (h->api_min > GILB_API_VERSION)
-        return "Needs a newer GILB";
+        return "Needs a newer BSI";
     if (h->base != GILB_APP_BASE)
         return "Built for another address";
     if (size < (long)sizeof *h || h->load_end != GILB_APP_BASE + (uint32_t)size)

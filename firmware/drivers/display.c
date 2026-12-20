@@ -21,19 +21,28 @@
 #define TEXT_BYTES 4096
 #define BAND       DISPLAY_BAND_ROWS
 
-enum { OP_FILL, OP_TEXT8, OP_TEXT, OP_ICON, OP_CUSTOM, OP_GRAD };
+enum { OP_FILL, OP_TEXT, OP_ICON, OP_CUSTOM, OP_GRAD };
 #define F_OPAQUE 1u
 
-/* 28 bytes. */
+/* 24 bytes on ARM. Custom draws need a full 32-bit argument but never
+ * use the text/icon length or the gradient colour. */
+_Static_assert(TEXT_BYTES <= UINT16_MAX, "text offsets must fit in an op");
 typedef struct {
     int16_t x0, y0, x1, y1;          /* bounding box, inclusive, clipped to the screen */
     uint8_t kind, flags;
-    uint16_t c;                      /* FILL: the colour; TEXT8, TEXT, ICON: fg; GRAD: the top colour */
-    uint16_t bg;                     /* TEXT8: cell background; GRAD: the bottom colour */
-    uint16_t len;                    /* TEXT8, TEXT: bytes in the arena; ICON: w | h << 8 */
-    int16_t ox, oy;                  /* TEXT8: cell top-left; TEXT: pen x, baseline; ICON: top-left; GRAD: its rows */
+    uint16_t c;                      /* FILL: the colour; TEXT, ICON: fg; GRAD: the top colour */
+    union {
+        uint32_t arg;                /* CUSTOM */
+        struct {
+            union {
+                uint16_t bg;         /* GRAD: the bottom colour */
+                uint16_t offset;     /* TEXT: byte offset in s_text */
+            };
+            uint16_t len;            /* TEXT: bytes, ICON: w | h << 8 */
+        };
+    };
+    int16_t ox, oy;                  /* TEXT: pen x, baseline; ICON: top-left; GRAD: its rows */
     const void *p;                   /* TEXT: font; ICON: bits; CUSTOM: renderer */
-    uint32_t arg;                    /* TEXT8, TEXT: arena offset; CUSTOM: the caller's value */
 } op_t;
 
 static op_t s_ops[DISPLAY_OPS_MAX];
@@ -65,8 +74,8 @@ static void text_compact(void)
 
     for (unsigned i = 0; i < s_nops; i++) {
         if (has_text(&s_ops[i])) {
-            memmove(s_text + used, s_text + s_ops[i].arg, s_ops[i].len);
-            s_ops[i].arg = used;
+            memmove(s_text + used, s_text + s_ops[i].offset, s_ops[i].len);
+            s_ops[i].offset = used;
             used += s_ops[i].len;
         }
     }
@@ -122,7 +131,7 @@ static int add_text(op_t *o, const char *s, unsigned len)
         return 0;
     }
     memcpy(s_text + s_text_used, s, len);
-    o->arg = s_text_used;
+    o->offset = (uint16_t)s_text_used;
     o->len = (uint16_t)len;
     s_text_used += len;
     return 1;
@@ -246,10 +255,9 @@ static HOT void render(uint16_t *buf, int by, int bh, int cx0, int cx1)
             for (int r = a; r <= b; r++)
                 fill_span(buf + (r - by) * DISPLAY_W + xa, xb - xa + 1, o->c);
             break;
-            break;
         case OP_TEXT:
             (void)text_draw_band(o->p, buf + (a - by) * DISPLAY_W, a, b - a + 1, o->ox, o->oy, xa, xb + 1,
-                                 s_text + o->arg, o->len, o->c);   /* (text.h: clip_x1 exclusive) */
+                                 s_text + o->offset, o->len, o->c);   /* (text.h: clip_x1 exclusive) */
             break;
         case OP_ICON:
             draw_icon(o, buf, by, a, b, xa, xb);

@@ -39,9 +39,10 @@ static struct src {
     int8_t state;                        /* 0: not read yet, 1: ready, -1: missing or bad */
     uint32_t since;                      /* (-1: when) */
     long size;                           /* the file's size when its ranges were read */
-} s_src[2] = {
+} s_src[] = {
     { "/Internal/GILB/CJK.BIN", (rng_t[CJK_RANGES]){ { 0 } }, CJK_RANGES },
     { "/Internal/GILB/RETRO.BIN", (rng_t[RETRO_RANGES]){ { 0 } }, RETRO_RANGES },
+    { "/Internal/GILB/GOTHIC.BIN", (rng_t[4]){ { 0 } }, 4 },
 };
 
 static int load(struct src *s, fs_file_t *f)
@@ -52,7 +53,7 @@ static int load(struct src *s, fs_file_t *f)
     if (fs_read(f, h, sizeof h) != (long)sizeof h || memcmp(h, "GCJK1\0\0\0", 8))
         return -1;
     memcpy(&n, h + 8, 4);
-    if (n == 0 || n > s->max || (h[12] != 32u && h[12] != sizeof(text_xglyph_t)))
+    if (n == 0 || n > s->max || (h[12] != 32u && h[12] != sizeof(text_xglyph_t)) || h[13] || h[14] || h[15])
         return -1;
     if (fs_read(f, s->rng, 12u * n) != (long)(12u * n))
         return -1;
@@ -62,23 +63,25 @@ static int load(struct src *s, fs_file_t *f)
     return 0;
 }
 
-static int get(uint32_t c, int px, text_xglyph_t *out)
+static int range_for(const struct src *s, uint32_t c)
 {
-    struct src *s = &s_src[px ? 1 : 0];
+    for (unsigned i = 0; i < s->nr; i++)
+        if (c >= s->rng[i].first && c <= s->rng[i].last)
+            return (int)i;
+    return -1;
+}
+
+static int get(uint32_t c, int style, text_xglyph_t *out)
+{
+    struct src *s = &s_src[style];
     fs_file_t *f;
     long at = -1;
-    int ok = -1;
+    int ok = -1, index = range_for(s, c);
 
     if (s->state < 0 && time_ms() - s->since < CJK_RETRY_MS)
         return -1;
-    if (s->state > 0) {                  /* no file opened for a code point it has no range for */
-        unsigned i;
-
-        for (i = 0; i < s->nr && !(c >= s->rng[i].first && c <= s->rng[i].last); i++)
-            ;
-        if (i == s->nr)
-            return -1;
-    }
+    if (s->state > 0 && index < 0)
+        return -1;
     f = fs_open_read(s->path);
     if (!f) {
         s->state = -1;
@@ -93,13 +96,20 @@ static int get(uint32_t c, int px, text_xglyph_t *out)
             fs_close(f);
             return -1;
         }
+        index = range_for(s, c);
     }
-    for (unsigned i = 0; i < s->nr; i++)
-        if (c >= s->rng[i].first && c <= s->rng[i].last)
-            at = (long)(s->rng[i].off + (c - s->rng[i].first) * s->rec);
+    if (index >= 0) {
+        const rng_t *r = &s->rng[index];
+        uint32_t tail = (c - r->first + 1u) * s->rec;
+
+        if (s->size >= (long)tail && r->off <= (uint32_t)s->size - tail)
+            at = (long)(r->off + tail - s->rec);
+    }
     memset(out, 0, sizeof *out);
-    if (at >= 0 && fs_seek(f, at) == at && fs_read(f, out, s->rec) == (long)s->rec && out->adv)
-        ok = 0;
+    if (at >= 0 && fs_seek(f, at) == at) {
+        if (fs_read(f, out, s->rec) == (long)s->rec && out->adv)
+            ok = 0;
+    }
     fs_close(f);
     return ok;
 }

@@ -52,7 +52,7 @@ enum { LF_WORDS, LF_TITLE, LF_ARTIST, LF_ALBUM, LF_YEAR, LF_QUEUE, LF_ELAPSED, L
        LF_CLOCK, LF_DATE, LF_BATTERY };   /* (the idle screen's: ui/idle.c) */
 
 /* fonts (lay_el_t.font) */
-enum { LFN_S8, LFN_B13, LFN_M13, LFN_T17, LFN_D28, LFN_PX,
+enum { LFN_S8, LFN_B13, LFN_M13, LFN_T17, LFN_D28, LFN_PX, LFN_GOTHIC, LFN_COUNT,
        LFN_SEG };                        /* (a text's seg=WxHxT: seven segments, e->h their size; ui_seg) */
 #define SEG_W(e) ((e)->h & 63)
 #define SEG_H(e) (((e)->h >> 6) & 63)
@@ -138,6 +138,13 @@ const lay_el_t *lay_screen_els(int id, int *n);
 void lay_screen_draw(int id, const lay_ctx_t *c, int dy);
 
 /* the overlay's own */
+/* Resident state shared with the layout overlay. No pointers into the overlay. */
+typedef struct {
+    int16_t x, y0, y1, width, offset, limit;
+    int8_t direction;
+    uint8_t hold;
+} np_scroll_t;
+extern np_scroll_t g_scroll[3];
 int lay_np(int band);
 int lay_scan(char (*names)[LAY_NAME], int max);
 int lay_load(void);

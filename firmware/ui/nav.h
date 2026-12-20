@@ -61,11 +61,18 @@ enum {
     A_VIEW                        /* Now Playing's BACK tap: Cover -> Lyrics -> Up Next (ui/np_extra.h) */
 };
 
+/* Each binding stores a one-byte label ID. KL_VERB is supplied by the page. */
+enum {
+    KL_NONE, KL_VERB,
+#define KEY_LABEL(id, text) KL_##id,
+#include "key_labels.def"
+#undef KEY_LABEL
+    KL_COUNT
+};
 typedef struct {
-    uint8_t key, gest, act;       /* KEY_*, IG_*, A_* */
-    const char *label;            /* key bar: an IG_DOWN / IG_TAP row's on the top line, IG_HOLD's below */
+    uint8_t key, gest, act, label;
 } keydef_t;
-#define VERB ((const char *)1)
+_Static_assert(KL_COUNT <= 256, "key label IDs must fit a byte");
 
 /* ---- rows ---- */
 enum { R_CHEV = 1, R_OFF = 2, R_RADIO = 4, R_ON = 8, R_PLAYING = 16, R_NUM = 32, R_BOLD = 64 };
@@ -81,7 +88,7 @@ enum { PK_LIST, PK_QUESTION, PK_CUSTOM, PK_GRID };   /* PK_GRID: a list as a 2 x
 typedef struct page page_t;
 struct page {
     const char *name;
-    uint8_t kind, icon, live;     /* live: rows re-read every 250 ms, a changed one repainted */
+    uint8_t kind, icon, live, tab; /* live: rows re-read every 250 ms; tab: Gothic root page */
     const keydef_t *keys;
     const char *title;            /* or title_fn */
     void (*title_fn)(char *out, int cap);
@@ -140,5 +147,6 @@ void np_act(int act, int i);              /* Now Playing's keys (also with the s
 void np_seek_cancel(void);                /* a seek being held ends without going (the chord) */
 void theme_apply(void);                   /* the colours the Look wants: LCD (Retro) or the Theme setting's */
 int np_loaded(void);
+void np_scroll_tick(uint32_t now);
 
 #endif

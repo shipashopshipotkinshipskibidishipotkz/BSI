@@ -258,6 +258,8 @@ SECTIONS
             KEEP(*(.ovl_hdr.layb))
             *(.ovl.layb.*)
             *(.rodata.ovl_layb .rodata.ovl_layb.*)
+            *(.text.ovl_layb .ovl_text_layb)
+            *gothic_tabs.o(.text* .rodata*)
             . = ALIGN(4);
         }
         /* the program loader (services/programs.c, docs/PROGRAMS.md): here because a program takes

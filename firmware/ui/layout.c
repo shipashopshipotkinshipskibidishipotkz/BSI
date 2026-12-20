@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "ui.h"
+#include "bsi_media.h"
 #include "frame.h"
 #include "layout.h"
 #include "np_extra.h"
@@ -56,8 +57,7 @@ static const char *const k_fields[] = { "", "title", "artist", "album", "year", 
                                         "song", "lyric", "nolyrics", "audio", "mode", "upnext", "upnum", "endqueue",
                                         "spectrum", "eq", "band", "entry", "letter", "hint", "clock", "date", "battery" };
 #define NFIELDS ((int)(sizeof k_fields / sizeof k_fields[0]))
-static const char *const k_fonts[] = { "s8", "b13", "m13", "t17", "d28", "px" };
-static const font_t *const k_font[] = { &font_s8, &font_b13, &font_m13, &font_t17, &font_d28, &font_px };
+static const char *const k_fonts[LFN_COUNT] = { "s8", "b13", "m13", "t17", "d28", "px", "gothic" };
 
 /* colour roles: the theme's fields (by their place in theme_t), and the panel */
 #define TOFF(f) (uint8_t)(offsetof(theme_t, f) / 2u)
@@ -199,7 +199,7 @@ static void parse_line(const char *p, int list)   /* list: 0 [np], 1 [list], 2 [
                 memcpy(g_lay_str + s_strn, v, (size_t)vn);
                 g_lay_str[s_strn + (unsigned)vn] = 0;
                 s_strn += (unsigned)vn + 1u;
-            } else if (KEY("font") && (i = pick(v, vn, k_fonts, 6)) >= 0)
+            } else if (KEY("font") && (i = pick(v, vn, k_fonts, LFN_COUNT)) >= 0)
                 e.font = (uint8_t)i;
             else if (KEY("align"))
                 e.flags = (uint8_t)((e.flags & ~LG_ALIGN) | (VAL("c") ? 1u : VAL("r") ? 2u : 0u));
@@ -229,13 +229,13 @@ static void parse_line(const char *p, int list)   /* list: 0 [np], 1 [list], 2 [
                 e.b = (uint8_t)atoi(v);
             else if (KEY("flow") && VAL("1"))
                 e.flags |= LG_FLOW;
-            else if (KEY("tint") && VAL("1"))
-                e.flags |= LG_TINT;
+            else if (KEY("tint") && (VAL("1") || VAL("gray")))
+                e.flags |= VAL("gray") ? LG_TINT | LG_ALT : LG_TINT;
             else if (KEY("pause") && VAL("1"))
                 e.flags |= LG_PAUSE;
             else if (KEY("noart") && VAL("solid"))
                 e.flags |= LG_SOLID;
-            else if (KEY("alt") && (hdr || list == 3) && (i = pick(v, vn, k_fonts, 6)) >= 0)
+            else if (KEY("alt") && (hdr || list == 3) && (i = pick(v, vn, k_fonts, LFN_COUNT)) >= 0)
                 e.b = (uint8_t)(i + 1);  /* (a header part's, a screen's text's font when px lacks a letter) */
             else if ((KEY("style") && (VAL("outline") || VAL("text"))) || (KEY("alt") && VAL("t17")) ||
                      (KEY("np") && VAL("volume")))
@@ -278,9 +278,9 @@ static void parse_line(const char *p, int list)   /* list: 0 [np], 1 [list], 2 [
                 e.h = (int16_t)atoi(v);
             else if (KEY("numy"))
                 e.a = (uint8_t)atoi(v);  /* (mark: its number's baseline) */
-            else if (KEY("bold") && (i = pick(v, vn, k_fonts, 6)) >= 0)
+            else if (KEY("bold") && (i = pick(v, vn, k_fonts, LFN_COUNT)) >= 0)
                 e.a = (uint8_t)(i + 1);  /* (label: a bold row's font) */
-            else if (KEY("numfont") && (i = pick(v, vn, k_fonts, 6)) >= 0)
+            else if (KEY("numfont") && (i = pick(v, vn, k_fonts, LFN_COUNT)) >= 0)
                 e.font = (uint8_t)i;
             else if (KEY("icons") && VAL("0"))
                 e.flags |= LG_SOLID;
@@ -447,6 +447,7 @@ int lay_load(void)
 
     if (g_lay_key == key && g_lay_n)
         return 1;
+    memset(g_scroll, 0, sizeof g_scroll);
     g_lay_key = key;
     memset(&s, 0, sizeof s);
     if ((s.f = lay_open(look)) != NULL) {
@@ -612,11 +613,51 @@ static const char *words(const lay_el_t *e, char *b, int cap)
 
 static int s_grow, s_badge_x;
 
+/* Cache advances, not glyphs. Restrict each band to visible clusters so
+ * offscreen characters don't evict the visible ones from the font cache. */
+static int scroll_text(const lay_el_t *e, const font_t *f, const char *s, int y, uint16_t color)
+{
+    static uint8_t title[sizeof g_np.title], artist[sizeof g_np.artist], album[sizeof g_np.album];
+    static uint8_t *const steps[] = { title, artist, album };
+    unsigned i = e->field - LF_TITLE;
+    np_scroll_t *r;
+    int start = 0, end = 0, pen, x;
+
+    if (i >= 3 || !g_cfg.scroll_motion || !N_TRACK() || e->w <= 0 || strcmp(T->name, THEME_GOTHIC))
+        return 0;
+    r = &g_scroll[i];
+    if (!r->width) {
+        int w = text_advances(f, s, steps[i], i == 0 ? sizeof title : sizeof artist);
+
+        r->width = e->w;
+        r->x = e->x;
+        r->y0 = y - text_ink_up(f) - 1;
+        r->y1 = y + text_ink_down(f) + 1;
+        if (w > e->w) {
+            r->limit = w - e->w;
+            r->direction = 1;
+            r->hold = 25;
+        }
+    }
+    if (!r->direction || r->x != e->x || r->width != e->w)
+        return 0;
+    x = pen = -r->offset;
+    while (s[end] && pen < e->w + 8) {
+        pen += steps[i][end++];
+        if (pen < -8 && steps[i][end - 1]) {
+            start = end;
+            x = pen;
+        }
+    }
+    display_text(f, e->x, r->y0, e->x + e->w - 1, r->y1, e->x + x, y, s + start, end - start, color);
+    return 1;
+}
+
 static void draw_text(const lay_el_t *e)
 {
     char b[110], line[100];
     const char *s = words(e, b, sizeof b);
-    const font_t *f = k_font[e->font < 6 ? e->font : 1];
+    const font_t *f = lay_font(e->font, e->flags & LG_ALT ? LFN_T17 + 1 : 0, s);
     uint16_t c = role(e->color, T->text);
     int y = e->y + (e->flags & LG_FLOW ? s_grow : 0), al = e->flags & LG_ALIGN;
 
@@ -626,10 +667,6 @@ static void draw_text(const lay_el_t *e)
         seg_draw(e->x, y, SEG_W(e), SEG_H(e), SEG_T(e), s, c, role(e->color2, T->surface));
         return;
     }
-    if (f == &font_px && !text_has_all(&font_px, s))
-        f = e->flags & LG_ALT ? &font_t17 : &font_b13;
-    else if (f == &font_d28 && !text_has_all(&font_d28, s))
-        f = &font_t17;                   /* (d28 has digits, A-Z and "dB": a title in it was boxes, #bug-reports 2026-12-02) */
     if (e->flags & LG_WRAP) {
         text_line_t ln[2];
         int n = text_wrap(f, s, -1, e->w, 2, ln);
@@ -646,7 +683,34 @@ static void draw_text(const lay_el_t *e)
             return;
         }
     }
-    ui_text(f, e->x, y, e->w, al, s, c, y - text_ink_up(f) - 1, y + text_ink_down(f) + 1);
+    if (!scroll_text(e, f, s, y, c))
+        ui_text(f, e->x, y, e->w, al, s, c, y - text_ink_up(f) - 1, y + text_ink_down(f) + 1);
+}
+
+/* The built-in silhouette supplies the cover tile when there is no BSI character file. */
+static void silhouette_band(const display_band_t *b)
+{
+    static const uint16_t cat[] = {
+        0x204, 0x30C, 0x39C, 0x3FC, 0x2D4, 0x3FC, 0x1F8,
+        0x0F0, 0x0F0, 0x1F8, 0x1F8, 0x198, 0x30C, 0x306,
+    };
+    int step = (int)(b->arg & 3u);
+    int left = b->x0 + 16 + (step == 1 ? 4 : step == 3 ? -4 : 0);
+    int top = b->y0 + 19 - (step & 1) * 4;
+
+    for (int y = b->ya; y <= b->yb; y++) {
+        uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
+        int sy = (y - top) / 5;
+
+        if (y < top || sy >= (int)(sizeof cat / sizeof cat[0]))
+            continue;
+        for (int x = b->cx0; x <= b->cx1; x++) {
+            int sx = (x - left) / 5;
+
+            if (x >= left && sx < 12 && (cat[sy] & (0x800u >> sx)))
+                row[x] = 0xD6BA;
+        }
+    }
 }
 
 static void draw_cover(const lay_el_t *e)
@@ -661,8 +725,15 @@ static void draw_cover(const lay_el_t *e)
         C.tint = (uint8_t)(e->flags & LG_TINT ? 1 : 0);
         C.hi = (uint8_t)((g_np.cover & 2) && (s > 56 || !(g_np.cover & 1)));   /* (56 and under: the 56 x 56) */
         for (int i = 0; C.tint && i < 32; i++)
-            C.pal[i] = ui_mix(t->text, t->background, i * 8 + 4);
+            C.pal[i] = ui_mix(t->text, t->background, e->flags & LG_ALT ? 251 - i * 8 : i * 8 + 4);
         display_custom(e->x, e->y, e->x + s - 1, e->y + s - 1, cover_band, 0, 1);
+    } else if (e->x == BSI_CHARACTER_X && e->y == BSI_CHARACTER_Y && s == BSI_CHARACTER_SIZE &&
+               !strcmp(t->name, THEME_GOTHIC)) {
+        unsigned frame = bsi_media_frame(BSI_CHARACTER);
+
+        ui_fill(e->x, e->y, s, s, t->background);
+        if (!bsi_media_draw(BSI_CHARACTER, frame, e->x, e->y))
+            display_custom(e->x, e->y, e->x + s - 1, e->y + s - 1, silhouette_band, frame, 0);
     } else {
         uint16_t fg = 0xFFFF;
 

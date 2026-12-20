@@ -13,6 +13,7 @@
  * Register model (RKNanoC DWC2), mirrored from usb_msc_rknanoc.c.
  */
 
+#include "bsi_brand.h"
 #include <stdint.h>
 #include "clock.h"
 #include "services/watchdog.h"
@@ -207,7 +208,7 @@ static const uint8_t k_dev[18] = {
  * so with the disk's ID the port came up with the disk's driver and no COM port (2026-11-26). */
 static const uint8_t k_qual[10] = { 10, 6, 0x00, 0x02, 0x02, 0x00, 0, 0x40, 1, 0 };
 static const uint8_t k_str0[4] = { 4, 3, 0x09, 0x04 };
-static const char *const k_str[4] = { 0, "GILB", "GILB", "000000000001" };
+static const char *const k_str[4] = { 0, BSI_NAME, BSI_NAME, "000000000001" };
 
 /* Config: legacy CDC-ACM (no IAD), sized to ONE EP0 packet (62 <= 64) so it
  * uses the proven single-packet transfer path (multi-packet EP0 IN stalls on

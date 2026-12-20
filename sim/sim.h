@@ -40,6 +40,7 @@ extern int sim_cd_stuck;                 /* --cd-stuck: the empty slot reads "ca
 extern const char *volatile g_sim_usb_cmd;   /* the script's usbdisk CMD: a cable in until a disk session runs it */
 
 /* sim_audio.c */
+void sim_audio_pressure(int on);
 void sim_audio_tick(void);            /* from the 10 ms tick (as audio_tick) */
 void sim_audio_shutdown(void);
 void sim_audio_gain_db(int db);       /* extra gain for PC speakers (default +20) */

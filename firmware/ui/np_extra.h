@@ -28,11 +28,13 @@ extern fs_ref_t g_np_cover_hi;         /* its cover112.rgb (112 x 112, read as d
 typedef struct {
     void (*draw)(int v);               /* the body (BODY_Y .. the band) of view v */
     void (*tick)(void);                /* the lyrics redrawn when another line is due */
-    void (*splash)(void);              /* the boot splash (startup/ap_ui.c) */
+    int (*splash)(void);               /* the key that skipped the boot splash, or KEY_NONE */
     void (*rg)(const fs_ref_t *ref, int kind, int32_t g[2]);   /* ReplayGain (audio/rg_read.c) */
     long (*queue)(int op);             /* the saved queue (services/queue.c npx_queue) */
 } npx_api_t;
 long npx_queue(int op);
+enum { NP_QUEUE_PREVIEW = 3, NP_QUEUE_CONTINUE };
+void np_preview(const fs_ref_t *ref, uint32_t ms);
 /* The grid's covers (ui/lib_ui.c fills them as it gives Library > Albums' rows; ui/nav.c PK_GRID draws
  * them): slot i & 3 holds row g_grid_index[slot]'s cover56.rgb, size 0 when it has none. */
 extern fs_ref_t g_grid_cover[4];
@@ -56,10 +58,11 @@ void rg_read(const fs_ref_t *ref, int kind, int32_t g[2]);
  * ap_npx_draw: 1 when the view (not Cover) was drawn; 0: Now Playing draws the cover.
  * ap_npx_tick: the Lyrics view's tick when the overlay is in the window (never loads it). */
 void ap_npx_next(void);
+int ap_npx_view(void);
 int ap_npx_draw(void);
 int ap_idle_draw(void);               /* the idle screen (ui/idle.c): 1 when drawn */
 void ap_npx_tick(void);
-void ap_npx_splash(void);              /* (loads the overlay: at boot, before anything else needs it) */
+int ap_npx_splash(void);               /* loads the overlay at boot and returns the skip key */
 int ap_gilb_move(int vol);             /* RECHORD/ -> GILB/ on volume vol (services/gilb_move.c, the viz overlay) */
 
 #endif

@@ -270,6 +270,20 @@ static void load_tags(const audio_track_t *t)
     fs_close(f);
 }
 
+OVL_TEXT(npx) void player_preview_tags(const fs_ref_t *ref, track_info_t *out)
+{
+    audio_track_t t = { .ref = *ref };
+
+    memset(out, 0, sizeof *out);
+    if (fs_ref_name(ref, t.name, sizeof t.name) != 0)
+        return;
+    if (g_cfg.tags)
+        load_tags(&t);
+    snprintf(out->title, sizeof out->title, "%s", g_cfg.tags && s_tags.title[0] ? s_tags.title : t.name);
+    if (g_cfg.tags)
+        snprintf(out->artist, sizeof out->artist, "%s", s_tags.artist);
+}
+
 int player_get_track(track_info_t *out)
 {
     audio_status_t st;

@@ -278,7 +278,7 @@ def write_outer_header(out: bytearray) -> None:
     struct.pack_into("<HBB", hdr, 0x00, bcd(d.year), bcd(d.day), bcd(d.month))
     # 0x004, 0x008: a version (custom images put theirs here, e.g. 0x00100000 / 1 for 0.10.1); 0 as stock
     struct.pack_into("<I", hdr, 0x0C, HDR_MAGIC)
-    hdr[0x10:0x10 + 4] = b"GILB"                        # brand (stock: "Rockchip")
+    hdr[0x10:0x10 + 4] = b"BSI\0"                       # brand (stock: "Rockchip")
     tag = build_tag()
     hdr[0x30:0x30 + len(tag)] = tag                     # build string (stock: "RKnano SDK 1.0")
     # the part table's header: four 0x200-byte slots (every image, stock's too)

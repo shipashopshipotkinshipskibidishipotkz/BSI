@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "drivers/display.h"
+#include "drivers/bt_jieli.h"
 #include "services/fs.h"
 #include "services/log.h"
 #include "services/power.h"
@@ -18,6 +19,7 @@
 #include "theme/theme.h"
 #include "ui/frame.h"
 #include "ui/layout.h"
+#include "ui/bsi_media.h"
 #include "ui/np_extra.h"
 #include "ui/ui.h"
 #include "ui/seg.h"
@@ -79,10 +81,28 @@ static const char *idle_words(const lay_el_t *e, char *b, int cap)
             snprintf(b, (unsigned)cap, g_np.artist[0] ? (e->font == LFN_PX ? "%s - %s" : "%s \xC2\xB7 %s") : "%s",
                      g_np.title, g_np.artist);
         break;
-    case LF_TITLE: return g_np.title;
+    case LF_ELAPSED:
+        if (g_np.title[0])
+            snprintf(b, (unsigned)cap, "%u:%02u", (unsigned)(g_np.pos / 60u), (unsigned)(g_np.pos % 60u));
+        break;
+    case LF_TITLE:
+        return g_np.title[0] || strcmp(T->name, THEME_GOTHIC) ? g_np.title : "No recent tracks";
     case LF_ARTIST: return g_np.artist;
     }
     return b;
+}
+
+enum { RECENT_X = 58, RECENT_Y = 112, RECENT_SIZE = 32, COVER_SOURCE_SIZE = 56 };
+
+static void recent_cover_band(const display_band_t *b)
+{
+    for (int y = b->ya; y <= b->yb; y++) {
+        uint16_t *d = b->band + (y - b->band_y) * DISPLAY_W;
+        const uint16_t *s = g_np_cover + (y - RECENT_Y) * COVER_SOURCE_SIZE / RECENT_SIZE * COVER_SOURCE_SIZE;
+
+        for (int x = b->cx0; x <= b->cx1; x++)
+            d[x] = display_gray(s[(x - RECENT_X) * COVER_SOURCE_SIZE / RECENT_SIZE]);
+    }
 }
 
 /* ---- the bundle's photo behind it: GILB/PHOTOS/<the theme's name>.RGB, the splash's format (np_extra.h:
@@ -122,7 +142,10 @@ void idle_draw(void)
     fs_file_t *f;
     long size = -1;
     static long s_logged = -2;            /* (what the log said last: a line only when it changes) */
+    int gothic = !strcmp(t->name, THEME_GOTHIC);
 
+    if (gothic && bsi_media_draw(BSI_HOME, bsi_media_frame(BSI_HOME), 0, 0))
+        goto layout;
     photo_path(path, sizeof path);
     if ((f = fs_open_read(path))) {       /* (the band op stays queued until the flush: ui/nav.c draws
                                              nothing else after the idle screen, so this overlay stays in) */
@@ -138,7 +161,23 @@ void idle_draw(void)
         else
             log_printf("idle: photo %s, %ld B%s", path, size, size == (long)SPLASH_BYTES ? "" : " (not 108800: not shown)");
     }
+layout:
     lay_screen_draw(LS_IDLE, &x, 0);
+    if (gothic) {
+        const power_battery_t *battery = power_battery();
+
+        if (bt_state() == BT_CONNECTED)
+            ui_icon(ICON_BT, 205, 8, t->accent);
+        if (battery->vbus && !battery->full)
+            ui_icon(ICON_CHARGE, 222, 8, t->accent);
+        if (g_np.title[0]) {
+            if (g_np.cover & 1)
+                display_custom(RECENT_X, RECENT_Y, RECENT_X + RECENT_SIZE - 1, RECENT_Y + RECENT_SIZE - 1,
+                               recent_cover_band, 0, 1);
+            else
+                ui_icon(ICON_NOTE, RECENT_X + 10, RECENT_Y + 10, t->accent);
+        }
+    }
     {                                     /* its seven-segment texts (Ghost's clock), the unlit ones in surface */
         int n;
         const lay_el_t *els = lay_screen_els(LS_IDLE, &n);

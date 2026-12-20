@@ -9,7 +9,7 @@ set -e
 
 cd "$(dirname "$0")"
 CC="${CC:-cc}"
-CFLAGS="-std=c99 -Wall -Werror"
+CFLAGS="-std=c99 -Wall -Werror -I../.."
 OUT="${RECHORD_TEST_OUT:-$(mktemp -d)}"
 mkdir -p "$OUT"
 
@@ -17,13 +17,13 @@ $CC $CFLAGS -I.. -o "$OUT/test_display" \
     test_display.c ../display.c ../text_stub.c ../panel_init_rknanoc.c ../font.c ../font8x8.c \
     ../panel_io_sim.c
 $CC $CFLAGS -I.. -o "$OUT/test_display_list" \
-    test_display_list.c ../display.c ../panel_init_rknanoc.c ../font.c ../font8x8.c \
+    test_display_list.c ../display.c ../text_stub.c ../panel_init_rknanoc.c ../font.c ../font8x8.c \
     ../panel_io_sim.c
 $CC $CFLAGS -I.. -o "$OUT/test_panel_init" \
     test_panel_init.c ../display.c ../text_stub.c ../panel_init_rknanoc.c ../font.c \
     ../font8x8.c ../panel_io_sim.c
 $CC $CFLAGS -I.. -o "$OUT/test_font_ppm" \
-    test_font_ppm.c ../display.c ../text_stub.c ../panel_init_rknanoc.c ../font.c ../font8x8.c \
+    test_font_ppm.c ../display.c ../text.c ../fonts/fonts_s8.c ../icons.c ../fonts/icons_data.c ../panel_init_rknanoc.c ../font.c ../font8x8.c \
     ../panel_io_sim.c
 
 $CC $CFLAGS -O2 -I.. -o "$OUT/test_text" \

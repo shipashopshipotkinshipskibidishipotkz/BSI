@@ -13,6 +13,8 @@
 #include <string.h>
 
 #include "nav.h"
+#include "gothic_tabs.h"
+#include "bsi_media.h"
 #include "ui.h"
 #include "np_extra.h"
 #include "drivers/display.h"
@@ -58,6 +60,19 @@ int nav_arg(void) { return s_n ? s_nav[s_n - 1].arg : 0; }
 int nav_cursor(void) { return s_n ? s_nav[s_n - 1].cur : 0; }
 
 static int is_list(const page_t *p) { return p && p->kind != PK_CUSTOM; }
+
+static int gothic_tab(void)
+{
+    const page_t *p = nav_top();
+
+    if (strcmp(T->name, THEME_GOTHIC))
+        return GOTHIC_NONE;
+    if (g_idle)
+        return GOTHIC_HOME;
+    if (p == &pg_np)
+        return GOTHIC_PLAYER;
+    return p && nav_depth() == 2 && (p->tab != GOTHIC_SETTINGS || !nav_arg()) ? p->tab : GOTHIC_NONE;
+}
 
 static void entered(int first)
 {
@@ -291,14 +306,16 @@ static const lay_el_t *row_els(int *n)
     return g_lrow;
 }
 
-static const font_t *const k_lfont[] = { &font_s8, &font_b13, &font_m13, &font_t17, &font_d28, &font_px };
+static const font_t *const k_lfont[LFN_COUNT] = {
+    &font_s8, &font_b13, &font_m13, &font_t17, &font_d28, &font_px, &font_gothic
+};
 
 const struct font *lay_font(unsigned f, unsigned alt, const char *s)
 {
-    const font_t *ft = k_lfont[f < 6u ? f : 1u];
+    const font_t *ft = k_lfont[f < LFN_COUNT ? f : LFN_B13];
 
     if (ft == &font_px && !text_has_all(&font_px, s))
-        return k_lfont[alt && alt <= 6u ? alt - 1u : 1u];
+        return k_lfont[alt && alt <= LFN_COUNT ? alt - 1u : LFN_B13];
     if (ft == &font_d28 && !text_has_all(&font_d28, s))
         return &font_t17;                 /* (d28: digits, A-Z, "dB": anything else in it was boxes) */
     return ft;
@@ -433,7 +450,7 @@ void lay_screen_draw(int id, const lay_ctx_t *c, int dy)
             if (e->flags & LG_WRAP)
                 m = text_wrap(f, s, -1, w, 2, ln);
             else if ((e->flags & LG_WIDE) && f == &font_px && e->b && text_width(f, s, -1) > w)
-                f = k_lfont[e->b - 1u < 6u ? e->b - 1u : 1u];
+                f = k_lfont[e->b - 1u < LFN_COUNT ? e->b - 1u : LFN_B13];
             if (m < 2) {
                 ui_text(f, e->x, y, w, e->flags & LG_ALIGN, s, col, y - text_ink_up(f) - 1, y + text_ink_down(f) + 1);
                 break;
@@ -456,7 +473,7 @@ void lay_screen_draw(int id, const lay_ctx_t *c, int dy)
 /* An element's font for s: px falls back to b13 (one row higher) for what it lacks. */
 static const font_t *row_font(unsigned f, const char *s, int *y)
 {
-    const font_t *ft = k_lfont[f < 6u ? f : 1u];
+    const font_t *ft = k_lfont[f < LFN_COUNT ? f : LFN_B13];
 
     if (ft == &font_px && !text_has_all(&font_px, s)) {
         (*y)--;
@@ -539,7 +556,7 @@ static void draw_row(int s, int y, int sel)
                 x = mark_r + e->b;
             if (vleft < r)
                 r = vleft;
-            f = (c->flags & R_BOLD) && e->a ? k_lfont[e->a - 1u < 6u ? e->a - 1u : 1u] : row_font(e->font, c->t, &yb);
+            f = (c->flags & R_BOLD) && e->a ? lay_font(e->a - 1u, 0, c->t) : row_font(e->font, c->t, &yb);
             ui_text(f, x, yb, r - x, 0, c->t, sel ? lay_color(e->color2, t->sel_text) : off ? t->text_off : lay_color(e->color, t->text),
                     y, y + RH - 1);
             break;
@@ -549,7 +566,7 @@ static void draw_row(int s, int y, int sel)
                 uint16_t cc = sel ? lay_color(e->color2, t->sel_text) : lay_color(e->color, t->text_dim);
 
                 if (e->flags & LG_ALT)
-                    ui_text(k_lfont[e->font < 6u ? e->font : 1u], x, yb, 9, 0, ">", cc, y, y + RH - 1);
+                    ui_text(lay_font(e->font, 0, ">"), x, yb, 9, 0, ">", cc, y, y + RH - 1);
                 else
                     ui_icon(ICON_CHEV, x, yb, cc);
             }
@@ -655,9 +672,9 @@ OVL_TEXT(viz) void nav_grid_draw(void)
     const ent_t *e = top();
     int h = L.nr ? GRID_H : 0, r = g_cfg.look;   /* r: Look: Retro (PX, tinted covers, its scrollbar) */
 
-    s_gtint = (uint8_t)r;
-    for (int i = 0; r && i < 32; i++)
-        s_gpal[i] = ui_mix(t->text, t->background, i * 8 + 4);
+    s_gtint = (uint8_t)(r || !strcmp(t->name, THEME_GOTHIC));
+    for (int i = 0; s_gtint && i < 32; i++)
+        s_gpal[i] = ui_mix(t->text, t->background, r ? i * 8 + 4 : 251 - i * 8);
     ui_fill(0, GRID_Y0, DISPLAY_W, GRID_H, t->background);
     if (!L.n) {
         ui_text(r ? &font_px : &font_b13, 0, GRID_Y0 + 50, DISPLAY_W, 1, "Nothing here", t->text_dim, GRID_Y0,
@@ -684,7 +701,7 @@ OVL_TEXT(viz) void nav_grid_draw(void)
             int k = (uint8_t)c->t[0], len = (k & 0xE0) == 0xC0 ? 2 : (k & 0xF0) == 0xE0 ? 3 : 1;
 
             /* (Retro: one colour, inverted on the cursor's cell, which is that colour) */
-            ui_fill(x + 8, y + 8, 56, 56, r ? (sel ? t->sel_text : t->text) : hues[k & 7]);
+            ui_fill(x + 8, y + 8, 56, 56, r ? (sel ? t->sel_text : t->text) : s_gtint ? t->surface : hues[k & 7]);
             memcpy(b, c->t, (size_t)len);
             b[c->t[0] ? len : 0] = 0;
             ui_text(r && len == 1 ? &font_px : &font_t17, x + 8, y + 42, 56, 1, b,
@@ -721,16 +738,21 @@ OVL_TEXT(viz) void nav_grid_draw(void)
 void nav_keys_changed(void)
 {
     const page_t *p = nav_top();
+    static const char *const labels[KL_COUNT] = {
+#define KEY_LABEL(id, text) [KL_##id] = text,
+#include "key_labels.def"
+#undef KEY_LABEL
+    };
     keybar_t k;
 
     memset(&k, 0, sizeof k);
     for (const keydef_t *d = p ? p->keys : NULL; d && d->key; d++) {
         int s = key_slot(d->key);
-        const char *l = d->label;
+        const char *l = labels[d->label];
 
-        if (s < 0 || !l)
+        if (s < 0 || !d->label)
             continue;
-        if (l == VERB)
+        if (d->label == KL_VERB)
             l = p->verb ? p->verb(nav_cursor(), d->gest == IG_HOLD) : "OPEN";
         if (d->gest == IG_HOLD)
             k.hold[s] = l;
@@ -748,7 +770,7 @@ void nav_draw(void)
     if (g_idle) {                         /* the whole screen, in the theme's background (its gradient too) */
         ui_fill(0, 0, DISPLAY_W, DISPLAY_H, T->background);
         if (ap_idle_draw())
-            return;
+            goto tabs;
         g_idle = 0;                       /* (the overlay can't be had now: the page instead) */
         display_clear(T->background);
     }
@@ -759,6 +781,13 @@ void nav_draw(void)
     else if (p && p->draw)
         p->draw();
     frame_draw();                         /* (last: a layout's taller header is over the body's top rows) */
+tabs:
+    {
+        int tab = gothic_tab();
+
+        if (tab || g_gothic_motion)
+            ap_gothic_tabs(GOTHIC_DRAW, tab == GOTHIC_PLAYER && g_np.band ? GOTHIC_NONE : tab);
+    }
 }
 
 void nav_toast(int icon, int tone, const char *fmt, ...)
@@ -962,6 +991,8 @@ void nav_key(const input_event_t *ev)
     log_key(ev);
     if (ev->gesture != IG_END)            /* (the multi-press window closing is no key: not activity) */
         power_activity();
+    if (g_gothic_motion && ev->gesture == IG_DOWN)
+        ap_gothic_tabs(GOTHIC_FINISH, 0);
     if (ev->key == KEY_POWER) {           /* tap: the screen off / on (the menu: nav_tick); with the screen off a
                                            * hold wakes it too (USB DAC: nav_tick runs only while it is on, so a
                                            * longer press did nothing there; the 512 MB tester, 2026-11-28) */
@@ -1012,10 +1043,32 @@ void nav_key(const input_event_t *ev)
         }
         return;
     }
-    if (g_idle) {                         /* any key opens the page under it (Home), on its release */
+    if (!g_locked && (ev->key == KEY_BACK || ev->key == KEY_MENU)) {
+        int tab = gothic_tab();
+
+        if (tab && ev->gesture == IG_TAP) {
+            frame_press(KEY_NONE);
+            ap_gothic_tabs(GOTHIC_TURN, ev->key == KEY_BACK ? -tab : tab);
+            return;
+        }
+        if (tab == GOTHIC_PLAYER && ev->key == KEY_BACK && ev->gesture == IG_HOLD) {
+            np_act(A_VIEW, 0);
+            return;
+        }
+    }
+    if (g_idle) {                         /* PLAY continues a track or opens the menu. */
         if (ev->gesture == IG_TAP || ev->gesture == IG_HOLD) {
             nav_idle(0);
-            nav_home();                   /* (the main menu, as the user asked: not the page it hid) */
+            if (!g_locked && ev->gesture == IG_TAP && ev->key == KEY_SELECT &&
+                !strcmp(T->name, THEME_GOTHIC) &&
+                (np_loaded() || (!g_np.seq && g_np.clus && ap_npx_queue(NP_QUEUE_CONTINUE) >= 0)) &&
+                (player_get_state() == PLAYER_PLAYING || player_play() == PLAYER_OK)) {
+                /* The decoder may not have published its first sequence yet. */
+                if (!go_np())
+                    nav_push(&pg_np, 0);
+            } else {
+                nav_home();
+            }
         }
         return;
     }
@@ -1063,9 +1116,22 @@ void nav_live_now(void)
 void nav_tick(void)
 {
     uint32_t now = time_ms();
-    const page_t *p = nav_top();
+    const page_t *p;
     hdr_t h;
 
+    if (g_gothic_motion)
+        ap_gothic_tabs(GOTHIC_TICK, 0);
+    p = nav_top();
+    if (!g_gothic_motion && !strcmp(T->name, THEME_GOTHIC)) {
+        if (g_idle)
+            bsi_media_tick(BSI_HOME, g_cfg.home_motion);
+        else if (p == &pg_np && g_np.seq && !ap_npx_view()) {
+            /* The 40 ms model cadence would cap the fast preset at normal speed. */
+            np_scroll_tick(now);
+            bsi_media_tick(BSI_CHARACTER, !g_np.cover && g_cfg.char_motion && player_get_state() == PLAYER_PLAYING);
+        } else
+            bsi_media_tick(BSI_HOME, 0);
+    }
     if (s_layer_at && now - s_layer_at >= 2000u) {
         s_layer_at = 0;
         frame_layer(NULL);

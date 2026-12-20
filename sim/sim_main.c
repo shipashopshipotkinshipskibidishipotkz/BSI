@@ -27,6 +27,8 @@
 #include <SDL.h>
 
 #include "sim.h"
+#include "bsi_brand.h"
+#include "audio/audio.h"
 #include "drivers/display.h"
 #include "drivers/panel_io_sim.h"
 #include "services/config.h"
@@ -196,6 +198,20 @@ static void script_step(void)
                 press(k, cmd[0] == 'd');
         } else if (!strcmp(cmd, "shot") && n >= 2) {
             save_shot(arg);
+        } else if (!strcmp(cmd, "pressure") && n >= 2) {
+            sim_audio_pressure(atoi(arg) != 0);
+        } else if (!strcmp(cmd, "position") && n >= 2) {
+            audio_status_t status;
+
+            audio_status(&status);
+            sim_log("position %s %u %u %u %u %u %u %u", arg, status.seq, status.track.index,
+                    status.track.ref.clus, status.track.base, status.frames, status.track.rate, status.underruns);
+        } else if (!strcmp(cmd, "audio") && n >= 2) {
+            audio_status_t status;
+
+            audio_status(&status);
+            sim_log("audio %s %u %u %u %u %u %u", arg, sim_now_ms(), status.seq, status.frames,
+                    status.track.rate, status.underruns, (unsigned)audio_paused());
         } else if (!strcmp(cmd, "sdin") && n >= 2) {
             if (sim_sd_insert(arg))
                 sim_log("script: sdin %s failed", arg);
@@ -263,7 +279,7 @@ int main(int argc, char **argv)
     if (sim_storage_open(img, sd) != 0)
         return 1;
     if (!headless) {
-        win = SDL_CreateWindow("ReChord simulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+        win = SDL_CreateWindow(BSI_NAME " simulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                W * scale, H * scale, SDL_WINDOW_RESIZABLE);
         if (!win) {
             fprintf(stderr, "SDL window: %s\n", SDL_GetError());

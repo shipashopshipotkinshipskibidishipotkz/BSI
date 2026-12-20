@@ -26,7 +26,7 @@ extern lib_status_t g_lib;           /* resident (startup/ap_ovl.c) */
 void ap_lib_boot(void);              /* after the mounts and the settings */
 void ap_lib_poll(void);              /* every main-loop pass: the job's slice */
 void ap_lib_volume(int vol, int ev); /* a card in or out (sd_probe), a USB disk session */
-void ap_lib_open(void);              /* Home > Library */
+void ap_lib_open(int playlists);     /* Home > Library or Playlists */
 int ap_lib_home_value(char *out, int n);   /* the Home row's value */
 void ap_lib_np(int what);            /* Now Playing's Options: LIB_NP_* */
 void ap_lib_data_changed(void);      /* Settings > Library data: lists to the new place */
@@ -64,7 +64,7 @@ int lib_view_other(int vol);
 int idx_load_at(int vol, const char *dir, const char *base);
 void lib_forget_handles_vol(int vol);
 void lib_data_changed(void);
-void lib_ui_open(void);
+void lib_ui_open(int playlists);
 int lib_ui_home_value(char *out, int n);
 void lib_ui_np(int what);
 int lib_ui_np_fav(void);

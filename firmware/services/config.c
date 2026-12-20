@@ -38,6 +38,14 @@ static const char *const k_grid[] = { "year", "name" };               /* album_g
 static const char *const k_look[] = { "modern", "retro" };            /* look= */
 
 static uint32_t s_hash, s_save_at;
+static const char *const k_speed[] = { "slow", "normal", "fast" };
+static unsigned s_saved_motion;
+
+static unsigned motion(void)
+{
+    return g_cfg.scroll_motion | g_cfg.home_motion << 1 | g_cfg.char_motion << 2 |
+           g_cfg.text_speed << 3 | g_cfg.anim_speed << 5;
+}
 static int s_idle_only;              /* the save waiting is the volume's alone: not while playing */
 
 static int s_ready;                  /* settings loaded or defaulted: only then may they be written */
@@ -52,6 +60,9 @@ void config_defaults(void)
     g_cfg.resume = CFG_RESUME_FOLDER;
     g_cfg.strip = 0;
     g_cfg.idle = 1;
+    g_cfg.tab_motion = 1;
+    g_cfg.scroll_motion = g_cfg.home_motion = g_cfg.char_motion = 1;
+    g_cfg.text_speed = g_cfg.anim_speed = 1;
     g_cfg.tags = 1;
     g_cfg.cpu = 0;
     g_cfg.dac_mhz = 50;                      /* the DAC needs ~7-12 % of it (QEMU profile) */
@@ -128,6 +139,8 @@ OVL_TEXT(lay) static void set(const char *k, const char *v)
         g_cfg.strip = (uint8_t)i;
     else if (!strcmp(k, "idle") && (i = pick(v, k_off_on, 2)) >= 0)
         g_cfg.idle = (uint8_t)i;
+    else if (!strcmp(k, "tab_animation") && (i = pick(v, k_off_on, 2)) >= 0)
+        g_cfg.tab_motion = (uint8_t)i;
     else if (!strcmp(k, "tags") && (i = pick(v, k_off_on, 2)) >= 0)
         g_cfg.tags = (uint8_t)i;
     else if (!strcmp(k, "cpu") && (i = pick(v, k_cpu, 2)) >= 0)
@@ -221,8 +234,9 @@ static uint32_t fnv(const char *s, unsigned long n)
     return h;
 }
 
-/* key=value lines into g_cfg (# comments; \r\n or \n). look_only: only the Look's keys (GILB/LOOK.TXT). */
-OVL_TEXT(lay) static void apply_text(char *text, int look_only)
+/* key=value lines into g_cfg (# comments; \r\n or \n). Each auxiliary file has its own allowed keys. */
+enum { MAIN_FILE, LOOK_FILE, MOTION_FILE };
+OVL_TEXT(lay) static void apply_text(char *text, int source)
 {
     char *p, *e;
 
@@ -238,22 +252,54 @@ OVL_TEXT(lay) static void apply_text(char *text, int look_only)
         if (*p == '#' || !(eq = strchr(p, '=')))
             continue;
         *eq = 0;
-        if (!look_only || !strcmp(p, "look") || !strcmp(p, "theme") || !strcmp(p, "retro_theme") ||
+        if (source == MOTION_FILE) {
+            int i = pick(eq + 1, k_speed, 3);
+            if (i >= 0) {
+                if (!strcmp(p, "text_speed")) g_cfg.text_speed = i;
+                if (!strcmp(p, "anim_speed")) g_cfg.anim_speed = i;
+                continue;
+            }
+            i = pick(eq + 1, k_off_on, 2);
+            if (i < 0)
+                continue;
+            if (!strcmp(p, "scroll")) g_cfg.scroll_motion = i;
+            if (!strcmp(p, "home")) g_cfg.home_motion = i;
+            if (!strcmp(p, "character")) g_cfg.char_motion = i;
+        } else if (source == MAIN_FILE || !strcmp(p, "look") || !strcmp(p, "theme") || !strcmp(p, "retro_theme") ||
             !strcmp(p, "layout") || !strcmp(p, "retro_layout"))
             set(p, eq + 1);
     }
 }
 
-/* In the lay overlay (resident code is short, 2026-11-25): read at boot and after a USB disk session,
- * through ap_config_load (startup/ap_ovl.c); saving stays resident. */
+/* Read BSI settings separately so editing only this file over USB does not
+ * reset playback mode, shuffle order, EQ or the volume. */
+OVL_TEXT(lay) static void load_motion(void)
+{
+    char text[256];
+    fs_file_t *f = fs_open_read(BSI_SETTINGS);
+
+    g_cfg.scroll_motion = g_cfg.home_motion = g_cfg.char_motion = 1;
+    g_cfg.text_speed = g_cfg.anim_speed = 1;
+    if (f) {
+        long n = fs_read(f, text, sizeof text - 1);
+        fs_close(f);
+        if (n >= 0) {
+            text[n] = 0;
+            apply_text(text, MOTION_FILE);
+        }
+    }
+    s_saved_motion = motion();
+}
+
 OVL_TEXT(lay) int config_load(void)
 {
-    s_ready = 1;
     char text[1024];
     fs_file_t *f;
     long n;
 
     config_reset();
+    load_motion();
+    s_hash = 0;
     f = fs_open_read(CONFIG_PATH);
     if (!f)
         return -1;
@@ -263,7 +309,7 @@ OVL_TEXT(lay) int config_load(void)
         return -2;
     text[n] = 0;
     s_hash = fnv(text, (unsigned long)n);
-    apply_text(text, 0);
+    apply_text(text, MAIN_FILE);
     return 0;
 }
 
@@ -275,15 +321,18 @@ OVL_TEXT(lay) int config_load(void)
 OVL_TEXT(lay) int config_look_file(void)
 {
     char text[256];
-    fs_file_t *f = fs_open_read(LOOK_PATH);
+    fs_file_t *f;
     long n;
+
+    load_motion();
+    f = fs_open_read(LOOK_PATH);
 
     if (!f)
         return 0;
     n = fs_read(f, text, sizeof text - 1);
     fs_close(f);
     text[n > 0 ? n : 0] = 0;
-    apply_text(text, 1);
+    apply_text(text, LOOK_FILE);
     (void)fs_remove(LOOK_PATH);
     return 1;
 }
@@ -297,7 +346,7 @@ static int file_changed(void)
     long n;
 
     if (!f)
-        return s_hash != 0;               /* (deleted on the PC: the defaults, as at a boot) */
+        return s_hash != 0;                 /* (deleted on the PC: the defaults, as at a boot) */
     n = fs_read(f, text, sizeof text - 1);
     fs_close(f);
     return n >= 0 && fnv(text, (unsigned long)n) != s_hash;
@@ -315,7 +364,7 @@ int config_reload_if_changed(void)
     return 1;
 }
 
-static int text_of(char *t, unsigned long cap)
+OVL_TEXT(layb) int config_format(char *t, unsigned long cap)
 {
     char so[8], ao[8], vol[8], bt[96];
     const uint8_t *m = g_cfg.bt_mac;
@@ -414,22 +463,29 @@ static int text_of(char *t, unsigned long cap)
             return n + d;
         n += d;
     }
+    if (!g_cfg.tab_motion)
+        n += snprintf(t + n, cap - (unsigned long)n, "tab_animation=off\n");
     if (g_cfg.bt_volume == CFG_BT_VOLUME_UNSET)
         return n + snprintf(t + n, cap - (unsigned long)n, "bt=%s\n%s", k_off_on[g_cfg.bt & 1u], bt);
     return n + snprintf(t + n, cap - (unsigned long)n, "bt=%s\nbt_volume=%d\n%s", k_off_on[g_cfg.bt & 1u],
                         g_cfg.bt_volume, bt);
 }
 
-int config_save(void)
+static int save_main(void)
 {
     if (!s_ready)
         return -1;                       /* (recovery, before config_load(): never clobber the file) */
     char t[1024];
-    int n = text_of(t, sizeof t);
+    int n;
     uint32_t h;
     fs_file_t *f;
     long w;
 
+#ifdef RECHORD_AP_BUILD
+    n = ap_config_format(t, sizeof t);
+#else
+    n = config_format(t, sizeof t);
+#endif
     s_save_at = 0;
     if (n < 0 || n >= (int)sizeof t)
         return -1;
@@ -447,6 +503,36 @@ int config_save(void)
     s_hash = h;
     log_printf("cfg: saved (%d B)", n);
     return 0;
+}
+
+int config_save(void)
+{
+    int rc = save_main();
+    unsigned flags = motion();
+    char text[96];
+    fs_file_t *f;
+    int n;
+    long w;
+
+    /* A legacy install needs no new folder until the first customization.
+     * Keep the main file and its external editor's format independent. */
+    if (!s_ready || flags == s_saved_motion)
+        return rc;
+    n = snprintf(text, sizeof text, "scroll=%s\nhome=%s\ncharacter=%s\ntext_speed=%s\nanim_speed=%s\n",
+                 k_off_on[flags & 1], k_off_on[flags >> 1 & 1], k_off_on[flags >> 2 & 1],
+                 k_speed[g_cfg.text_speed], k_speed[g_cfg.anim_speed]);
+    if (n < 0 || (unsigned)n >= sizeof text)
+        return -3;
+    if (!fs_exists("/Internal/BSI"))
+        fs_mkdir("/Internal/BSI");
+    f = fs_open_write(BSI_SETTINGS);
+    if (!f)
+        return -2;
+    w = fs_write(f, text, n);
+    if (fs_close(f) || w != n)
+        return -3;
+    s_saved_motion = flags;
+    return rc;
 }
 
 void config_save_idle(void)

@@ -1,4 +1,14 @@
-# GILB
+# BSI 1.0-dev
+
+BSI is a personal firmware fork for the **512 MB SNOWSKY Echo Mini**, based on
+[GILB v2026.12.09](https://github.com/AlanRSV/GILB). It adds a monochrome Gothic
+interface, five tabs, custom media and playback controls. See the
+[BSI guide](bsi/README.md) for the simulator, ARM build checks and file formats.
+
+This development build still needs hardware testing. The downloads and hardware
+test reports in the original documentation below refer to upstream GILB.
+
+## Original GILB documentation
 
 **GILB** is a free, from-source custom firmware for the **SNOWSKY (FiiO) Echo Mini**, a fork of
 **ReChord**: its own code on both of the player's cores, from boot to the screen you see. GILB is

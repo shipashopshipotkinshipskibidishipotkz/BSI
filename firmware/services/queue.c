@@ -246,6 +246,8 @@ const fs_ref_t *queue_ref(int pos)
 #include "fs.h"
 #include "log.h"
 #include "player.h"
+#include "ui/np_extra.h"
+#include "audio/audio.h"
 
 #define QF_PATH  "/Internal/GILB/QUEUE.BIN"
 #define QF_MAGIC 0x31455551u                 /* "QUE1" */
@@ -330,7 +332,23 @@ OVL_TEXT(npx) static int qf_check(void)
     return bad;
 }
 
-OVL_TEXT(npx) static long qf_load(void)
+/* Read just the selected entry for Home. Leaving the live queue empty keeps
+ * another shutdown before PLAY from overwriting the saved time with zero. */
+OVL_TEXT(npx) static long qf_preview(fs_file_t *f, const qf_hdr_t *h)
+{
+    uint16_t index;
+    q_ent_t entry;
+
+    if (fs_seek(f, sizeof *h + h->n * sizeof entry + h->pos * sizeof index) < 0 ||
+        read_all(f, &index, sizeof index) != sizeof index || index >= h->n ||
+        fs_seek(f, sizeof *h + index * sizeof entry) < 0 ||
+        read_all(f, &entry, sizeof entry) != sizeof entry || (entry.kind & QK_BAD))
+        return -1;
+    np_preview(&entry.ref, h->ms);
+    return 0;
+}
+
+OVL_TEXT(npx) static long qf_load(int op)
 {
     qf_hdr_t h;
     fs_file_t *f = fs_open_read(QF_PATH);
@@ -342,6 +360,14 @@ OVL_TEXT(npx) static long qf_load(void)
         return -1;
     ok = read_all(f, &h, sizeof h) == (long)sizeof h && h.magic == QF_MAGIC && h.n && h.n <= Q_MAX &&
          h.ent == sizeof s_q[0] && h.pos < h.n && h.mode < Q_MODES;
+    if (op == NP_QUEUE_PREVIEW || op == NP_QUEUE_CONTINUE)
+        ok = ok && h.ms <= 0x7fffffffu &&
+             fs_file_size(f) >= (long)(sizeof h + h.n * (sizeof s_q[0] + sizeof s_order[0]));
+    if (op == NP_QUEUE_PREVIEW) {
+        long result = ok ? qf_preview(f, &h) : -1;
+        fs_close(f);
+        return result;
+    }
     if (ok) {
         queue_clear();
         ok = read_all(f, s_q, h.n * sizeof s_q[0]) == (long)(h.n * sizeof s_q[0]) &&
@@ -357,10 +383,20 @@ OVL_TEXT(npx) static long qf_load(void)
     }
     s_n = (int)h.n;
     s_pos = s_stream = (int)h.pos;
-    s_mode = h.mode;
+    if (op == 1)
+        s_mode = h.mode;
     bad = qf_check();
     if (!s_n)
         return -3;
+    /* A deleted song must not silently turn PLAY into "next". */
+    if (op == NP_QUEUE_CONTINUE) {
+        if (s_lost || queue_ref(s_pos)->clus != g_np.clus) {
+            queue_clear();
+            return -3;
+        }
+        s_mode = h.mode;
+        audio_start_at(h.ms);
+    }
     ms = s_lost ? 0 : (long)h.ms;
     h.src[sizeof h.src - 1] = 0;
     player_src_set(h.src, h.tree);
@@ -380,8 +416,8 @@ OVL_TEXT(npx) long npx_queue(int op)
             log_printf("queue: saved %d tracks, track %d (%d)", s_n, s_pos + 1, r);
         return r;
     }
-    if (op == 1)
-        return qf_load();
+    if (op == 1 || op == NP_QUEUE_PREVIEW || op == NP_QUEUE_CONTINUE)
+        return qf_load(op);
     {
         int bad = qf_check();
 

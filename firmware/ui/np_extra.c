@@ -15,7 +15,10 @@
 #include <strings.h>
 
 #include "audio/audio.h"
+#include "bsi_brand.h"
 #include "drivers/display.h"
+#include "drivers/clock.h"
+#include "drivers/panel_io.h"
 #include "drivers/text.h"
 #include "services/fs.h"
 #include "services/lyrics.h"
@@ -25,6 +28,8 @@
 #include "ui/np_extra.h"
 #include "ui/ui.h"
 #include "ui/layout.h"
+#include "ui/bsi_media.h"
+#include "services/input.h"
 #include "player.h"
 
 #define BAND_Y 138                     /* ui/screens.c: the band starts here */
@@ -272,16 +277,62 @@ static void splash_text(const font_t *f, int base, const char *s, int n, uint16_
     display_text(f, 0, 0, DISPLAY_W - 1, DISPLAY_H - 1, (DISPLAY_W - text_width(f, s, n)) / 2, base, s, n, c);
 }
 
-/* SPLASH_PATH if it is there and the right size, else RECHORD and the build's date (as About shows
- * it). The picture's op leaves the list once flushed: nothing may call into this overlay later. */
-void npx_splash(void)
+static int media_splash(void)
 {
+    unsigned count = bsi_media_count(BSI_SPLASH), shown = count;
+    uint32_t start = time_ms(), limit = count == 1 ? 900u : count * 100u;
+    int power_released = !keys_power();
+
+    if (!count)
+        return -1;
+    if (limit > 2800u)
+        limit = 2800u;
+    for (;;) {
+        uint32_t elapsed = time_ms() - start;
+        unsigned frame = count == 1 ? 0 : elapsed / 100u;
+        int power = keys_power();
+        int key = input_map_adc(keys_adc());
+
+        power_released |= !power;
+        if (elapsed >= limit)
+            return KEY_NONE;
+        if (power_released && power)
+            return KEY_POWER;
+        if (key != KEY_NONE)
+            return key;
+        if (frame != shown) {
+            display_clear(0x0000);
+            if (!bsi_media_draw(BSI_SPLASH, frame, 0, 0))
+                return -1;
+            display_fill_rect(103, 60, 216, 109, 0x0841);
+            display_hline(103, 216, 60, 0xCE59);
+            display_hline(103, 216, 109, 0xCE59);
+            splash_text(&font_d28, 94, BSI_NAME, sizeof BSI_NAME - 1, 0xFFFF);
+            display_flush_rows(0, DISPLAY_H - 1);
+            if (!bsi_media_count(BSI_SPLASH))
+                return -1;
+            shown = frame;
+        }
+        cpu_wait_tick();
+    }
+}
+
+/* SPLASH_PATH if it is there and the right size, else BSI and the build's date (as About shows
+ * it). The picture's op leaves the list once flushed: nothing may call into this overlay later. */
+int npx_splash(void)
+{
+    int key = media_splash();
+
+    if (key >= 0) {
+        display_clear(0x0000);
+        return key;
+    }
     display_clear(0x0000);
     s_splash = fs_open_read(SPLASH_PATH);
     if (s_splash && fs_file_size(s_splash) == (long)SPLASH_BYTES) {
         display_custom(0, 0, DISPLAY_W - 1, DISPLAY_H - 1, splash_band, 0, 1);
     } else {
-        splash_text(&font_d28, 92, "GILB", 4, 0xFFFF);   /* (display_text: a byte count, not -1) */
+        splash_text(&font_d28, 92, BSI_NAME, sizeof BSI_NAME - 1, 0xFFFF);    /* (display_text: a byte count, not -1) */
         splash_text(&font_b13, 118, __DATE__, 11, 0x8410);
     }
     display_flush_rows(0, DISPLAY_H - 1);
@@ -289,5 +340,6 @@ void npx_splash(void)
         fs_close(s_splash);
     s_splash = NULL;
     display_clear(0x0000);             /* (the panel keeps the picture until the first frame) */
+    return KEY_NONE;
 }
 

@@ -4,6 +4,8 @@
  */
 #include "text.h"
 
+__attribute__((weak)) const font_t font_s8 = { 0 };
+
 __attribute__((weak)) int text_draw_band(const font_t *f, uint16_t *band, int band_y, int band_h,
                                          int x, int baseline, int clip_x0, int clip_x1,
                                          const char *utf8, int nbytes, uint16_t fg)

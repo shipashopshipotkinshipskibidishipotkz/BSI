@@ -15,6 +15,7 @@
 
 #include "display.h"
 #include "font.h"
+#include "text.h"
 #include "panel_io_sim.h"
 #include "test_util.h"
 
@@ -161,7 +162,9 @@ static void test_ppm_render(const char *path)
     enum { SHEET_COLS = 32 };
     const uint16_t bg = 0x1082u;   /* boot-screen grey (contract sample) */
     char hdr[32];
-    char cell[2];
+    char row[SHEET_COLS + 1];
+    static uint16_t reference[8 * DISPLAY_W];
+    int lit = 0;
     int i, x, y;
     long hdr_len, expected_size;
     FILE *f;
@@ -170,13 +173,18 @@ static void test_ppm_render(const char *path)
     display_clear(bg);
     display_draw_text(4, 4, "ReChord 0.9.2", FG, bg);
 
-    /* Full printable-ASCII sheet, 32 glyph cells per row. */
-    for (i = 0; i < FONT_GLYPH_COUNT; i++) {
-        cell[0] = (char)(FONT_FIRST_CODE + i);
-        cell[1] = '\0';
-        display_draw_text(4 + (i % SHEET_COLS) * 9,
-                          24 + (i / SHEET_COLS) * 9, cell, FG, bg);
+    /* Batch each row so the 95 backgrounds and glyphs no longer evict
+     * the clear operation from the 192-entry display list. */
+    for (i = 0; i < FONT_GLYPH_COUNT; i += SHEET_COLS) {
+        int n = 0;
+        for (; n < SHEET_COLS && i + n < FONT_GLYPH_COUNT; n++)
+            row[n] = (char)(FONT_FIRST_CODE + i + n);
+        row[n] = 0;
+        display_draw_text(4, 24 + (i / SHEET_COLS) * 9, row, FG, bg);
     }
+    for (i = 0; i < 8 * DISPLAY_W; i++)
+        reference[i] = bg;
+    text_draw_band(&font_s8, reference, 4, 8, 4, 11, 4, 4 + 13 * FONT_CELL_W, "ReChord 0.9.2", 13, FG);
     display_flush_rows(0, DISPLAY_H - 1);
     CHECK(panel_io_sim_overflow() == 0);
 
@@ -201,15 +209,14 @@ static void test_ppm_render(const char *path)
         CHECK(ftell(f) == expected_size);
     }
 
-    /* Content spot checks through the file: the 'R' of "ReChord" has a
-     * lit pixel at (4,4); a far corner is plain background. */
+    /* Compare the rendered S8 headline and the untouched background. */
     {
         unsigned char px[3];
         unsigned char want[3];
 
         CHECK(fseek(f, hdr_len + ((4L * PANEL_SIM_W) + 4) * 3, SEEK_SET) == 0);
         CHECK(fread(px, 1, 3, f) == 3);
-        rgb565_to_rgb888(FG, want);
+        rgb565_to_rgb888(reference[4], want);
         CHECK(memcmp(px, want, 3) == 0);
 
         CHECK(fseek(f, hdr_len + ((160L * PANEL_SIM_W) + 300) * 3,
@@ -221,14 +228,15 @@ static void test_ppm_render(const char *path)
     fclose(f);
 
     /* And the same facts hold on the simulated panel itself. */
-    CHECK(panel_io_sim_pixel(4, 4) == FG);
     CHECK(panel_io_sim_pixel(300, 160) == bg);
-    for (y = 0; y < 4; y++) {           /* headline cell rows are drawn */
-        for (x = 0; x < 8; x++) {
-            uint16_t p = panel_io_sim_pixel(4 + x, 4 + y);
-            CHECK(p == FG || p == bg);
+    for (y = 0; y < 8; y++)
+        for (x = 0; x < DISPLAY_W; x++) {
+            uint16_t pixel = panel_io_sim_pixel(x, 4 + y);
+            CHECK(pixel == reference[y * DISPLAY_W + x]);
+            lit += pixel != bg;
         }
-    }
+    CHECK(lit > 0);
+
 }
 
 int main(int argc, char **argv)

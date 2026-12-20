@@ -96,6 +96,20 @@ static int map_path(const char *dev_path, char *out, unsigned long cap)
     return FS_OK;
 }
 
+int fs_mkdir(const char *path)
+{
+#if defined(FS_HOST_HAVE_DIRENT)
+    char host[FS_HOST_PATH_MAX];
+    if (map_path(path, host, sizeof host))
+        return FS_ERR_ARG;
+    if (fs_exists(path))
+        return FS_ERR_EXIST;
+    return mkdir(host, 0755) ? FS_ERR_IO : 0;
+#else
+    return FS_ERR_UNSUPPORTED;
+#endif
+}
+
 int fs_list_dir_each(const char *path, fs_dirent_cb cb)
 {
 #if defined(FS_HOST_HAVE_DIRENT)

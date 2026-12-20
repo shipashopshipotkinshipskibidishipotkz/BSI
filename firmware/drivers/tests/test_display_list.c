@@ -169,16 +169,14 @@ static void test_ops(void)
     CHECK(panel_io_sim_pixel(52, 52) == 0x0000);       /* (12 x 12) */
     CHECK(panel_io_sim_pixel(149, 100) == 0xF800);     /* half the bar */
     CHECK(panel_io_sim_pixel(150, 100) != 0xF800);
-    {                                                  /* the 'H' cell: only fg and bg, both */
-        int fg = 0, bg = 0;
-
-        for (int y = 0; y < 8; y++)
-            for (int x = 200; x < 208; x++) {
-                fg += panel_io_sim_pixel(x, y) == 0xFFFF;
-                bg += panel_io_sim_pixel(x, y) == 0x001F;
-            }
-        CHECK(fg > 8 && bg > 8 && fg + bg == 64);
-    }
+    /* display_draw_text now draws a background and a blended S8 run.
+     * Check both glyphs against this test's deterministic text engine. */
+    for (int y = 0; y < 8; y++)
+        for (int x = 200; x < 216; x++) {
+            int i = (x - 200) / ADV;
+            int ink = i < 2 && (x - 200) % ADV < 6 && (x * 7 + y * 3 + "Hi"[i]) % 5 == 0;
+            CHECK(panel_io_sim_pixel(x, y) == (ink ? blend(0x001F, 0xFFFF) : 0x001F));
+        }
     CHECK(panel_io_sim_overflow() == 0);
 
     /* text runs: the engine is called once per band the op touches, inside its clip box */
@@ -220,7 +218,7 @@ static void test_overflow(void)
         snprintf(s, sizeof s, "%03d the quick brown fox jumps over the lazy dog", i);
         display_draw_text(0, (i % 20) * 8, s, 0xFFFF, 0);   /* the same rows again and again */
     }
-    CHECK(display_op_count() == 21);                          /* the clear + one per row */
+    CHECK(display_op_count() == 41);                          /* clear + background and text per row */
     panel_io_sim_reset();
     display_flush_rows(0, DISPLAY_H - 1);
     snapshot(snap_a);

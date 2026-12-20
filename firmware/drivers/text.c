@@ -11,13 +11,15 @@
 
 #include "text.h"
 #include "fonts/latin_compose.h"
+#include "services/ovl.h"
 
 /* ---- fonts --------------------------------------------------------------------- */
 
-enum { F_S8, F_B13, F_M13, F_T17, F_D28, F_PX, F_COUNT };
+enum { F_S8, F_B13, F_M13, F_T17, F_D28, F_PX, F_GOTHIC, F_COUNT = F_GOTHIC };
 
 const font_t font_s8 = { F_S8 }, font_b13 = { F_B13 }, font_m13 = { F_M13 },
              font_t17 = { F_T17 }, font_d28 = { F_D28 }, font_px = { F_PX };
+const font_t font_gothic = { F_GOTHIC };
 
 static const char k_names[F_COUNT][4] = { "S8", "B13", "M13", "T17", "D28", "PX" };
 
@@ -45,6 +47,7 @@ typedef struct {
 } fdata_t;
 
 static fdata_t s_fd[F_COUNT];
+static fdata_t s_gothic;
 static uint8_t s_have[F_COUNT];       /* 1 = own data, 0 = falls back to S8 */
 static int s_builtin;
 
@@ -181,6 +184,11 @@ int text_font_loaded(const font_t *f)
 static const fdata_t *fd(const font_t *f)
 {
     builtin();
+    if (f && f->id == F_GOTHIC) {
+        s_gothic = s_fd[s_have[F_T17] ? F_T17 : F_S8];
+        s_gothic.ascii = 0;             /* ASCII can also come from the Gothic font file. */
+        return &s_gothic;
+    }
     if (f && f->id < F_COUNT && s_have[f->id])
         return &s_fd[f->id];
     return &s_fd[F_S8];
@@ -512,7 +520,8 @@ static int deva_shape(const fdata_t *d, const uint32_t *cps, int n, sg_t *g)
 /* ---- glyphs from outside the fonts (text_ext_set: services/cjk_font.c, GILB/CJK.BIN) ------------
  * A code point a font lacks, from U+0370 on (PX: from U+00A0, GILB/RETRO.BIN), is asked of the hook
  * once; its 1-bit glyph (or that there is none) is kept in a slot of the cache, found again by its
- * code (bit 31: PX's). A glyph index XG + k is slot k. Replacement: a clock over the slots (a slot used since the hand last passed stays). */
+ * code with the source in the high bits. A glyph index XG + k is slot k. Replacement: a clock over the slots
+ * (a slot used since the hand last passed stays). */
 #define XG 0xF000u
 
 typedef struct {
@@ -521,12 +530,12 @@ typedef struct {
     uint16_t rows[16];                /* bit 15 = the left column */
 } xslot_t;
 
-static int (*s_xget)(uint32_t code, int px, text_xglyph_t *out);
+static int (*s_xget)(uint32_t code, int style, text_xglyph_t *out);
 static xslot_t *s_xs;
 static uint16_t s_xn, s_xhand;
 static uint8_t s_xused[128];
 
-void text_ext_set(int (*get)(uint32_t code, int px, text_xglyph_t *out), void *cache, uint32_t len)
+void text_ext_set(int (*get)(uint32_t code, int style, text_xglyph_t *out), void *cache, uint32_t len)
 {
     s_xget = get;
     s_xs = cache;
@@ -536,15 +545,15 @@ void text_ext_set(int (*get)(uint32_t code, int px, text_xglyph_t *out), void *c
         memset(s_xs, 0, (size_t)s_xn * sizeof(xslot_t));
 }
 
-/* The slot index of code c for PX (px) or the others (asking the hook on a miss), -1: none to draw. */
-static int x_index(uint32_t c, int px)
+/* Cache keys include the source so a heading and a body glyph can coexist. */
+static int x_index(uint32_t c, int style)
 {
     text_xglyph_t g;
     xslot_t *s;
-    uint32_t key = c | (px ? 0x80000000u : 0u);
+    uint32_t key = c | ((uint32_t)style << 30);
     int k;
 
-    if (!s_xn || !s_xget || c < (px ? 0xA0u : 0x370u))
+    if (!s_xn || !s_xget || c < (style == TEXT_EXT_GOTHIC ? 0x20u : style == TEXT_EXT_RETRO ? 0xA0u : 0x370u))
         return -1;
     for (k = 0; k < s_xn; k++)
         if (s_xs[k].code == key) {
@@ -559,7 +568,7 @@ static int x_index(uint32_t c, int px)
     memset(s, 0, sizeof *s);
     s->code = key;
     s_xused[k] = 1;
-    if (s_xget(c, px, &g) || !g.adv || g.w > 16u || g.h > 16u)
+    if (s_xget(c, style, &g) || !g.adv || g.w > 16u || g.h > 16u)
         return -1;                                      /* (remembered: adv stays 0) */
     s->r.w = g.w;
     s->r.h = g.h;
@@ -577,10 +586,14 @@ static const grec_t *rec(const fdata_t *d, unsigned i)
 
 static int one(const fdata_t *d, uint32_t c, sg_t *g)
 {
-    int i = g_index(d, c);
+    int i = g_index(d, c), x = -1;
 
-    if (i < 0 && (i = x_index(c, d == &s_fd[F_PX])) >= 0)
-        i += (int)XG;
+    if (d == &s_gothic)
+        x = x_index(c, TEXT_EXT_GOTHIC);
+    if (x < 0 && i < 0)
+        x = x_index(c, d == &s_fd[F_PX] ? TEXT_EXT_RETRO : TEXT_EXT_BODY);
+    if (x >= 0)
+        i = x + (int)XG;
     g->idx = (uint16_t)(i < 0 ? d->fallback : i);
     g->dx = g->dy = 0;
     return 1;
@@ -745,6 +758,27 @@ int text_width(const font_t *f, const char *utf8, int nbytes)
         w += cluster_w(d, g, next_cluster(d, &p, end, g));
     }
     return w;
+}
+
+OVL_TEXT(lay) int text_advances(const font_t *f, const char *utf8, uint8_t *steps, unsigned cap)
+{
+    const fdata_t *d = fd(f);
+    const char *p = utf8, *end = p + strlen(p);
+    sg_t g[SG_MAX];
+    int total = 0;
+
+    if (end - p > cap)
+        return -1;
+    memset(steps, 0, end - p);
+    while (p < end) {
+        int w = cluster_w(d, g, next_cluster(d, &p, end, g));
+
+        if (w > 255)
+            return -1;
+        steps[p - utf8 - 1] = (uint8_t)w;
+        total += w;
+    }
+    return total;
 }
 
 int text_shape(const font_t *f, const char *utf8, int nbytes, text_glyph_t *out, int max)

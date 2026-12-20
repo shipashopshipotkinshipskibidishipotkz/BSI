@@ -43,6 +43,7 @@ static pthread_mutex_t s_mx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t s_cv = PTHREAD_COND_INITIALIZER;
 static int16_t s_ring[RING_FRAMES * 2];
 static uint32_t s_wr, s_rd;            /* frames, free-running */
+static uint32_t s_underruns;            /* incomplete SDL buffers after playback has started */
 static int s_eof;                      /* the decoder is done with this track */
 static int s_quit;                     /* the decoder thread should stop */
 static uint64_t s_consumed;            /* device frames of this track played */
@@ -66,6 +67,8 @@ static void consume(int16_t *out, uint32_t frames)
         g *= (float)s_rg[m] / (float)(1 << 28);
     have = s_wr - s_rd;
     n = s_paused ? 0 : frames < have ? frames : have;
+    if (!s_paused && !s_eof && s_consumed && n < frames)
+        ++s_underruns;
     for (i = 0; i < n; i++) {
         uint32_t k = (s_rd + i) % RING_FRAMES * 2u;
         if (out) {
@@ -452,6 +455,7 @@ int audio_status(audio_status_t *st)
     queue_heard((int)s_track.index);
     pthread_mutex_lock(&s_mx);
     played = s_consumed;
+    st->underruns = s_underruns;
     pthread_mutex_unlock(&s_mx);
     st->frames = s_track.base + (uint32_t)(played * s_track.rate / DEV_RATE);
     if (s_track.frames && st->frames > s_track.frames)
@@ -551,7 +555,11 @@ int audio_pause(int on)
 int audio_paused(void) { return s_playing && s_paused; }
 int audio_set_output(int usb) { return 0; }
 int audio_output_usb(void) { return 0; }
-int audio_write_ok(void) { return 1; }
+/* Scripted backpressure exercises the firmware's UI scheduling decisions
+ * without deliberately starving the SDL output callback. */
+static SDL_atomic_t s_pressure;
+void sim_audio_pressure(int on) { SDL_AtomicSet(&s_pressure, on); }
+int audio_write_ok(void) { return !SDL_AtomicGet(&s_pressure); }
 
 /* Extra gain on top of the firmware's volume: the device's -40 dB default is a headphone level. */
 void sim_audio_gain_db(int db)

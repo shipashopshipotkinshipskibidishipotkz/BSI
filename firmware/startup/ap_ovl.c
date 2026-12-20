@@ -31,6 +31,7 @@
 #include "audio/audio.h"
 #include "ui/frame.h"
 #include "ui/nav.h"
+#include "ui/gothic_tabs.h"
 #include "services/fs_target_int.h"
 #include "services/lib.h"
 #include "services/fs_target.h"
@@ -331,7 +332,7 @@ typedef struct {
     void (*boot)(void);
     int (*step)(void);
     void (*volume)(int vol, int ev);
-    void (*open)(void);
+    void (*open)(int playlists);
     int (*home_value)(char *out, int n);
     void (*np)(int what);
     int (*np_fav)(void);
@@ -365,7 +366,8 @@ void ap_lib_boot(void)
 
 void ap_lib_poll(void)
 {
-    LIB_CALL_V(step());
+    if (!g_gothic_motion)
+        LIB_CALL_V(step());
 }
 
 void ap_lib_volume(int vol, int ev)
@@ -374,14 +376,14 @@ void ap_lib_volume(int vol, int ev)
     LIB_CALL_V(volume(vol, ev));
 }
 
-void ap_lib_open(void)
+void ap_lib_open(int playlists)
 {
     const lib_api_t *a = ovl_get(OVL_LIB);
 
     if (!a)
         refused(OVL_LIB);
     else
-        a->open();
+        a->open(playlists);
 }
 
 int ap_lib_home_value(char *out, int n)
@@ -453,7 +455,7 @@ int ap_lib_tags(uint32_t (*rd)(void *, uint32_t, void *, uint32_t), void *u, uin
 
 void npx_draw(int v);
 void npx_tick(void);
-void npx_splash(void);
+int npx_splash(void);
 static const npx_api_t k_npx OVL_API(npx) = { npx_draw, npx_tick, npx_splash, rg_read, npx_queue };
 OVL_HEADER(npx, OVL_NPX, &k_npx);
 
@@ -552,8 +554,12 @@ int ap_lay_load(void)
 
 /* layb: the built-in layouts' text (ui/layout_text.c), in the phase window: lay reads it while parsing. */
 extern const char k_lay_modern[], k_lay_retro[];
-typedef struct { const char *modern, *retro; } layb_api_t;
-static const layb_api_t k_layb OVL_API(layb) = { k_lay_modern, k_lay_retro };
+typedef struct {
+    const char *modern, *retro;
+    void (*tabs)(int operation, int tab);
+    int (*format)(char *text, unsigned long cap);
+} layb_api_t;
+static const layb_api_t k_layb OVL_API(layb) = { k_lay_modern, k_lay_retro, gothic_tabs, config_format };
 OVL_HEADER(layb, OVL_LAYB, &k_layb);
 
 const char *ap_lay_builtin(int look)
@@ -561,6 +567,24 @@ const char *ap_lay_builtin(int look)
     const layb_api_t *a = (const layb_api_t *)ovl_get(OVL_LAYB);
 
     return a ? (look ? a->retro : a->modern) : NULL;
+}
+
+void ap_gothic_tabs(int operation, int tab)
+{
+    const layb_api_t *a = ovl_get(OVL_LAYB);
+
+    /* Tabs may enter pages whose own overlays use the independent modes and library windows. */
+    if (a)
+        a->tabs(operation, tab);
+    else
+        g_gothic_motion = 0;
+}
+
+int ap_config_format(char *text, unsigned long cap)
+{
+    const layb_api_t *a = ovl_get(OVL_LAYB);
+
+    return a ? a->format(text, cap) : -1;
 }
 
 /* A screen's section of the layout (ui/nav.c lay_screen_els: when it is shown). */
@@ -640,9 +664,9 @@ int ap_npx_draw(void)
 /* From the poll: only when the views are in the window already (never a load every pass; out of
  * it, the next second's redraw of the band brings them back). */
 /* The boot splash, from the overlay (refused: the panel stays black until the first frame). */
-void ap_npx_splash(void)
+int ap_npx_splash(void)
 {
-    GATE_V(ovl_get, OVL_NPX, npx_api_t, splash());
+    return GATE(ovl_get, OVL_NPX, npx_api_t, KEY_NONE, splash());
 }
 
 /* ReplayGain (audio/audio.h): a queued track's gains, by the overlay's tag reader; none while the

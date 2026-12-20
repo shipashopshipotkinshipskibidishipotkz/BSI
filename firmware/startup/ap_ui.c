@@ -39,6 +39,7 @@
 #include "services/scratch.h"
 #include "ui/ui.h"
 #include "ui/nav.h"
+#include "ui/bsi_media.h"
 
 void ap_bg_poll(void);                /* ap_bg.c: the queued writes, the log, the settings */
 void ap_bg_sync(void);
@@ -526,6 +527,7 @@ static void usb_session(void)
                                           * found again by name (else the Look's first) */
         char nm[2][THEME_NAME_MAX];
 
+        bsi_media_scan();
         snprintf(nm[0], sizeof nm[0], "%s", theme_name_look(0, g_cfg.theme) ? theme_name_look(0, g_cfg.theme) : "");
         snprintf(nm[1], sizeof nm[1], "%s", theme_name_look(1, g_cfg.retro_theme) ? theme_name_look(1, g_cfg.retro_theme) : "");
         if (theme_relist() == 0) {
@@ -1437,6 +1439,7 @@ void ap_ui_loop(void)
 {
     input_event_t ev;
     uint32_t t_first = 0;
+    int splash_key;
 
     log_set_sync(emmc_sync);   /* a named log flush is on the disk when it returns (log.h) */
     input_set_clock(time_ms);
@@ -1458,7 +1461,8 @@ void ap_ui_loop(void)
      * services/gilb_move.c), before the splash and the settings are read from them. */
     if (s_user)                          /* (the overlay checks; it is in for the theme at boot anyway) */
         ap_gilb_move(0);
-    ap_npx_splash();
+    bsi_media_scan();
+    splash_key = ap_npx_splash();
     ap_npx_clock();                      /* (the viz overlay: loaded for it, ~2 ms) */
     power_hold_check();
     bootcrumb(BC_SLOTS);
@@ -1514,6 +1518,8 @@ void ap_ui_loop(void)
     watchdog_start();
     if (s_user && g_cfg.resume != CFG_RESUME_OFF)
         (void)sdcard_tick();
+    if (s_user && g_cfg.resume == CFG_RESUME_FOLDER && g_cfg.idle && !strcmp(T->name, THEME_GOTHIC))
+        ap_npx_queue(NP_QUEUE_PREVIEW);
     if (s_user && g_cfg.resume == CFG_RESUME_TRACK &&
         ((s_resume_ms = ap_npx_queue(1)) >= 0 ? (audio_start_at((uint32_t)s_resume_ms), 1)
                                       : g_cfg.track[0] && player_resume(g_cfg.track) == 0) &&
@@ -1534,16 +1540,19 @@ void ap_ui_loop(void)
         bootcrumb_kv(BCK_USB_HWCFG4, r[6]);
         bootcrumb_kv(BCK_USB_SNPSID, r[7]);
     }
-    while (time_ms() < SPLASH_MS)    /* (the splash: on screen until then; a slower boot waits not) */
+    while (!bsi_media_count(BSI_SPLASH) && time_ms() < SPLASH_MS)
         cpu_wait_tick();
     bootcrumb(BC_LOOP);
     (void)panel_io_select(g_cfg.display);   /* the panel's pixel path: the VOP as a trial, now the
                                              * watchdog ends a hang (drivers/panel_io.h) */
     for (;;) {
         uint32_t t_pass = time_ms(), t_keys, t_play, t_draw, t_start;
-        int adc = keys_adc(), power = keys_power(), cable = usb_cable();
+        int adc = keys_adc(), raw_power = keys_power(), power = raw_power, cable = usb_cable();
         int adc2 = board_adc_ch2();
         static int s_adc_logged;
+
+        if (splash_key == KEY_POWER)
+            power = 0;
 
         if (!s_adc_logged && time_ms() > 3000u) {   /* how the converter behaved (keys_adc) */
             const uint32_t *d = adc_diag();
@@ -1644,11 +1653,15 @@ void ap_ui_loop(void)
         s_adc = adc;                     /* (Developer > Keys) */
         s_adc2 = adc2;
         s_power = power;
-        input_scan(adc, power);
+        input_scan(adc, raw_power);
         /* VOL held: the volume's pace on Now Playing and with the screen off, the lists' elsewhere */
         input_set_repeat(nav_volume_keys() ? INPUT_REPEAT_VOLUME : INPUT_REPEAT_LIST);
-        while (input_next(&ev) > 0)
-            nav_key(&ev);
+        while (input_next(&ev) > 0) {
+            if (ev.key != splash_key)
+                nav_key(&ev);
+            else if (ev.gesture == IG_TAP || ev.gesture == IG_RELEASE)
+                splash_key = KEY_NONE;    /* ISR may have queued the skip press during boot. */
+        }
         if (s_later) {                   /* what a row started (a USB session, a bring-up tool) */
             void (*fn)(void) = s_later;
 

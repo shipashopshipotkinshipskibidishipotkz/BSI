@@ -16,6 +16,8 @@
 #include <strings.h>
 
 #include "nav.h"
+#include "bsi_brand.h"
+#include "gothic_tabs.h"
 #include "ui.h"
 #include "audio/audio.h"
 #include "drivers/board.h"
@@ -58,85 +60,85 @@ const char *bt_state_text(bt_state_t st);   /* ap_bt.c */
 
 /* ---- key tables (DESIGN.md 3.2) ---------------------------------------------------------------- */
 
-#define LIST_MOVE { KEY_LIST_UP, IG_DOWN, A_UP, "UP" }, { KEY_LIST_UP, IG_REPEAT, A_UP, NULL }, \
-                  { KEY_LIST_DN, IG_DOWN, A_DOWN, "DOWN" }, { KEY_LIST_DN, IG_REPEAT, A_DOWN, NULL }
+#define LIST_MOVE { KEY_LIST_UP, IG_DOWN, A_UP, KL_UP }, { KEY_LIST_UP, IG_REPEAT, A_UP, KL_NONE }, \
+                  { KEY_LIST_DN, IG_DOWN, A_DOWN, KL_DOWN }, { KEY_LIST_DN, IG_REPEAT, A_DOWN, KL_NONE }
 const keydef_t k_list[] = {
     LIST_MOVE,
-    { KEY_SELECT, IG_TAP, A_OPEN, VERB }, { KEY_SELECT, IG_HOLD, A_OPEN_HOLD, VERB },
-    { KEY_MENU, IG_TAP, A_NP, "PLAYING" }, { KEY_MENU, IG_HOLD, A_OPTIONS, "OPTIONS" },
-    { KEY_BACK, IG_TAP, A_BACK, "BACK" }, { KEY_BACK, IG_HOLD, A_HOME, "HOME" },
+    { KEY_SELECT, IG_TAP, A_OPEN, KL_VERB }, { KEY_SELECT, IG_HOLD, A_OPEN_HOLD, KL_VERB },
+    { KEY_MENU, IG_TAP, A_NP, KL_PLAYING }, { KEY_MENU, IG_HOLD, A_OPTIONS, KL_OPTIONS },
+    { KEY_BACK, IG_TAP, A_BACK, KL_BACK }, { KEY_BACK, IG_HOLD, A_HOME, KL_HOME },
     { 0 }
 };
 static const keydef_t k_menu[] = {       /* lists that are not music (Settings and its pages): PLAY held =
                                           * Now Playing (user request 2026-10-18; DEFAULT when nothing plays) */
     LIST_MOVE,
-    { KEY_SELECT, IG_TAP, A_OPEN, VERB }, { KEY_SELECT, IG_HOLD, A_GO_NP, VERB },
-    { KEY_MENU, IG_TAP, A_NP, "PLAYING" }, { KEY_MENU, IG_HOLD, A_OPTIONS, "OPTIONS" },
-    { KEY_BACK, IG_TAP, A_BACK, "BACK" }, { KEY_BACK, IG_HOLD, A_HOME, "HOME" },
+    { KEY_SELECT, IG_TAP, A_OPEN, KL_VERB }, { KEY_SELECT, IG_HOLD, A_GO_NP, KL_VERB },
+    { KEY_MENU, IG_TAP, A_NP, KL_PLAYING }, { KEY_MENU, IG_HOLD, A_OPTIONS, KL_OPTIONS },
+    { KEY_BACK, IG_TAP, A_BACK, KL_BACK }, { KEY_BACK, IG_HOLD, A_HOME, KL_HOME },
     { 0 }
 };
 static const keydef_t k_home[] = {
     LIST_MOVE,
-    { KEY_SELECT, IG_TAP, A_OPEN, VERB }, { KEY_SELECT, IG_HOLD, A_GO_NP, VERB },
-    { KEY_MENU, IG_TAP, A_NP, "PLAYING" }, { KEY_MENU, IG_HOLD, A_OPTIONS, "OPTIONS" },
+    { KEY_SELECT, IG_TAP, A_OPEN, KL_VERB }, { KEY_SELECT, IG_HOLD, A_GO_NP, KL_VERB },
+    { KEY_MENU, IG_TAP, A_NP, KL_PLAYING }, { KEY_MENU, IG_HOLD, A_OPTIONS, KL_OPTIONS },
     { 0 }
 };
 const keydef_t k_opts[] = {
     LIST_MOVE,
-    { KEY_SELECT, IG_TAP, A_OPEN, "CHOOSE" },
-    { KEY_MENU, IG_TAP, A_NP, "PLAYING" }, { KEY_MENU, IG_HOLD, A_CLOSE, "CLOSE" },
-    { KEY_BACK, IG_TAP, A_CLOSE, "CLOSE" }, { KEY_BACK, IG_HOLD, A_HOME, "HOME" },
+    { KEY_SELECT, IG_TAP, A_OPEN, KL_CHOOSE },
+    { KEY_MENU, IG_TAP, A_NP, KL_PLAYING }, { KEY_MENU, IG_HOLD, A_CLOSE, KL_CLOSE },
+    { KEY_BACK, IG_TAP, A_CLOSE, KL_CLOSE }, { KEY_BACK, IG_HOLD, A_HOME, KL_HOME },
     { 0 }
 };
 static const keydef_t k_choice[] = {
     LIST_MOVE,
-    { KEY_SELECT, IG_TAP, A_OPEN, "CHOOSE" },
-    { KEY_MENU, IG_TAP, A_NP, "PLAYING" },
-    { KEY_BACK, IG_TAP, A_CANCEL, "BACK" }, { KEY_BACK, IG_HOLD, A_HOME, "HOME" },
+    { KEY_SELECT, IG_TAP, A_OPEN, KL_CHOOSE },
+    { KEY_MENU, IG_TAP, A_NP, KL_PLAYING },
+    { KEY_BACK, IG_TAP, A_CANCEL, KL_BACK }, { KEY_BACK, IG_HOLD, A_HOME, KL_HOME },
     { 0 }
 };
 const keydef_t k_question[] = {
     LIST_MOVE,
-    { KEY_SELECT, IG_TAP, A_OPEN, "CHOOSE" },
-    { KEY_BACK, IG_TAP, A_SAFE, VERB },
+    { KEY_SELECT, IG_TAP, A_OPEN, KL_CHOOSE },
+    { KEY_BACK, IG_TAP, A_SAFE, KL_VERB },
     { 0 }
 };
 static const keydef_t k_np[] = {
-    { KEY_VOL_UP, IG_DOWN, A_VOL_UP, "VOL+" }, { KEY_VOL_UP, IG_REPEAT, A_VOL_UP, NULL },
-    { KEY_VOL_DN, IG_DOWN, A_VOL_DN, "VOL" MINUS }, { KEY_VOL_DN, IG_REPEAT, A_VOL_DN, NULL },
-    { KEY_UP, IG_HOLD, A_SEEK, NULL }, { KEY_DOWN, IG_HOLD, A_SEEK, NULL },     /* 2x+hold: seek */
-    { KEY_UP, IG_RELEASE, A_SEEK_GO, NULL }, { KEY_DOWN, IG_RELEASE, A_SEEK_GO, NULL },
-    { KEY_SELECT, IG_TAP, A_PLAY, VERB }, { KEY_SELECT, IG_HOLD, A_PLAY_HOLD, VERB },
-    { KEY_SELECT, IG_END, A_PLAY_END, NULL },
-    { KEY_MENU, IG_TAP, A_NP, "LIBRARY" }, { KEY_MENU, IG_HOLD, A_OPTIONS, "OPTIONS" },
-    { KEY_BACK, IG_TAP, A_VIEW, "VIEW" }, { KEY_BACK, IG_HOLD, A_HOME, "HOME" },   /* (back: MENU) */
+    { KEY_VOL_UP, IG_DOWN, A_VOL_UP, KL_VOL_UP }, { KEY_VOL_UP, IG_REPEAT, A_VOL_UP, KL_NONE },
+    { KEY_VOL_DN, IG_DOWN, A_VOL_DN, KL_VOL_DOWN }, { KEY_VOL_DN, IG_REPEAT, A_VOL_DN, KL_NONE },
+    { KEY_UP, IG_HOLD, A_SEEK, KL_NONE }, { KEY_DOWN, IG_HOLD, A_SEEK, KL_NONE },     /* 2x+hold: seek */
+    { KEY_UP, IG_RELEASE, A_SEEK_GO, KL_NONE }, { KEY_DOWN, IG_RELEASE, A_SEEK_GO, KL_NONE },
+    { KEY_SELECT, IG_TAP, A_PLAY, KL_VERB }, { KEY_SELECT, IG_HOLD, A_PLAY_HOLD, KL_VERB },
+    { KEY_SELECT, IG_END, A_PLAY_END, KL_NONE },
+    { KEY_MENU, IG_TAP, A_NP, KL_LIBRARY }, { KEY_MENU, IG_HOLD, A_OPTIONS, KL_OPTIONS },
+    { KEY_BACK, IG_TAP, A_VIEW, KL_VIEW }, { KEY_BACK, IG_HOLD, A_HOME, KL_HOME },   /* (back: MENU) */
     { 0 }
 };
 static const keydef_t k_dac[] = {
-    { KEY_VOL_UP, IG_DOWN, A_VOL_UP, "VOL+" }, { KEY_VOL_UP, IG_REPEAT, A_VOL_UP, NULL },
-    { KEY_VOL_DN, IG_DOWN, A_VOL_DN, "VOL" MINUS }, { KEY_VOL_DN, IG_REPEAT, A_VOL_DN, NULL },
-    { KEY_SELECT, IG_TAP, A_PLAY, "PAUSE" }, { KEY_SELECT, IG_HOLD, A_PLAY_HOLD, "NEXT" },
-    { KEY_SELECT, IG_END, A_PLAY_END, NULL },
-    { KEY_MENU, IG_TAP, A_NOP, NULL },
-    { KEY_BACK, IG_TAP, A_END, "END" }, { KEY_BACK, IG_HOLD, A_END, NULL },
+    { KEY_VOL_UP, IG_DOWN, A_VOL_UP, KL_VOL_UP }, { KEY_VOL_UP, IG_REPEAT, A_VOL_UP, KL_NONE },
+    { KEY_VOL_DN, IG_DOWN, A_VOL_DN, KL_VOL_DOWN }, { KEY_VOL_DN, IG_REPEAT, A_VOL_DN, KL_NONE },
+    { KEY_SELECT, IG_TAP, A_PLAY, KL_PAUSE }, { KEY_SELECT, IG_HOLD, A_PLAY_HOLD, KL_NEXT },
+    { KEY_SELECT, IG_END, A_PLAY_END, KL_NONE },
+    { KEY_MENU, IG_TAP, A_NOP, KL_NONE },
+    { KEY_BACK, IG_TAP, A_END, KL_END }, { KEY_BACK, IG_HOLD, A_END, KL_NONE },
     { 0 }
 };
 static const keydef_t k_slider[] = {
-    { KEY_VOL_UP, IG_DOWN, A_VOL_UP, "+" }, { KEY_VOL_UP, IG_REPEAT, A_VOL_UP, NULL },
-    { KEY_VOL_DN, IG_DOWN, A_VOL_DN, MINUS }, { KEY_VOL_DN, IG_REPEAT, A_VOL_DN, NULL },
-    { KEY_SELECT, IG_TAP, A_DONE, "DONE" }, { KEY_SELECT, IG_HOLD, A_DEFAULT, "DEFAULT" },
-    { KEY_MENU, IG_TAP, A_NP, "PLAYING" },
-    { KEY_BACK, IG_TAP, A_CANCEL, "CANCEL" }, { KEY_BACK, IG_HOLD, A_HOME, "HOME" },
+    { KEY_VOL_UP, IG_DOWN, A_VOL_UP, KL_PLUS }, { KEY_VOL_UP, IG_REPEAT, A_VOL_UP, KL_NONE },
+    { KEY_VOL_DN, IG_DOWN, A_VOL_DN, KL_MINUS }, { KEY_VOL_DN, IG_REPEAT, A_VOL_DN, KL_NONE },
+    { KEY_SELECT, IG_TAP, A_DONE, KL_DONE }, { KEY_SELECT, IG_HOLD, A_DEFAULT, KL_DEFAULT },
+    { KEY_MENU, IG_TAP, A_NP, KL_PLAYING },
+    { KEY_BACK, IG_TAP, A_CANCEL, KL_CANCEL }, { KEY_BACK, IG_HOLD, A_HOME, KL_HOME },
     { 0 }
 };
 static const keydef_t k_view[] = {          /* paged: VOL turns pages */
-    { KEY_LIST_UP, IG_DOWN, A_UP, VERB }, { KEY_LIST_DN, IG_DOWN, A_DOWN, VERB },
-    { KEY_MENU, IG_TAP, A_NP, "PLAYING" }, { KEY_MENU, IG_HOLD, A_OPTIONS, "OPTIONS" },
-    { KEY_BACK, IG_TAP, A_BACK, "BACK" }, { KEY_BACK, IG_HOLD, A_HOME, "HOME" },
+    { KEY_LIST_UP, IG_DOWN, A_UP, KL_VERB }, { KEY_LIST_DN, IG_DOWN, A_DOWN, KL_VERB },
+    { KEY_MENU, IG_TAP, A_NP, KL_PLAYING }, { KEY_MENU, IG_HOLD, A_OPTIONS, KL_OPTIONS },
+    { KEY_BACK, IG_TAP, A_BACK, KL_BACK }, { KEY_BACK, IG_HOLD, A_HOME, KL_HOME },
     { 0 }
 };
 static const keydef_t k_session[] = {        /* the USB disk session: storage is the computer's */
-    { KEY_BACK, IG_HOLD, A_NOP, "END" },
+    { KEY_BACK, IG_HOLD, A_NOP, KL_END },
     { 0 }
 };
 
@@ -257,7 +259,7 @@ void nav_header(hdr_t *h)
 
 /* ---- Home --------------------------------------------------------------------------------------- */
 
-enum { H_NP, H_FOLDERS, H_LIB, H_QUEUE, H_BT, H_USB, H_SETTINGS, H_N };
+enum { H_NP, H_FOLDERS, H_LIB, H_LISTS, H_QUEUE, H_BT, H_USB, H_SETTINGS, H_N };
 extern const page_t pg_vols, pg_queue, pg_set;
 enum { G_ROOT, G_PLAYBACK, G_DISPLAY, G_POWER, G_USB, G_SYSTEM, G_DEV };
 
@@ -266,7 +268,7 @@ static int home_ids(uint8_t *ids)
     int n = 0, loaded = np_loaded();
 
     for (int i = 0; i < H_N; i++)
-        if ((i != H_NP && i != H_QUEUE) || loaded)
+        if (i == H_LISTS ? !strcmp(T->name, THEME_GOTHIC) : ((i != H_NP && i != H_QUEUE) || loaded))
             ids[n++] = (uint8_t)i;
     return n;
 }
@@ -282,8 +284,12 @@ static void np_title(char *o, int cap);
 
 static void home_row(int i, row_t *r)
 {
-    static const uint8_t icons[H_N] = { ICON_PLAY, ICON_FOLDER, ICON_LIBRARY, ICON_QUEUE, ICON_BT, ICON_USB, ICON_GEAR };
-    static const char *const names[H_N] = { "Now Playing", "Folders", "Library", "Queue", "Bluetooth", "USB", "Settings" };
+    static const uint8_t icons[H_N] = {
+        ICON_PLAY, ICON_FOLDER, ICON_LIBRARY, ICON_NOTE, ICON_QUEUE, ICON_BT, ICON_USB, ICON_GEAR
+    };
+    static const char *const names[H_N] = {
+        "Now Playing", "Folders", "Library", "Playlists", "Queue", "Bluetooth", "USB", "Settings"
+    };
     uint8_t ids[H_N];
     int id;
 
@@ -329,7 +335,8 @@ static void home_act(int a, int i)
     switch (ids[i]) {
     case H_NP:       nav_push(&pg_np, 0); break;
     case H_FOLDERS:  nav_push(&pg_vols, 0); break;
-    case H_LIB:      ap_lib_open(); break;
+    case H_LIB:      ap_lib_open(0); break;
+    case H_LISTS:    ap_lib_open(1); break;
     case H_QUEUE:    nav_push(&pg_queue, 0); break;
     case H_BT:       nav_push(&pg_bt, 0); break;
     case H_USB:      nav_push(&pg_set, G_USB); break;
@@ -346,7 +353,7 @@ static void home_enter(int first)
 static const char *home_verb(int i, int hold) { return hold ? (np_loaded() ? "PLAYING" : "") : "OPEN"; }
 
 const page_t pg_home = {
-    .name = "home", .kind = PK_LIST, .icon = ICON_HOME, .live = 1, .keys = k_home, .title = "GILB",
+    .name = "home", .kind = PK_LIST, .icon = ICON_HOME, .live = 1, .keys = k_home, .title = BSI_NAME,
     .count = home_count, .row = home_row, .act = home_act, .enter = home_enter, .verb = home_verb,
 };
 
@@ -696,6 +703,35 @@ char g_lscr_str[LSCR_STR];
 uint8_t g_lscr_n, g_lscr_id, g_lscr_row = 18;
 int32_t g_lscr_key = -1;
 static uint8_t s_lay_on;
+np_scroll_t g_scroll[3];
+
+/* One pixel per UI tick at most. Never catch up after audio pressure,
+ * a dark screen or a transition. Only moving rows need to be flushed. */
+void np_scroll_tick(uint32_t now)
+{
+    static const uint8_t intervals[] = { 60, 40, 25 };
+    static uint32_t last;
+
+    if (!g_cfg.scroll_motion || !s_lay_on || now - last < intervals[g_cfg.text_speed] || !audio_write_ok())
+        return;
+    last = now;
+    for (unsigned i = 0; i < 3; i++) {
+        np_scroll_t *r = &g_scroll[i];
+
+        if (!r->direction)
+            continue;
+        if (r->hold) {
+            r->hold--;
+            continue;
+        }
+        r->offset += r->direction;
+        if (!r->offset || r->offset == r->limit) {
+            r->direction = -r->direction;
+            r->hold = 25;
+        }
+        ui_invalidate(r->x, r->y0, r->x + r->width - 1, r->y1);
+    }
+}
 
 uint16_t lay_color(unsigned c, uint16_t dflt)
 {
@@ -802,6 +838,24 @@ static void initials(const char *s, char *o)
     o[n] = 0;
 }
 
+OVL_TEXT(npx) void np_preview(const fs_ref_t *ref, uint32_t ms)
+{
+    void player_preview_tags(const fs_ref_t *, track_info_t *);
+    track_info_t ti;
+
+    N.pos = ms / 1000u;
+    N.clus = ref->clus;
+    if (fs_ref_check(ref) != 0) {
+        /* Keep the reference for a fresh check on PLAY after SD insertion. */
+        strcpy(N.title, "Track unavailable");
+        return;
+    }
+    player_preview_tags(ref, &ti);
+    split_name(ti.title, !ti.artist[0], N.title, sizeof N.title);
+    snprintf(N.artist, sizeof N.artist, "%s", ti.artist);
+    N.cover = (uint8_t)cover_load(ref);
+}
+
 static void np_load(const audio_status_t *st)
 {
     static const char *const codecs[] = { "", "FLAC", "WAV", "MP3", "AIFF", "AAC", "ALAC", "OGG", "OPUS", "WAV",
@@ -810,6 +864,7 @@ static void np_load(const audio_status_t *st)
     const char *album;
     unsigned h = 0, r = st->track.rate;
 
+    memset(g_scroll, 0, sizeof g_scroll);
     memset(&N, 0, sizeof N);
     N.seq = st->seq;
     if (!st->seq)
@@ -1022,17 +1077,21 @@ static void cover_band(const display_band_t *b)          /* s_cover at 2x over t
         const uint16_t *src = s_cover + (y - ART_Y) / 2 * COVER_W;
         uint16_t *dst = b->band + (y - b->band_y) * DISPLAY_W;
 
-        for (int x = b->cx0; x <= b->cx1; x++)
-            dst[x] = src[(x - ART_X) / 2];
+        for (int x = b->cx0; x <= b->cx1; x++) {
+            uint16_t p = src[(x - ART_X) / 2];
+
+            dst[x] = b->arg ? display_gray(p) : p;
+        }
     }
 }
 
 static void art(const char *init, int hue, int paused, int cover)
 {
-    uint16_t c = k_hues[hue & 7], dark = ui_mix(c, 0, 90);
+    int gothic = !strcmp(T->name, THEME_GOTHIC);
+    uint16_t c = gothic ? T->surface : k_hues[hue & 7], dark = ui_mix(c, 0, 90);
 
     if (cover)
-        display_custom(ART_X, ART_Y, ART_X + ART_S - 1, ART_Y + ART_S - 1, cover_band, 0, 1);
+        display_custom(ART_X, ART_Y, ART_X + ART_S - 1, ART_Y + ART_S - 1, cover_band, (uint32_t)gothic, 1);
     else if (g_cfg.look)                   /* Retro: a solid box, the letters in the background colour */
         ui_fill(ART_X, ART_Y, ART_S, ART_S, T->text);
     else
@@ -1126,7 +1185,6 @@ static int band_dirty(void)
     return 0;
 }
 
-int ap_npx_view(void);                    /* startup/ap_ovl.c: a view (Lyrics, Up Next, Spectrum) is on */
 
 /* Now Playing: the Look's layout (ui/layout.c, docs/LAYOUTS.md) draws the cover view and, for the
  * views (the npx and viz overlays), the band's rows first: what the layout queues is the UI's own
@@ -1286,7 +1344,7 @@ static void np_enter(int first)
 extern const page_t pg_np_opts;
 
 const page_t pg_np = {
-    .name = "player", .kind = PK_CUSTOM, .keys = k_np, .act = np_act, .enter = np_enter, .draw = np_draw,
+    .name = "player", .kind = PK_CUSTOM, .tab = GOTHIC_PLAYER, .keys = k_np, .act = np_act, .enter = np_enter, .draw = np_draw,
     .tick = np_poll, .verb = np_verb, .options = &pg_np_opts,
 };
 
@@ -1700,18 +1758,19 @@ static void info_row(int i, row_t *r)
 VIEWER(info, "Track info", ICON_INFO, info_count, info_row);
 
 /* About */
-static int about_count(void) { return 5; }
+static int about_count(void) { return 6; }
 static void about_row(int i, row_t *r)
 {
     char v[48];
     uint32_t s = time_ms() / 1000u;
 
     switch (i) {
-    case 0: pair(r, "Firmware", "GILB " __DATE__); break;
+    case 0: pair(r, "Firmware", BSI_NAME " " BSI_VERSION); break;
     case 1: pair(r, "Board", BOARD == BOARD_8G ? "8 GB (HIFIEC)" : "512 MB (MINIV)"); break;
     case 2: pair(r, "Battery", power_battery_text()); break;
     case 3: snprintf(v, sizeof v, "%u h %02u min", (unsigned)(s / 3600u), (unsigned)(s / 60u % 60u)); pair(r, "Uptime", v); break;
     case 4: pair(r, "Display", panel_io_path()); break;
+    case 5: pair(r, "Built", __DATE__); break;
     }
 }
 VIEWER(about, "About", ICON_INFO, about_count, about_row);
@@ -1779,15 +1838,21 @@ const page_t pg_usbdisk = { .name = "usbdisk", .kind = PK_CUSTOM, .icon = ICON_U
 
 /* ---- Settings (groups of rows that are data) --------------------------------------------------- */
 
-enum { S_CYCLE, S_CHOICE, S_SLIDER, S_THEME, S_OPEN, S_DO, S_INFO, S_LAYOUT, S_LOOK };
+enum { S_CYCLE, S_CHOICE, S_SLIDER, S_THEME, S_OPEN, S_DO, S_INFO, S_LAYOUT, S_LOOK, S_CABLE };
 typedef struct {
-    uint8_t icon, kind, n, def;
+    uint8_t icon, kind;
+    union {
+        uint8_t n;
+        uint8_t arg;                     /* S_OPEN: destination group */
+    };
+    uint8_t def;
     const char *label;
     uint8_t *field;
-    const char *const *names;
-    void (*fn)(void);                     /* S_DO: what it does (from the main loop); others: apply */
-    const page_t *open;                   /* S_OPEN */
-    uint8_t arg, cable;                   /* S_OPEN's argument; cable: greyed without the cable */
+    union {
+        const char *const *names;
+        const page_t *open;              /* S_OPEN: destination page */
+    };
+    void (*fn)(void);                    /* S_DO/S_CABLE: run later, otherwise apply */
 } set_t;
 
 extern const page_t pg_eq;
@@ -1847,7 +1912,7 @@ extern const page_t pg_choice;
 /* EQ > Headphone: GILB/EQ/'s files (Echo Library writes them) in the Layout picker's list */
 /* (the list, the pick and its toasts: ui/eq_page.c eq_file, in the usbout overlay) */
 static void hp_apply(void) { ap_eq(-4, 0); }
-static const set_t k_hp = { ICON_EQ, S_LAYOUT, 0, 0, "Headphone", &g_lay_pick, 0, hp_apply };
+static const set_t k_hp = { ICON_EQ, S_LAYOUT, { 0 }, 0, "Headphone", &g_lay_pick, { 0 }, hp_apply };
 
 static void open_hp(void)
 {
@@ -1934,6 +1999,7 @@ static const char *const n_resume[] = { "Off", "Folder", "Last track" };
 static const char *const n_show[] = { "File names", "Tags" };
 static const char *const n_screen[] = { "10 s", "30 s", "1 min", "5 min", "Never" };
 static const char *const n_auto[] = { "5 min", "15 min", "30 min", "Never" };
+static const char *const n_speed[] = { "Slow", "Normal", "Fast" };
 static const char *const n_offon[] = { "Off", "On" };
 static const char *const n_cpu[] = { "Auto", "Max" };
 static const char *const n_usb[] = { "Ask", "USB disk", "USB DAC", "Charge only" };
@@ -1955,72 +2021,78 @@ static void apply_libdata(void) { g_lib.data = g_cfg.libdata; ap_lib_data_change
 /* -- end library -- */
 
 static const set_t g_root[] = {
-    { ICON_PLAY, S_OPEN, 0, 0, "Playback", 0, 0, 0, &pg_set, G_PLAYBACK },
-    { ICON_SUN, S_OPEN, 0, 0, "Display", 0, 0, 0, &pg_set, G_DISPLAY },
-    { ICON_POWER, S_OPEN, 0, 0, "Power", 0, 0, 0, &pg_set, G_POWER },
-    { ICON_USB, S_OPEN, 0, 0, "USB", 0, 0, 0, &pg_set, G_USB },
-    { ICON_BT, S_OPEN, 0, 0, "Bluetooth", 0, 0, 0, &pg_bt, 0 },
-    { ICON_INFO, S_OPEN, 0, 0, "System", 0, 0, 0, &pg_set, G_SYSTEM },
+    { ICON_PLAY, S_OPEN, .arg = G_PLAYBACK, .label = "Playback", .open = &pg_set },
+    { ICON_SUN, S_OPEN, .arg = G_DISPLAY, .label = "Display", .open = &pg_set },
+    { ICON_POWER, S_OPEN, .arg = G_POWER, .label = "Power", .open = &pg_set },
+    { ICON_USB, S_OPEN, .arg = G_USB, .label = "USB", .open = &pg_set },
+    { ICON_BT, S_OPEN, .arg = 0, .label = "Bluetooth", .open = &pg_bt },
+    { ICON_INFO, S_OPEN, .arg = G_SYSTEM, .label = "System", .open = &pg_set },
 };
 static const set_t g_playback[] = {
-    { ICON_REPEAT, S_CYCLE, 4, Q_NORMAL, "Play mode", &g_cfg.play, k_modes, apply_play },
-    { ICON_PLAY, S_CYCLE, 3, CFG_RESUME_FOLDER, "Resume at power-on", &g_cfg.resume, n_resume },
-    { ICON_NOTE, S_CYCLE, 2, 1, "Show", &g_cfg.tags, n_show },
+    { ICON_REPEAT, S_CYCLE, { 4 }, Q_NORMAL, "Play mode", &g_cfg.play, { k_modes }, apply_play },
+    { ICON_PLAY, S_CYCLE, { 3 }, CFG_RESUME_FOLDER, "Resume at power-on", &g_cfg.resume, { n_resume } },
+    { ICON_NOTE, S_CYCLE, { 2 }, 1, "Show", &g_cfg.tags, { n_show } },
     /* the EQ (coreb/eq.h): stock's list, applied as it is picked (crossfaded on core B); Custom opens
      * its bands */
-    { ICON_EQ, S_CHOICE, 9, 0, "EQ", &g_cfg.eq, g_eq_names, apply_eq },
+    { ICON_EQ, S_CHOICE, { 9 }, 0, "EQ", &g_cfg.eq, { g_eq_names }, apply_eq },
     /* the tags' ReplayGain, on core B: applied at once (audio_shared.h rg_src) */
-    { ICON_SPEAKER, S_CYCLE, 3, 0, "ReplayGain", &g_cfg.rg, n_rg },
-    { ICON_LIBRARY, S_CYCLE, 2, LIB_DATA_SD, "Library data", &g_cfg.libdata, n_libdata, apply_libdata },   /* library */
+    { ICON_SPEAKER, S_CYCLE, { 3 }, 0, "ReplayGain", &g_cfg.rg, { n_rg } },
+    { ICON_LIBRARY, S_CYCLE, { 2 }, LIB_DATA_SD, "Library data", &g_cfg.libdata, { n_libdata }, apply_libdata },   /* library */
 };
 static const set_t g_display[] = {
-    { ICON_SUN, S_LOOK, 2, 0, "Look", &g_cfg.look, n_look, look_set },   /* Modern, Retro (ui/retro.c), or a bundle */
-    { ICON_SUN, S_THEME, 0, 0, "Theme", &g_cfg.theme, 0, theme_apply },
-    { ICON_SUN, S_LAYOUT, 0, 0, "Layout", &g_lay_pick, 0, lay_apply },   /* (docs/LAYOUTS.md) */
-    { ICON_UPDATE, S_DO, 0, 0, "Refresh themes", 0, 0, theme_refresh },   /* (RECHORD/THEMES/: theme/theme_store.c) */
-    { ICON_SUN, S_SLIDER, 8, 8, "Brightness", &g_cfg.brightness, 0, apply_bright },
-    { ICON_MOON, S_CHOICE, 5, 1, "Screen off after", &g_cfg.screen_off, n_screen },
+    { ICON_SUN, S_LOOK, { 2 }, 0, "Look", &g_cfg.look, { n_look }, look_set },   /* Modern, Retro (ui/retro.c), or a bundle */
+    { ICON_SUN, S_THEME, { 0 }, 0, "Theme", &g_cfg.theme, { 0 }, theme_apply },
+    { ICON_SUN, S_LAYOUT, { 0 }, 0, "Layout", &g_lay_pick, { 0 }, lay_apply },   /* (docs/LAYOUTS.md) */
+    { ICON_UPDATE, S_DO, { 0 }, 0, "Refresh themes", 0, { 0 }, theme_refresh },   /* (RECHORD/THEMES/: theme/theme_store.c) */
+    { ICON_SUN, S_SLIDER, { 8 }, 8, "Brightness", &g_cfg.brightness, { 0 }, apply_bright },
+    { ICON_MOON, S_CHOICE, { 5 }, 1, "Screen off after", &g_cfg.screen_off, { n_screen } },
     /* the time in the header; set from Echo Library (services/clock_set.c) */
-    { ICON_INFO, S_CYCLE, 3, CFG_CLOCK_12, "Clock", &g_cfg.clock, n_clock },
-    { ICON_CLOCK, S_CYCLE, 2, 1, "Idle screen", &g_cfg.idle, n_offon },   /* (ui/idle.c: the clock while nothing plays) */
-    { ICON_ALBUM, S_CYCLE, 2, 0, "Album grid", &g_cfg.grid, n_grid },   /* (Library > Albums: ui/nav.c) */
+    { ICON_INFO, S_CYCLE, { 3 }, CFG_CLOCK_12, "Clock", &g_cfg.clock, { n_clock } },
+    { ICON_CLOCK, S_CYCLE, { 2 }, 1, "Idle screen", &g_cfg.idle, { n_offon } },   /* (ui/idle.c: the clock while nothing plays) */
+    { ICON_SUN, S_CYCLE, { 2 }, 1, "Tab animation", &g_cfg.tab_motion, { n_offon } },
+    { ICON_NOTE, S_CYCLE, { 2 }, 1, "Text scrolling", &g_cfg.scroll_motion, { n_offon } },
+    { ICON_SUN, S_CYCLE, { 2 }, 1, "Home animation", &g_cfg.home_motion, { n_offon } },
+    { ICON_PLAY, S_CYCLE, { 2 }, 1, "Character motion", &g_cfg.char_motion, { n_offon } },
+    { ICON_NOTE, S_CYCLE, { 3 }, 1, "Text speed", &g_cfg.text_speed, { n_speed } },
+    { ICON_SUN, S_CYCLE, { 3 }, 1, "Animation speed", &g_cfg.anim_speed, { n_speed } },
+    { ICON_ALBUM, S_CYCLE, { 2 }, 0, "Album grid", &g_cfg.grid, { n_grid } },   /* (Library > Albums: ui/nav.c) */
 };
 extern const page_t pg_batt, pg_about, pg_diag, pg_dev;
 static const set_t g_power[] = {
-    { ICON_MOON, S_CHOICE, 4, 1, "Auto power off", &g_cfg.auto_off, n_auto },
-    { ICON_CHARGE, S_OPEN, 0, 0, "Battery", 0, 0, 0, &pg_batt },
-    { ICON_CHIP, S_CYCLE, 2, 0, "CPU clock", &g_cfg.cpu, n_cpu },
+    { ICON_MOON, S_CHOICE, { 4 }, 1, "Auto power off", &g_cfg.auto_off, { n_auto } },
+    { ICON_CHARGE, S_OPEN, .arg = 0, .label = "Battery", .open = &pg_batt },
+    { ICON_CHIP, S_CYCLE, { 2 }, 0, "CPU clock", &g_cfg.cpu, { n_cpu } },
 };
 static const set_t g_usb[] = {
-    { ICON_USB, S_DO, 0, 0, "USB disk", 0, 0, ap_usb_disk, 0, 0, 1 },
-    { ICON_DAC, S_DO, 0, 0, "USB DAC", 0, 0, ap_usb_dac, 0, 0, 1 },
-    { ICON_USB, S_CHOICE, 4, CFG_USB_ASK, "On cable connect", &g_cfg.usb, n_usb },
-    { ICON_USBC, S_CYCLE, 2, 0, "USB-C earphones", &g_cfg.usb_out, n_offon },
-    { ICON_USBC, S_CYCLE, 2, 0, "USB-C power", &g_cfg.usb_vbus, n_vbus },
-    { ICON_CHARGE, S_CYCLE, 3, CFG_DAC_BATTERY, "DAC power", &g_cfg.dac_charge, n_dacp, apply_dacp },
+    { ICON_USB, S_CABLE, .label = "USB disk", .fn = ap_usb_disk },
+    { ICON_DAC, S_CABLE, .label = "USB DAC", .fn = ap_usb_dac },
+    { ICON_USB, S_CHOICE, { 4 }, CFG_USB_ASK, "On cable connect", &g_cfg.usb, { n_usb } },
+    { ICON_USBC, S_CYCLE, { 2 }, 0, "USB-C earphones", &g_cfg.usb_out, { n_offon } },
+    { ICON_USBC, S_CYCLE, { 2 }, 0, "USB-C power", &g_cfg.usb_vbus, { n_vbus } },
+    { ICON_CHARGE, S_CYCLE, { 3 }, CFG_DAC_BATTERY, "DAC power", &g_cfg.dac_charge, { n_dacp }, apply_dacp },
 };
 static const set_t g_system[] = {
-    { ICON_UPDATE, S_DO, 0, 0, "Firmware update", 0, 0, ap_update },
-    { ICON_GEAR, S_DO, 0, 0, "Restore defaults", 0, 0, restore_q },
-    { ICON_CHECK, S_DO, 0, 0, "Self-test", 0, 0, ap_self_test },
+    { ICON_UPDATE, S_DO, { 0 }, 0, "Firmware update", 0, { 0 }, ap_update },
+    { ICON_GEAR, S_DO, { 0 }, 0, "Restore defaults", 0, { 0 }, restore_q },
+    { ICON_CHECK, S_DO, { 0 }, 0, "Self-test", 0, { 0 }, ap_self_test },
 #if GILB_PROGRAMS                    /* (a beta build only: make PROGRAMS=1, docs/PROGRAMS.md) */
-    { ICON_CHIP, S_DO, 0, 0, "Programs", 0, 0, ap_programs },
+    { ICON_CHIP, S_DO, { 0 }, 0, "Programs", 0, { 0 }, ap_programs },
 #endif
-    { ICON_INFO, S_OPEN, 0, 0, "About", 0, 0, 0, &pg_about },
-    { ICON_BUG, S_OPEN, 0, 0, "Developer", 0, 0, 0, &pg_set, G_DEV },
+    { ICON_INFO, S_OPEN, .arg = 0, .label = "About", .open = &pg_about },
+    { ICON_BUG, S_OPEN, .arg = G_DEV, .label = "Developer", .open = &pg_set },
 };
 static const set_t g_dev[] = {
-    { ICON_BUG, S_OPEN, 0, 0, "Diagnostics", 0, 0, 0, &pg_diag },
-    { ICON_DAC, S_DO, 0, 0, "DAC test", 0, 0, ap_dac_test },
-    { ICON_USB, S_DO, 0, 0, "USB console", 0, 0, ap_usb_console },
-    { ICON_USBC, S_DO, 0, 0, "USB-C probe", 0, 0, ap_usb_probe },
-    { ICON_USB, S_DO, 0, 0, "USB detect", 0, 0, ap_usb_detect },
-    { ICON_BT, S_DO, 0, 0, "BT listen (test)", 0, 0, ap_bt_listen },
-    { ICON_CHIP, S_INFO, 0, 0, "Keys" },
-    { ICON_INFO, S_CYCLE, 2, 0, "Debug strip", &g_cfg.strip, n_offon },
-    { ICON_SD, S_DO, 0, 0, "SD card test", 0, 0, ap_sd_test },   /* (above HIFI probe: m40, m32 count up) */
-    { ICON_CHIP, S_DO, 0, 0, "HIFI probe (test)", 0, 0, ap_hifi_probe },   /* (Panel TE stays last: m32) */
-    { ICON_SUN, S_DO, 0, 0, "Panel TE (test)", 0, 0, ap_te_probe },
+    { ICON_BUG, S_OPEN, .arg = 0, .label = "Diagnostics", .open = &pg_diag },
+    { ICON_DAC, S_DO, { 0 }, 0, "DAC test", 0, { 0 }, ap_dac_test },
+    { ICON_USB, S_DO, { 0 }, 0, "USB console", 0, { 0 }, ap_usb_console },
+    { ICON_USBC, S_DO, { 0 }, 0, "USB-C probe", 0, { 0 }, ap_usb_probe },
+    { ICON_USB, S_DO, { 0 }, 0, "USB detect", 0, { 0 }, ap_usb_detect },
+    { ICON_BT, S_DO, { 0 }, 0, "BT listen (test)", 0, { 0 }, ap_bt_listen },
+    { ICON_CHIP, S_INFO, .label = "Keys" },
+    { ICON_INFO, S_CYCLE, { 2 }, 0, "Debug strip", &g_cfg.strip, { n_offon } },
+    { ICON_SD, S_DO, { 0 }, 0, "SD card test", 0, { 0 }, ap_sd_test },   /* (above HIFI probe: m40, m32 count up) */
+    { ICON_CHIP, S_DO, { 0 }, 0, "HIFI probe (test)", 0, { 0 }, ap_hifi_probe },   /* (Panel TE stays last: m32) */
+    { ICON_SUN, S_DO, { 0 }, 0, "Panel TE (test)", 0, { 0 }, ap_te_probe },
 };
 #define ROWS(t) (uint8_t)(sizeof t / sizeof t[0])   /* (from the table: two branches adding a row each
                                                     * to one literal count left one unreachable) */
@@ -2061,6 +2133,8 @@ static const char *set_value(const set_t *s, char *b, int cap)
     case S_INFO:
         return ap_keys_text();
     }
+    if (s->kind != S_OPEN)
+        return b;
     if (s->open == &pg_set && s->arg == G_DISPLAY)
         return theme_name(*theme_sel());
     if (s->open == &pg_set && s->arg == G_USB)
@@ -2087,7 +2161,7 @@ static void set_row(int i, row_t *r)
     snprintf(r->value, sizeof r->value, "%s", set_value(s, b, sizeof b));
     if (s->kind != S_CYCLE && s->kind != S_INFO)
         r->flags = R_CHEV;
-    if (s->cable && !ap_cable()) {
+    if (s->kind == S_CABLE && !ap_cable()) {
         r->flags = R_OFF;
         snprintf(r->value, sizeof r->value, "no cable");
     }
@@ -2118,7 +2192,7 @@ static void set_act(int a, int i)
     if (a != A_OPEN)
         return;
     log_printf("ui: row %s", s->label);
-    if (s->cable && !ap_cable()) {
+    if (s->kind == S_CABLE && !ap_cable()) {
         nav_toast(ICON_USB, TOAST_WARN, "Connect the cable first");
         return;
     }
@@ -2154,6 +2228,7 @@ static void set_act(int a, int i)
     case S_OPEN:
         nav_push(s->open, s->arg);
         break;
+    case S_CABLE:
     case S_DO:
         ap_later(s->fn);
         break;
@@ -2171,7 +2246,7 @@ static const char *set_verb(int i, int hold)
 
 
 const page_t pg_set = {
-    .name = "settings", .kind = PK_LIST, .icon = ICON_GEAR, .live = 1, .keys = k_menu, .title_fn = set_title,
+    .name = "settings", .kind = PK_LIST, .icon = ICON_GEAR, .live = 1, .tab = GOTHIC_SETTINGS, .keys = k_menu, .title_fn = set_title,
     .count = set_count, .row = set_row, .act = set_act, .verb = set_verb,
 };
 
@@ -2326,11 +2401,11 @@ const page_t pg_slider = {
  * PLAY the next band, PLAY held the band to 0 dB. Each change is heard at once. Its code is
  * ui/eq_page.c, in an overlay (startup/ap_ovl.c ap_eq). */
 static const keydef_t k_eqed[] = {
-    { KEY_VOL_UP, IG_DOWN, A_VOL_UP, "+" }, { KEY_VOL_UP, IG_REPEAT, A_VOL_UP, NULL },
-    { KEY_VOL_DN, IG_DOWN, A_VOL_DN, MINUS }, { KEY_VOL_DN, IG_REPEAT, A_VOL_DN, NULL },
-    { KEY_SELECT, IG_TAP, A_DONE, "NEXT" }, { KEY_SELECT, IG_HOLD, A_DEFAULT, "0 dB" },
-    { KEY_MENU, IG_TAP, A_NP, "PLAYING" },
-    { KEY_BACK, IG_TAP, A_CANCEL, "BACK" }, { KEY_BACK, IG_HOLD, A_HOME, "HOME" },
+    { KEY_VOL_UP, IG_DOWN, A_VOL_UP, KL_PLUS }, { KEY_VOL_UP, IG_REPEAT, A_VOL_UP, KL_NONE },
+    { KEY_VOL_DN, IG_DOWN, A_VOL_DN, KL_MINUS }, { KEY_VOL_DN, IG_REPEAT, A_VOL_DN, KL_NONE },
+    { KEY_SELECT, IG_TAP, A_DONE, KL_NEXT }, { KEY_SELECT, IG_HOLD, A_DEFAULT, KL_ZERO_DB },
+    { KEY_MENU, IG_TAP, A_NP, KL_PLAYING },
+    { KEY_BACK, IG_TAP, A_CANCEL, KL_BACK }, { KEY_BACK, IG_HOLD, A_HOME, KL_HOME },
     { 0 }
 };
 void ap_eq(int a, int i);

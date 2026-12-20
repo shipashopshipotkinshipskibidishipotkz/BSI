@@ -12,6 +12,7 @@
 /* GILB.TXT (2026-12-04): Chromium browsers hide *.cfg files from web pages, so Echo Library could not
  * see GILB.CFG; services/gilb_move.c renames GILB.CFG (or RECHORD.CFG) to this once, at boot */
 #define CONFIG_PATH "/Internal/GILB.TXT"
+#define BSI_SETTINGS "/Internal/BSI/SETTINGS.TXT"
 #define LOOK_PATH "/Internal/GILB/LOOK.TXT"   /* GILB's Land's selection after an install (config_look_file) */
 
 enum { CFG_USB_ASK = 0, CFG_USB_DISK, CFG_USB_DAC, CFG_USB_CHARGE };
@@ -66,6 +67,9 @@ typedef struct {
     uint8_t grid;                /* album_grid=year|name: Library > Albums' cells, the cover and the year
                                   * (0), or its name too (1) (ui/nav.c nav_grid_draw) */
     uint8_t look;                /* look=modern|retro: Retro is the LCD colours and its Now Playing (ui/retro.c) */
+    uint8_t tab_motion;          /* tab_animation=off|on */
+    uint8_t text_speed, anim_speed;  /* 0 slow, 1 normal, 2 fast */
+    uint8_t scroll_motion, home_motion, char_motion;  /* BSI/SETTINGS.TXT */
 } config_t;
 enum { CFG_CLOCK_12 = 0, CFG_CLOCK_24 = 1, CFG_CLOCK_OFF = 2 };
 enum { CFG_CPU_B_96 = 0, CFG_CPU_B_AUTO = 1, CFG_CPU_B_STOCK = 2 };
@@ -82,6 +86,8 @@ int ap_config_load(void);        /* its gate (startup/ap_ovl.c): < 0 also when t
                                   * had (then nothing is saved over the file: s_ready stays 0) */
 int config_look_file(void);      /* the lay overlay's: GILB/LOOK.TXT applied and deleted: 1, or 0 (none) */
 int ap_config_look(void);        /* its gate (startup/ap_ovl.c): 0 also when the overlay cannot be had */
+int ap_config_format(char *text, unsigned long cap);
+int config_format(char *text, unsigned long cap);
 int config_reload_if_changed(void);   /* after a USB disk session: 1 = the PC changed the file, read again */
 /* Writes the file when its text changed since the last load/save. 0, or < 0. */
 int config_save(void);
