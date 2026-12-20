@@ -169,7 +169,7 @@ static uint32_t clus_lba(uint32_t c)
 
 /* The names the stock updater of this board takes (stock seg08): 8 GB
  * HIFIECnn.IMG / ECHOMINI.IMG, 512 MB MINIVnnn.IMG / MINIMINI.IMG. The other
- * board's names are ignored, so an image built for it is never installed. */
+ * board's names are ignored. Renaming a file defeats this name check. */
 static int is_update_name(const uint8_t *e)
 {
     if (memcmp(e + 8, "IMG", 3) != 0)
@@ -217,7 +217,7 @@ static int validate(fw_image_t *img, uint32_t first, fwu_progress_t progress)
     uint32_t cl = s_fs.spc * 512u, c = first, next, fwsize, crc = 0, trailer = 0;
     sha256_t sha;
 
-    if (img->size < 0x400u || first < 2u)
+    if (img->size < 0x400u || img->size > 0x40000000u || first < 2u)
         return FWU_EFORMAT;
     img->n_ext = 1;
     img->ext[0].lba = img->lba = clus_lba(first);
@@ -242,9 +242,9 @@ static int validate(fw_image_t *img, uint32_t first, fwu_progress_t progress)
     fwsize = le32(h + 0x1F4);
     img->fw_end = (fwsize + 0x104000u) & ~0xFFFFFu;
     if (memcmp(h + 0x1F8, "RKnanoFW", 8) != 0 || fwsize < 0x200u || (fwsize & 511u) ||
-        fwsize + 0x200u > img->size || img->fw_end + 4u > img->size)
+        fwsize > img->size - 0x200u || img->fw_end + 4u != img->size)
         return FWU_EFORMAT;
-    if ((img->fw_end >> 9) > emmc_fw_sectors() / 2u)
+    if ((img->fw_end >> 9) >= emmc_fw_sectors() / 2u)
         return FWU_EFIT;
     if (img_read(img, fwsize >> 9, 1, s_chk))
         return FWU_EIO;
@@ -328,13 +328,16 @@ static int slot_write(uint32_t dst, const fw_image_t *src, uint32_t n, const cha
     uint32_t b;
     int r;
 
+    if (n < 2 || n > emmc_fw_sectors() / 2u)
+        return FWU_EFIT;
     memset(s_blk, 0xFF, 512);
     if ((r = put(dst, 1, s_blk)))
         return r;
     for (b = 0; b < n; b += BLK) {
-        if (img_read(src, b, BLK, s_blk))
+        uint32_t count = n - b < BLK ? n - b : BLK;
+        if (img_read(src, b, count, s_blk))
             return FWU_EIO;
-        if ((r = b ? put(dst + b, BLK, s_blk) : put(dst + 1, BLK - 1u, s_blk + 128)))
+        if ((r = b ? put(dst + b, count, s_blk) : put(dst + 1, count - 1u, s_blk + 128)))
             return r;
         if (progress)
             progress(label, b, n);
@@ -354,6 +357,8 @@ static const fw_image_t *slot(uint32_t rel)
     return &s;
 }
 
+static int slot_valid(uint32_t rel);
+
 /* FW2 first, then FW1: at every point one slot holds either the old or the new firmware,
  * complete. */
 int fw_update_install(const fw_image_t *img, fwu_progress_t progress)
@@ -361,8 +366,12 @@ int fw_update_install(const fw_image_t *img, fwu_progress_t progress)
     uint32_t n = img->fw_end >> 9, s2 = emmc_fw_sectors() / 2u;
     int r;
 
-    if (n == 0u || n > s2)
+    if (n == 0u || n >= s2)
         return FWU_EFIT;
+    /* Do not erase the only valid slot after a failed startup repair. */
+    r = slot_valid(0);
+    if (r < 0 || (!r && fw_update_repair(progress) != 1))
+        return FWU_EIO;
     if ((r = slot_write(s2, img, n + 1u, "slot 2", progress)))   /* (+1: the header copy at fw_end) */
         return r;
     return slot_write(0, slot(s2), n + 1u, "slot 1", progress);
@@ -370,22 +379,32 @@ int fw_update_install(const fw_image_t *img, fwu_progress_t progress)
 
 /* A slot as the boot checks it (stock seg01 FUN_0307b2cc): "RKnanoFW" at 0x1F8 of sector 0, and
  * the 512-byte copy of sector 0 at fw_end. Returns fw_end's sector, or 0 if not valid. */
-static uint32_t slot_valid(uint32_t rel)
+static int slot_valid(uint32_t rel)
 {
     const uint8_t *h = (const uint8_t *)s_blk;
     uint32_t end;
 
-    if (emmc_read(EMMC_FW_BASE + rel, 1, s_blk) || memcmp(h + 0x1F8, "RKnanoFW", 8))
+    if (emmc_read(EMMC_FW_BASE + rel, 1, s_blk))
+        return FWU_EIO;
+    end = le32(h + 0x1F4);
+    if (memcmp(h + 0x1F8, "RKnanoFW", 8) || (end & 511u))
         return 0;
-    end = le32(h + 0x1F4) >> 9;
-    if (!end || end >= emmc_fw_sectors() / 2u || emmc_read(EMMC_FW_BASE + rel + end, 1, s_chk))
+    end >>= 9;
+    if (!end || end >= emmc_fw_sectors() / 2u)
         return 0;
+    if (emmc_read(EMMC_FW_BASE + rel + end, 1, s_chk))
+        return FWU_EIO;
     return memcmp(s_blk, s_chk, 512) ? 0 : end;
 }
 
 int fw_update_repair(fwu_progress_t progress)
 {
-    uint32_t s2 = emmc_fw_sectors() / 2u, e1 = slot_valid(0), e2 = slot_valid(s2);
+    uint32_t s2 = emmc_fw_sectors() / 2u;
+    int e1 = slot_valid(0), e2 = slot_valid(s2);
+
+    /* A transient read failure must never authorize a repair write. */
+    if (e1 < 0 || e2 < 0)
+        return FWU_EIO;
 
     if (e1 && e2)
         return 0;
