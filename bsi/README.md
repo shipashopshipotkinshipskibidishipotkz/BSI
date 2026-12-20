@@ -169,6 +169,53 @@ Georgia Bold в заголовках и MS Gothic для японских зна
 Режим speed проверяет выбор разных скоростей кнопками, сохранение после
 выключения и движение текста, персонажа, фона и вкладок на снимках экрана.
 
+### Дополнительные проверки этапа 26
+
+Из корня проекта после генерации ресурсов выполните в PowerShell
+
+~~~powershell
+python bsi/check-damaged.py
+wsl -d SnowSkyMini -u snow -- bash bsi/test-library.sh
+wsl -d SnowSkyMini -u snow -- bash bsi/test.sh matrix
+~~~
+
+Проверка конвертера подаёт обрезанные GIF, JPEG и PNG для каждого слота.
+Тест библиотеки запускает код прошивки на отдельном образе FAT32. Он
+индексирует 5 000 WAV, повторяет сканирование при занятости накопителя,
+читает все 2 048 позиций M3U8, проверяет лимит, перемещение и удаление.
+Затем он сравнивает два BMP, записанных встроенной функцией снимка экрана.
+
+Сценарий matrix открывает 201 трек и 200 раз переключает музыку удержанием
+PLAY. Он сверяет имена файлов и коды форматов, проверяет продвижение звука
+на каждом треке и пропуск шести повреждённых файлов. Форматы теста — FLAC,
+MP3, AAC и ALAC в M4A, WAV PCM и float, AIFF, Vorbis, Opus, WavPack, WMA v1/v2,
+DSF и DFF. Два последних образца содержат синтетический поток DSD64.
+
+Дополнительные образцы [FFmpeg FATE](https://fate-suite.ffmpeg.org/) для
+HE-AAC, APE, WMA Pro и WMA Lossless хранятся локально. Сценарий сверяет
+контрольные суммы, открывает каждый файл и проверяет начало воспроизведения.
+Часть файлов представляет собой фрагменты. Для их подготовки в PowerShell
+
+~~~powershell
+New-Item -ItemType Directory -Force build/gothic/fate | Out-Null
+foreach ($sample in @('lossless-audio/luckynight-partial.ape',
+                       'lossless-audio/luckynight-partial.wma',
+                       'wmapro/Beethovens_9th-1_small.wma',
+                       'aac/al_sbr_cm_48_2.mp4')) {
+    Invoke-WebRequest "https://fate-suite.ffmpeg.org/$sample" -OutFile (Join-Path 'build/gothic/fate' (Split-Path $sample -Leaf))
+}
+wsl -d SnowSkyMini -u snow -- bash bsi/test.sh fate
+~~~
+
+### Память 512m
+
+Сборка cfw-ap для 512m использует одинаковые параметры оптимизации в Makefile
+и в проверке ARM. При смене параметров нужна чистая пересборка. Скрипт
+test-target.sh каждый раз использует новый временный каталог. Два буфера
+RGB565 занимают вместе 15 КиБ. При полном обновлении экрана передаются
+15 полос вместо 11, последняя полоса содержит две строки. Влияние на время
+обновления и работу DMA нужно проверить на устройстве.
+
 ### Длительный тест
 
 ~~~powershell

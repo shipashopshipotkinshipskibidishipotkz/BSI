@@ -200,6 +200,13 @@ static void script_step(void)
             save_shot(arg);
         } else if (!strcmp(cmd, "pressure") && n >= 2) {
             sim_audio_pressure(atoi(arg) != 0);
+        } else if (!strcmp(cmd, "track") && n >= 2) {
+            audio_status_t status;
+
+            audio_status(&status);
+            sim_log("track %s %u %u %u %u %u %u %u %s", arg, status.seq, status.track.index,
+                    status.track.codec, status.frames, status.track.rate, status.underruns,
+                    (unsigned)audio_paused(), status.track.name);
         } else if (!strcmp(cmd, "position") && n >= 2) {
             audio_status_t status;
 

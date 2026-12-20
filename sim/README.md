@@ -110,6 +110,7 @@ down UP / up UP      # hold and release separately (chords)
 shot home.bmp        # save the screen
 audio before         # log time, track sequence, samples played, sample rate, underruns, pause
 pressure 1           # simulate low audio headroom for audio_write_ok(), 0 restores normal
+track sample         # sequence, queue index, codec ID, frame, rate, underruns, pause state, filename
 position restart     # sequence, queue index, cluster, seek base, current frame, rate, underruns
 quit
 ```

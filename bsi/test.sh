@@ -14,13 +14,17 @@ cc -std=c99 -Wall -Werror -Ifirmware/theme -o test_theme firmware/theme/tests/te
 run_scenario() (
 mode=$1
 case "$mode" in
-    gallery|tabs|resume|brand|scroll|media|stress|speed) ;;
+    gallery|tabs|resume|brand|scroll|media|stress|speed|matrix|fate) ;;
     *) echo "Unknown scenario: $mode" >&2; exit 2 ;;
 esac
 mkdir "test-$mode"
 cd "test-$mode"
 ln -s ../build ../sim .
 mkdir -p music/Requiem
+if [[ $mode == matrix || $mode == fate ]]; then
+    bash "$root/bsi/$mode.sh" "$root/build/gothic"
+    exit
+fi
 ffmpeg -loglevel error -f lavfi -i sine=frequency=440:duration=45 -metadata title="Night · Ночь · 夜" \
     -metadata artist="Луна Moon 月明かり" -metadata album="Requiem カノン" music/Requiem/01.flac
 ffmpeg -loglevel error -f lavfi -i sine=frequency=493:duration=45 -metadata title="Vesper · Вечер · 夕暮れ" \

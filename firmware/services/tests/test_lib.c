@@ -1,13 +1,14 @@
 /*
  * test_lib.c -- the library's walk, build and index on the host: the device's own code
  * (lib_*.c, tags.c with TAGS_EXT, fs_target.c) over a disk image file. Driven by
- * tools/test_lib.py, which builds the images, changes them between runs and checks the output.
+ * bsi/test-library.sh, which builds the FAT image and checks the output.
  *
  *   test_lib IMG [--vol 0|1] [--fail-after N] [--vclock US] [--io-busy K] CMD...
  *     index [full]       run the job to the end (or to the failed write); one "stats" line
  *     rows SEC           every row of a section (ALBTRK ARTALB ARTISTS ALBUMS GENALB GENRES SONGS FOLDERS
  *                        YEARALB YEARS)
  *     letters SEC        its letter index
+ *     playlist           check a full playlist and edits (TEST_PLAYLIST only)
  *     view               the committed slot's trailer
  *     coll A B [artist]  lib_coll(A, B)
  * --vclock US: a virtual clock, US microseconds on at every lib_now_us() (the slices end after a
@@ -28,6 +29,28 @@
 #include "services/fs.h"
 #include "services/fs_target.h"
 #include "services/lib_int.h"
+#ifdef TEST_PLAYLIST
+#include "services/lib_m3u.h"
+#include <assert.h>
+
+static void check_playlist(void)
+{
+    m3u_ent_t e;
+    char expected[80];
+    assert(m3u_lists() == 2);
+    assert(m3u_open(1) == M3U_MAX);
+    for (int i = 0; i < M3U_MAX; ++i) {
+        snprintf(expected, sizeof expected, "/SD/D%02d/T%03d.wav", i / 100, i % 100);
+        assert(!m3u_entry(i, &e) && !strcmp(e.path, expected));
+    }
+    assert(m3u_append(1, &e, 1) == -5);
+    assert(!m3u_move(1, 16, -1));
+    assert(!m3u_remove(1, 16));
+    assert(m3u_open(1) == M3U_MAX - 1);
+    assert(!m3u_entry(15, &e) && !strcmp(e.path, "/SD/D00/T016.wav"));
+    puts("playlist OK");
+}
+#endif
 
 static FILE *s_img;
 static long s_fail_after = -1, s_writes, s_reads, s_io_busy, s_io_calls;
@@ -35,7 +58,6 @@ static int s_io_no;                      /* storage is off for this lib_step() (
 static long s_io_viol;                   /* ... and a sector was read or written in it */
 static uint32_t s_scratch[LIB_SCRATCH / 4];
 uint32_t *const lib_scratch = s_scratch;
-lib_status_t g_lib;
 static uint32_t s_serial;
 
 static int img_read(uint32_t lba, uint32_t count, void *buf)
@@ -244,6 +266,10 @@ int main(int argc, char **argv)
 
             for (int l = 0; l < LIB_LETTERS; l++)
                 printf("%u%c", (unsigned)idx_letter(vol, sec, l), l + 1 < LIB_LETTERS ? ' ' : '\n');
+#ifdef TEST_PLAYLIST
+        } else if (!strcmp(argv[a], "playlist")) {
+            check_playlist();
+#endif
         } else if (!strcmp(argv[a], "view")) {
             lib_trailer_t *t = &g_lib_view[vol].tr;
 
