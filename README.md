@@ -1,3 +1,22 @@
+# BSI Gothic · SNOWSKY Echo Mini 512 MB
+
+**[Release v1.1.0 / Релиз v1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0)** · [English installation guide](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/blob/v1.1.0/README.md#english) · [Установка на русском](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/blob/v1.1.0/README.md#русский) · [Gothic source / Исходники](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/tree/codex/bsi-gothic)
+
+**English** — BSI is an unofficial fork of GILB for the **512 MB Echo Mini only**. Gothic brings five tabs, a monochrome castle with a clock, quick resume, album art and custom animations. The supplied fonts support Cyrillic song titles, artist names and lyrics.
+
+Back up the player and charge it. Download **BSI-1.1.0-512M.zip** and **SHA256SUMS.txt** from the release. Verify the files and follow the guide above. Install **MINIV902.IMG** from internal storage, then reconnect and copy **BSI/** and **GILB/** to activate Gothic. Hardware boot of this release is unverified. Do not install on the 8 GB model.
+
+**Русский** — BSI — неофициальная прошивка на основе GILB **только для Echo Mini 512 МБ**. В Gothic есть пять вкладок, монохромная главная с замком и часами, быстрое продолжение трека, обложки и сменные анимации. Шрифты поддерживают кириллицу в названиях песен, именах исполнителей и текстах. Меню на английском.
+
+Сделайте резервную копию и зарядите плеер. Скачайте из релиза **BSI-1.1.0-512M.zip** и **SHA256SUMS.txt**. Сверьте хеши и следуйте инструкции выше. Установите **MINIV902.IMG** из внутренней памяти, затем снова подключите плеер и скопируйте **BSI/** и **GILB/** для активации Gothic. Запуск этой версии на устройстве пока не проверен. Не устанавливайте на модель 8 ГБ.
+
+> This branch contains the earlier prototype. The original GILB documentation below describes upstream downloads.
+>
+> В этой ветке хранится ранний прототип. Ниже сохранена исходная документация GILB со ссылками на сборки GILB.
+
+---
+
+
 # GILB
 
 **GILB** is a free, from-source custom firmware for the **SNOWSKY (FiiO) Echo Mini**, a fork of
