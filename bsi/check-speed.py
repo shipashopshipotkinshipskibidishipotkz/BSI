@@ -5,7 +5,7 @@ from PIL import Image
 
 out = Path(__file__).resolve().parents[1] / 'build/gothic/speed'
 assert 'the firmware powered off' in (out / 'settings.log').read_text()
-assert (out / 'settings.txt').read_text().splitlines()[-2:] == ['text_speed=fast', 'anim_speed=slow']
+assert (out / 'settings.txt').read_text().splitlines()[-3:] == ['text_speed=fast', 'anim_speed=slow', 'embedded_art=on']
 
 
 def read(name):

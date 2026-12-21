@@ -10,6 +10,12 @@
 
 *Экраны симулятора, 320 × 170. Меню на английском. Шрифты Gothic поддерживают кириллицу в названиях треков и текстах песен.*
 
+## Локальная сборка 1.2.1-dev
+
+В `MINIV904.IMG` обложки загружаются небольшими частями после отрисовки экрана. Если трек с картинкой всё ещё тормозит, выберите **Settings → Display → Embedded art → Off**. Обложки из файлов RGB и Mobile DAC остаются доступны. [Проверка на плеере и ограничения](bsi/ARTWORK.md).
+
+Ссылки на скачивание ведут на опубликованные версии. Для проверки локального образа используйте `SHA256SUMS.txt` из его папки.
+
 ## Какую версию выбрать
 
 | Версия | Файл | Возможности |
@@ -17,7 +23,7 @@
 | [Релиз 1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0) | `MINIV902.IMG` | Gothic, часы, анимации, USB-ЦАП для ПК, обложки из RGB-файлов |
 | [Предварительный релиз 1.2.0-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.2.0-dev) | `MINIV903.IMG` | Всё из 1.1.0, ручной запуск Mobile DAC и чтение встроенных обложек |
 
-**Mobile DAC и встроенные обложки доступны в 1.2.0-dev.** Для первой установки скачайте [полный комплект](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/BSI-1.2.0-dev-512M.zip). Если у вас уже установлена Gothic 1.1.0, достаточно [MINIV903.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/MINIV903.IMG). Запуск новой сборки на физическом плеере и работа с iPhone 17 Pro пока не проверены.
+**Mobile DAC и встроенные обложки доступны в 1.2.0-dev.** Для первой установки скачайте [полный комплект](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/BSI-1.2.0-dev-512M.zip). Если у вас уже установлена Gothic 1.1.0, достаточно [MINIV903.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/MINIV903.IMG). В 1.2.0-dev при открытии треков с обложками возможны задержки. Работа с iPhone 17 Pro пока не подтверждена.
 
 <a id="phone"></a>
 ## Как слушать музыку с iPhone
@@ -103,10 +109,11 @@
 Linux или WSL, GNU Make, Arm GNU Toolchain 13.2, Python 3, Pillow, FFmpeg и GCC. Для симулятора также нужны SDL2, rsync, dosfstools и mtools. Используйте чистую копию ветки и собственный заводской образ.
 
 ```bash
-make -j8 cfw-img BOARD=512m REVERSE_LISTS=1 UPDATE_IMG=MINIV903.IMG STOCK_IMG="/path/to/MINIV400.IMG"
+make -j8 cfw-img BOARD=512m REVERSE_LISTS=1 UPDATE_IMG=MINIV904.IMG STOCK_IMG="/path/to/MINIV400.IMG"
 python3 bsi/check-usb.py build/cfw/rechord_ap.elf
 python3 bsi/test-art.py
-sha256sum build/MINIV903.IMG
+python3 bsi/bench-art.py
+sha256sum build/MINIV904.IMG
 ```
 
 Для проверки экранов после подготовки ресурсов Gothic запустите `bash bsi/test-mobile.sh` (нужен также metaflac). Снимки появятся в `build/gothic/mobile.png`. Проверка не имитирует передачу аудио по физическому USB.

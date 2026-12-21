@@ -1,4 +1,4 @@
-# BSI Gothic · 1.2.0-dev
+# BSI Gothic · 1.2.1-dev
 
 Основа — GILB v2026.12.09. В меню Gothic, Modern и Retro прошивка
 называется BSI. Версия и дата сборки доступны в Settings → System → About.
@@ -8,7 +8,8 @@ BSI USB DAC. Метка существующего тома, USB VID/PID и се
 
 [Полный архив 1.2.0-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/BSI-1.2.0-dev-512M.zip) · [MINIV903.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/MINIV903.IMG) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/SHA256SUMS.txt) · [Предварительный релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.2.0-dev)
 
-Для 512 МБ версия 1.2.0-dev собирается с `UPDATE_IMG=MINIV903.IMG`.
+Ссылки выше ведут на опубликованную 1.2.0-dev. Локальная сборка 1.2.1-dev
+для 512 МБ использует `UPDATE_IMG=MINIV904.IMG`.
 В опубликованной 1.1.0 используется `MINIV902.IMG`.
 [Установка и подключение телефона](../README.md#phone) описаны в основном руководстве.
 Для совместимости оставлены GILB.TXT с прежним
@@ -20,12 +21,16 @@ BSI USB DAC. Метка существующего тома, USB VID/PID и се
 
 ## Обложки
 
-В 1.2.0-dev встроенная картинка имеет приоритет. Поддерживаются MP3 PIC/APIC,
+В 1.2.1-dev **Settings → Display → Embedded art** включает и отключает
+чтение картинок из тегов. Положение Off сохраняется в `BSI/SETTINGS.TXT`
+как `embedded_art=off`. [Подробности и тесты](ARTWORK.md).
+
+По умолчанию встроенная картинка имеет приоритет. Поддерживаются MP3 PIC/APIC,
 FLAC PICTURE и M4A covr с baseline JPEG до 2048 × 2048 или 8-битным PNG
 без чересстрочной развёртки до 1024 × 1024 (RGB, RGBA, оттенки серого).
 Лимит картинки — 2 МиБ. Player и Home показывают миниатюру 56 × 56.
 В сетке альбомов видна миниатюра из первого трека, 28 × 28 RGB332.
-PNG и сетка могут появиться после индексации библиотеки.
+Во время индексации и при нехватке буфера звука загрузка откладывается.
 
 Если встроенная картинка недоступна, плеер ищет `cover112.rgb` (25 088 байт) и `cover56.rgb` (6 272 байта)
 рядом с треками. Это RGB565 little-endian без заголовка. Player предпочитает

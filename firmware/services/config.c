@@ -44,7 +44,7 @@ static unsigned s_saved_motion;
 static unsigned motion(void)
 {
     return g_cfg.scroll_motion | g_cfg.home_motion << 1 | g_cfg.char_motion << 2 |
-           g_cfg.text_speed << 3 | g_cfg.anim_speed << 5;
+           g_cfg.text_speed << 3 | g_cfg.anim_speed << 5 | g_cfg.embedded_art << 7;
 }
 static int s_idle_only;              /* the save waiting is the volume's alone: not while playing */
 
@@ -61,7 +61,7 @@ void config_defaults(void)
     g_cfg.strip = 0;
     g_cfg.idle = 1;
     g_cfg.tab_motion = 1;
-    g_cfg.scroll_motion = g_cfg.home_motion = g_cfg.char_motion = 1;
+    g_cfg.scroll_motion = g_cfg.home_motion = g_cfg.char_motion = g_cfg.embedded_art = 1;
     g_cfg.text_speed = g_cfg.anim_speed = 1;
     g_cfg.tags = 1;
     g_cfg.cpu = 0;
@@ -265,6 +265,7 @@ OVL_TEXT(lay) static void apply_text(char *text, int source)
             if (!strcmp(p, "scroll")) g_cfg.scroll_motion = i;
             if (!strcmp(p, "home")) g_cfg.home_motion = i;
             if (!strcmp(p, "character")) g_cfg.char_motion = i;
+            if (!strcmp(p, "embedded_art")) g_cfg.embedded_art = i;
         } else if (source == MAIN_FILE || !strcmp(p, "look") || !strcmp(p, "theme") || !strcmp(p, "retro_theme") ||
             !strcmp(p, "layout") || !strcmp(p, "retro_layout"))
             set(p, eq + 1);
@@ -278,7 +279,7 @@ OVL_TEXT(lay) static void load_motion(void)
     char text[256];
     fs_file_t *f = fs_open_read(BSI_SETTINGS);
 
-    g_cfg.scroll_motion = g_cfg.home_motion = g_cfg.char_motion = 1;
+    g_cfg.scroll_motion = g_cfg.home_motion = g_cfg.char_motion = g_cfg.embedded_art = 1;
     g_cfg.text_speed = g_cfg.anim_speed = 1;
     if (f) {
         long n = fs_read(f, text, sizeof text - 1);
@@ -509,7 +510,7 @@ int config_save(void)
 {
     int rc = save_main();
     unsigned flags = motion();
-    char text[96];
+    char text[128];
     fs_file_t *f;
     int n;
     long w;
@@ -518,9 +519,9 @@ int config_save(void)
      * Keep the main file and its external editor's format independent. */
     if (!s_ready || flags == s_saved_motion)
         return rc;
-    n = snprintf(text, sizeof text, "scroll=%s\nhome=%s\ncharacter=%s\ntext_speed=%s\nanim_speed=%s\n",
+    n = snprintf(text, sizeof text, "scroll=%s\nhome=%s\ncharacter=%s\ntext_speed=%s\nanim_speed=%s\nembedded_art=%s\n",
                  k_off_on[flags & 1], k_off_on[flags >> 1 & 1], k_off_on[flags >> 2 & 1],
-                 k_speed[g_cfg.text_speed], k_speed[g_cfg.anim_speed]);
+                 k_speed[g_cfg.text_speed], k_speed[g_cfg.anim_speed], k_off_on[g_cfg.embedded_art]);
     if (n < 0 || (unsigned)n >= sizeof text)
         return -3;
     if (!fs_exists("/Internal/BSI"))

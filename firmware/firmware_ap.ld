@@ -439,10 +439,7 @@ NOCROSSREFS(.ovl_prg .ovl_lib)
 NOCROSSREFS(.ovl_prg .ovl_fsw)
 NOCROSSREFS_TO(.ovl_art .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
 ASSERT(ovl_hdr_art == ORIGIN(OVL_LPH), "art must start with its header")
-/* Only while ov_art is in the phase window, the last 4 KiB are scratch.
- * No writable bytes in the overlay CRC. */
-__art_work = __ovl_lph_end - 4096;
-ASSERT(SIZEOF(.ovl_art) <= LENGTH(OVL_LPH) - 4096, "art overlaps decoder scratch")
+ASSERT(SIZEOF(.ovl_art) <= LENGTH(OVL_LPH), "the art overlay is over the phase window")
 ASSERT(ovl_hdr_prg == ORIGIN(OVL_LPH), "prg must start with its header")
 ASSERT(SIZEOF(.ovl_prg) <= LENGTH(OVL_LPH), "the prg overlay is over the phase window")
 ASSERT(ORIGIN(OVL_LPH) >= 0x0304C000 && ORIGIN(OVL_WIN) >= 0x03030000 && ORIGIN(OVL_LIB) + LENGTH(OVL_LIB) <= 0x0304C000,

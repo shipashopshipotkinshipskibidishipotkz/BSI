@@ -1733,9 +1733,9 @@ void ap_ui_loop(void)
         t_draw = time_ms();
         if (power_screen_on()) {         /* (backlight off: nothing to draw) */
             nav_tick();
-            ap_cover_poll();
             ui_render();
         }
+        ap_cover_poll(power_screen_on());   /* give input, playback and the current frame priority */
         t_start = time_ms();
         nav_after();                     /* (a track to start: after Now Playing is on the panel) */
         {   /* a pass that held the UI (the device froze 23 s in Files, 2026-10-16): where */

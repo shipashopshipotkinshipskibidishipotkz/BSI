@@ -134,6 +134,9 @@ static void test_bsi_motion(void)
     CHECK(g_cfg.scroll_motion && g_cfg.home_motion && g_cfg.char_motion && !g_cfg.tab_motion);
     CHECK(config_save() == 0 && !fs_exists(BSI_SETTINGS));
     CHECK(g_cfg.text_speed == 1 && g_cfg.anim_speed == 1);
+    CHECK(g_cfg.embedded_art);
+    g_cfg.embedded_art = 0;
+    CHECK(config_save() == 0 && config_load() == 0 && !g_cfg.embedded_art);
     for (unsigned flags = 0; flags < 8 * 3 * 3; flags++) {
         g_cfg.text_speed = flags / 8 % 3;
         g_cfg.anim_speed = flags / 24;
@@ -156,7 +159,7 @@ static void test_bsi_motion(void)
     }
     CHECK(config_reload_if_changed() == 0);
     CHECK(config_look_file() == 0);
-    CHECK(g_cfg.text_speed == 2 && g_cfg.anim_speed == 1);
+    CHECK(g_cfg.embedded_art && g_cfg.text_speed == 2 && g_cfg.anim_speed == 1);
     CHECK(!g_cfg.home_motion && g_cfg.scroll_motion && !g_cfg.char_motion && g_cfg.volume == -20);
     CHECK(remove(path) == 0);
     CHECK(config_reload_if_changed() == 0);

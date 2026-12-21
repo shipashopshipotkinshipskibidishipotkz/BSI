@@ -16,7 +16,7 @@ def main():
     log = (OUT / 'brand.log').read_text(encoding='utf-8')
     assert 'the firmware powered off' in log
     assert (OUT / 'settings.txt').read_text().splitlines() == ['scroll=off', 'home=off', 'character=off',
-            'text_speed=normal', 'anim_speed=normal']
+            'text_speed=normal', 'anim_speed=normal', 'embedded_art=on']
     first, last = [list(map(int, row.split())) for row in
                    re.findall(r'\[sim\] audio (?:start|end) ([0-9 ]+)', log)]
     assert first[1] == last[1] != 0 and first[3] == last[3] == 44100

@@ -69,7 +69,7 @@ typedef struct {
     uint8_t look;                /* look=modern|retro: Retro is the LCD colours and its Now Playing (ui/retro.c) */
     uint8_t tab_motion;          /* tab_animation=off|on */
     uint8_t text_speed, anim_speed;  /* 0 slow, 1 normal, 2 fast */
-    uint8_t scroll_motion, home_motion, char_motion;  /* BSI/SETTINGS.TXT */
+    uint8_t scroll_motion, home_motion, char_motion, embedded_art;  /* BSI/SETTINGS.TXT */
 } config_t;
 enum { CFG_CLOCK_12 = 0, CFG_CLOCK_24 = 1, CFG_CLOCK_OFF = 2 };
 enum { CFG_CPU_B_96 = 0, CFG_CPU_B_AUTO = 1, CFG_CPU_B_STOCK = 2 };

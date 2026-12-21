@@ -13,6 +13,7 @@ press PLAY
 press DOWN
 press DOWN
 press DOWN
+press DOWN
 shot normal.bmp
 press PLAY
 press UP

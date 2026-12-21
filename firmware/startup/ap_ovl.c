@@ -99,30 +99,56 @@ int cover_load(const fs_ref_t *track);
 static const art_api_t k_art OVL_API(art) = { cover_load, cover_grid };
 OVL_HEADER(art, OVL_ART, &k_art);
 
-void ap_cover_poll(void)
+void ap_cover_poll(int screen)
 {
-    static uint32_t waiting;
-    if (g_cover_pending.size) {
-        if (g_lib.busy && waiting && waiting == g_cover_pending.clus)
-            return;
-        const art_api_t *a = ovl_get(OVL_ART);
-        int got = a ? a->load(&g_cover_pending) : 0;
-        waiting = got < 0 ? g_cover_pending.clus : 0;
-        if (got < 0)
-            return;   /* PNG needs the scratch buffer after indexing */
-        g_np.cover = (uint8_t)got;
-        g_cover_pending.size = 0;
+    extern fs_file_t *g_art_file;
+    static uint8_t enabled = 1;
+    grid_art_t *tile = NULL;
+    if (enabled != g_cfg.embedded_art) {
+        audio_status_t st;
+        enabled = g_cfg.embedded_art;
+        for (int i = 0; i < 4; i++)
+            g_grid_art[i].state = GRID_EMPTY;
+        audio_status(&st);
+        g_np.cover = 0;
+        if (st.seq && st.seq == g_np.seq)
+            g_cover_pending = st.track.ref;
         ui_invalidate_all();
-    } else if (nav_top() && nav_top()->kind == PK_GRID && !g_lib.busy && !g_gothic_motion) {
+        goto cancel;
+    }
+    if (!screen || g_lib.busy)
+        goto cancel;
+    if (!g_cover_pending.size) {
+        if (!enabled || !nav_top() || nav_top()->kind != PK_GRID)
+            goto cancel;
         for (int i = 0; i < 4; i++) {
-            grid_art_t *tile = &g_grid_art[i];
-            if (tile->state == GRID_PENDING && tile->generation == g_lib.changed) {
-                const art_api_t *a = ovl_get(OVL_ART);
-                tile->state = a && a->grid(tile) ? GRID_READY : GRID_MISS;
-                ui_invalidate_all();
-                break;    /* at most one new thumbnail per pass */
+            grid_art_t *item = &g_grid_art[i];
+            if (item->state == GRID_PENDING && item->generation == g_lib.changed) {
+                tile = item;
+                break;
             }
         }
+        if (!tile)
+            goto cancel;
+    }
+    if (g_gothic_motion || !audio_write_ok())
+        return;
+    const art_api_t *a = ovl_get(OVL_ART);
+    int got = !a ? 0 : tile ? a->grid(tile) : a->load(&g_cover_pending);
+    if (got < 0)
+        return;
+    if (tile)
+        tile->state = got ? GRID_READY : GRID_MISS;
+    else {
+        g_np.cover = (uint8_t)got;
+        g_cover_pending.size = 0;
+    }
+    if (got)
+        ui_invalidate_all();
+cancel:
+    if (g_art_file) {
+        fs_close(g_art_file);
+        g_art_file = NULL;
     }
 }
 

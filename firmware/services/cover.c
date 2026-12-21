@@ -1,13 +1,13 @@
 /* Embedded art for Player, Home and the album grid. Bounded reads, no heap, no file writes.
- * Runs synchronously from the phase overlay between nav_tick and ui_render.
- * Decode only the display samples. Keep audio fed while walking larger images. */
+ * One cooperative step after display work. The phase window can be overwritten
+ * between calls, so keep cursors and entropy state in resident memory. */
 #include <stdint.h>
 #include <string.h>
 #include <strings.h>
 #include "ui/np_extra.h"
-#include "audio/audio.h"
-#include "services/watchdog.h"
+#include "drivers/clock.h"
 #include "services/lib.h"
+#include "services/config.h"
 #include "services/scratch.h"
 
 #define COVER_W 56
@@ -19,11 +19,23 @@
 
 typedef struct { uint32_t pos, len; int front; } picture_t;
 static struct {
-    fs_file_t *file;
+    fs_ref_t track;
+    uint32_t generation, start, steps, reads;
+    int png;
     uint32_t pos, end, base, n;
     uint8_t buf[1024];
     int bad;
 } in;
+
+/* time_us is independent of the 10 ms scheduler tick. Check between coded
+ * units too, since a flat picture can expand from very little input. */
+#define SLICE_US 2000u
+#define MAX_STEPS 400u
+fs_file_t *g_art_file;
+static int due(void)
+{
+    return in.reads >= 4 || (uint32_t)time_us() - in.start >= SLICE_US;
+}
 
 static unsigned byte_in(void)
 {
@@ -35,8 +47,12 @@ static unsigned byte_in(void)
         uint32_t n = in.end - in.pos;
         if (n > sizeof in.buf)
             n = sizeof in.buf;
-        if (fs_seek(in.file, (long)in.pos) != (long)in.pos ||
-            fs_read(in.file, in.buf, n) != (long)n) {
+        /* Do not walk a long FAT chain to reach a distant metadata atom.
+         * Allow a coded unit already in progress to cross a sector boundary. */
+        if (in.pos > in.base + in.n + 262144u || ++in.reads > 6 ||
+            (uint32_t)time_us() - in.start >= SLICE_US * 2 ||
+            fs_seek(g_art_file, (long)in.pos) != (long)in.pos ||
+            fs_read(g_art_file, in.buf, n) != (long)n) {
             in.bad = 1;
             return 0;
         }
@@ -188,28 +204,38 @@ static void mp4(picture_t *pic)
  * on each axis suffice for thumbnail-scale samples. The other coefficients
  * are still consumed, so restart intervals and entropy alignment are exact. */
 typedef struct {
-    uint8_t count[16], symbols[256];
+    uint8_t count[16], *symbols;
     unsigned n;
 } huff_t;
-typedef struct { unsigned id, q, dc, ac, sx, sy; int pred; } component_t;
+typedef struct { uint8_t id, q, dc, ac, sx, sy; int pred; } component_t;
 typedef struct {
     huff_t h[4];
+    uint8_t dc_symbols[2][16], ac_symbols[2][256];
     component_t c[3];
     uint8_t q[4][64], have;
     unsigned w, hgt, sx, sy, nc, interval, bits, left;
     int16_t block[12][16];
+    unsigned count, rst, x, y, dx, dy, k, decoded;
 } jpeg_t;
-typedef union {
+
+typedef struct {
+    uint16_t count[16], sym[288];
+} tree_t;
+
+typedef struct {
+    uint32_t canary;
+    tree_t lit, dist;
+    unsigned avail, bits, left, written, a, b;
+    unsigned width, height, channels, line, x, y, dy;
+    unsigned blocks, final, kind, remaining, back;
+    uint8_t prev[4];
+} png_t;
+
+static union {
     jpeg_t image;
-    uint8_t history[4096];
-} art_work_t;
-_Static_assert(sizeof(art_work_t) == 4096, "phase scratch");
-#if defined(RECHORD_AP_BUILD) && !defined(RECHORD_SIM)
-extern art_work_t __art_work;
-#else
-static art_work_t __art_work;
-#endif
-#define jpg (__art_work.image)
+    png_t png;
+} work;
+#define jpg (work.image)
 
 static grid_art_t *tile;
 static void store_pixel(unsigned x, unsigned y, uint16_t p)
@@ -240,7 +266,7 @@ static unsigned symbol(const huff_t *t)
 {
     unsigned code = 0, index = 0;
     for (int i = 0; i < 16; i++) {
-        code = code * 2 + bits(1);
+        code = code * 2 + (jpg.left ? (jpg.bits >> --jpg.left) & 1u : bits(1));
         if (code < t->count[i])
             return t->symbols[index + code];
         code -= t->count[i];
@@ -278,11 +304,15 @@ static int block(component_t *c, int16_t *d)
         n = rs & 15;
         if (k >= 64 || n > 10 || (!n && rs != 240))
             return 0;
-        int v = extend(n) * jpg.q[c->q][k];
         if (k < sizeof zig && zig[k] < 16) {
+            int v = extend(n) * jpg.q[c->q][k];
             if (v < -4096 || v > 4096)
                 return 0;
             d[zig[k]] = (int16_t)v;
+        } else if (jpg.left >= n) {
+            jpg.left -= n;
+        } else {
+            (void)bits(n);
         }
     }
     return !in.bad;
@@ -339,43 +369,61 @@ static unsigned marker(void)
     return b;
 }
 
+/* Return -1 to yield, 0 to discard, 1 only when all output is valid.
+ * Keep the current decoded MCU across yields. A single tiny block can
+ * cover the entire screen thumbnail, so yield during sampling as well. */
 static int scan(void)
 {
-    unsigned count = 0, rst = 0, dy = 0;
     unsigned mw = 8 * jpg.sx, mh = 8 * jpg.sy;
     unsigned side = jpg.w < jpg.hgt ? jpg.w : jpg.hgt;
     unsigned left = (jpg.w - side) / 2, top = (jpg.hgt - side) / 2;
-    unsigned xs[COVER_W], ys[COVER_W];
-    for (unsigned i = 0; i < COVER_W; i++) {
-        unsigned offset = (2 * i + 1) * side / (2 * COVER_W);
-        xs[i] = left + offset;
-        ys[i] = top + offset;
-    }
-    for (unsigned y = 0; y < jpg.hgt; y += mh) {
-        unsigned dx = 0;
-        for (unsigned x = 0; x < jpg.w; x += mw) {
-            if (jpg.interval && count == jpg.interval) {
-                jpg.left = count = 0;
-                if (marker() != 0xd0 + (rst++ & 7))
+    unsigned stride = tile ? 2 : 1;
+    unsigned samples = 0;
+    while (jpg.y < jpg.hgt) {
+        if (in.bad)
+            return 0;
+        if (due())
+            return -1;
+        if (!jpg.decoded) {
+            if (jpg.interval && jpg.count == jpg.interval) {
+                jpg.left = jpg.count = 0;
+                if (marker() != 0xd0 + (jpg.rst++ & 7))
                     return 0;
                 for (unsigned i = 0; i < jpg.nc; i++)
                     jpg.c[i].pred = 0;
             }
-            count++;
+            jpg.count++;
             for (unsigned i = 0; i < jpg.nc; i++)
                 for (unsigned j = 0; j < jpg.c[i].sx * jpg.c[i].sy; j++)
                     if (!block(&jpg.c[i], jpg.block[4 * i + j]))
                         return 0;
-            while (dx < COVER_W && xs[dx] < x + mw) {
-                for (unsigned k = dy; k < COVER_W && ys[k] < y + mh; k++)
-                    store_pixel(dx, k, pixel(xs[dx] - x, ys[k] - y));
-                dx++;
-            }
+            jpg.decoded = 1;
+            jpg.k = jpg.dy;
         }
-        while (dy < COVER_W && ys[dy] < y + mh)
-            dy++;
-        watchdog_feed();
-        audio_poll();
+        while (jpg.dx < COVER_W) {
+            unsigned x = left + (2 * jpg.dx + 1) * side / (2 * COVER_W);
+            if (x >= jpg.x + mw)
+                break;
+            while (jpg.k < COVER_W) {
+                unsigned y = top + (2 * jpg.k + 1) * side / (2 * COVER_W);
+                if (y >= jpg.y + mh)
+                    break;
+                store_pixel(jpg.dx, jpg.k, pixel(x - jpg.x, y - jpg.y));
+                jpg.k += stride;
+                if (!(++samples & 15u) && due())
+                    return -1;
+            }
+            jpg.dx += stride;
+            jpg.k = jpg.dy;
+        }
+        jpg.decoded = 0;
+        jpg.x += mw;
+        if (jpg.x >= jpg.w) {
+            jpg.x = jpg.dx = 0;
+            jpg.y += mh;
+            while (jpg.dy < COVER_W && top + (2 * jpg.dy + 1) * side / (2 * COVER_W) < jpg.y)
+                jpg.dy += stride;
+        }
     }
     return marker() == 0xd9 && !in.bad;
 }
@@ -426,7 +474,10 @@ static int tables(void)
             t->count[i] = (uint8_t)n;
             t->n += n;
         }
-        if (!t->n || t->n > sizeof t->symbols)
+        /* Baseline DC has only categories 0..11. Reserve the full
+         * byte alphabet only for the two AC tables. */
+        t->symbols = id & 16 ? jpg.ac_symbols[id & 1] : jpg.dc_symbols[id & 1];
+        if (!t->n || t->n > (id & 16 ? 256u : 16u))
             return 0;
         for (unsigned i = 0; i < t->n; i++)
             t->symbols[i] = (uint8_t)byte_in();
@@ -495,19 +546,12 @@ static int jpeg(void)
     return 0;
 }
 
-/* PNG with 8-bit channels and no interlace. Inflate one row at a time.
- * The job's 28 KiB (lib_int.h) plus the phase tail hold the DEFLATE window.
- * Never touch the index cache or borrow the job's space during a scan. */
-typedef struct {
-    uint16_t count[16], sym[288];
-} tree_t;
-
-typedef struct {
-    unsigned avail, bits, left, written, a, b;
-    unsigned width, height, channels, line, x, y, dy;
-    uint8_t row[4096], prev[4];
-} png_t;
-
+/* The job can use the first 28 KiB only while indexing is idle.
+ * A sentinel detects other modes borrowing it (USB disk, updater). No
+ * lengths or control data are ever trusted to this shared storage. */
+#define PNG_ROW ((uint8_t *)g_scratch + 24u * 1024u)
+#define PNG_RECENT ((uint8_t *)g_scratch)
+#define PNG_OLDER (PNG_RECENT + 16384)
 static unsigned zbyte(png_t *p)
 {
     while (!p->avail && !in.bad) {
@@ -600,10 +644,30 @@ static int trees(png_t *p, tree_t *lit, tree_t *dist, int dynamic)
     return lens[256] && tree(lit, lens, nl) && tree(dist, lens + nl, nd);
 }
 
-static uint8_t *history(unsigned n)
+/* Keep the last 16 KiB verbatim. PNG filters often encode long runs of
+ * small deltas, so keep another 16 KiB as signed nibbles. Code 8 means
+ * the byte did not fit. Reject a reference to it instead of guessing. */
+static void remember(unsigned n, uint8_t value)
 {
-    n &= 32767;
-    return n < 28672 ? (uint8_t *)g_scratch + n : __art_work.history + (n - 28672);
+    unsigned i = n & 16383u;
+    if (n >= 16384u) {
+        unsigned v = PNG_RECENT[i];
+        unsigned code = v < 8 || v > 248 ? v & 15u : 8u;
+        uint8_t *pair = PNG_OLDER + (i >> 1);
+        *pair = (uint8_t)((i & 1) ? (*pair & 15u) | code << 4 : (*pair & 240u) | code);
+    }
+    PNG_RECENT[i] = value;
+}
+
+static unsigned recall(const png_t *p)
+{
+    unsigned i = (p->written - p->back) & 16383u;
+    if (p->back <= 16384u)
+        return PNG_RECENT[i];
+    unsigned v = (PNG_OLDER[i >> 1] >> (4 * (i & 1))) & 15u;
+    if (v == 8)
+        in.bad = 1;
+    return v < 8 ? v : v + 240;
 }
 
 static unsigned paeth(int a, int b, int c)
@@ -624,7 +688,7 @@ static int emit(png_t *p, unsigned value)
 {
     if (p->y == p->height)
         return 0;
-    *history(p->written++) = (uint8_t)value;
+    remember(p->written++, (uint8_t)value);
     p->a += value;
     if (p->a >= 65521) p->a -= 65521;
     p->b += p->a;
@@ -635,18 +699,18 @@ static int emit(png_t *p, unsigned value)
         return value <= 4;
     }
     unsigned j = p->x - 1, n = p->channels;
-    unsigned a = j >= n ? p->row[j - n] : 0, b = p->row[j], c = j >= n ? p->prev[j % n] : 0;
+    unsigned a = j >= n ? PNG_ROW[j - n] : 0, b = PNG_ROW[j], c = j >= n ? p->prev[j % n] : 0;
     p->prev[j % n] = (uint8_t)b;
     if (p->line == 1) value += a;
     if (p->line == 2) value += b;
     if (p->line == 3) value += (a + b) / 2;
     if (p->line == 4) value += paeth(a, b, c);
-    p->row[j] = (uint8_t)value;
+    PNG_ROW[j] = (uint8_t)value;
     if (p->x++ == p->width * n) {
         unsigned side = p->width < p->height ? p->width : p->height;
         while (p->dy < COVER_W && coord(p->dy, p->height, side) == p->y) {
             for (unsigned x = 0; x < COVER_W; x++) {
-                uint8_t *q = p->row + coord(x, p->width, side) * n;
+                uint8_t *q = PNG_ROW + coord(x, p->width, side) * n;
                 unsigned r = q[0], g = n == 1 ? r : q[1], blue = n == 1 ? r : q[2];
                 store_pixel(x, p->dy, (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (blue >> 3)));
             }
@@ -654,64 +718,65 @@ static int emit(png_t *p, unsigned value)
         }
         p->y++;
         p->x = 0;
-        watchdog_feed();
-        audio_poll();
     }
     return 1;
 }
 
 static int inflate_png(png_t *p)
 {
-    tree_t lit, dist;
-    unsigned header = getbits(p, 8) << 8;
-    header |= getbits(p, 8);
-    if (header % 31 || (header & 0x0f20) != 0x0800 || (header >> 12) > 7)
-        return 0;
-    for (int i = 0; i < 4096 && !in.bad; i++) {
-        unsigned final = getbits(p, 1);
-        unsigned kind = getbits(p, 2);
-        if (!kind) {
-            p->left = p->bits = 0;
-            unsigned n = getbits(p, 16);
-            if ((n ^ getbits(p, 16)) != 65535)
+    /* A stored run or a back-reference may span several passes. */
+    unsigned chunk = 0;
+    while (!in.bad) {
+        if (!(chunk++ & 63u) && due())
+            return -1;
+        if (p->remaining) {
+            unsigned v = p->back ? recall(p) : zbyte(p);
+            if (!emit(p, v))
                 return 0;
-            while (n--)
-                if (!emit(p, zbyte(p)) || in.bad)
-                    return 0;
-        } else {
-            if (kind == 3 || !trees(p, &lit, &dist, kind == 2))
-                return 0;
-            while (!in.bad) {
-                unsigned v = code(p, &lit);
-                if (v == 256)
-                    break;
-                if (v < 256) {
-                    if (!emit(p, v))
-                        return 0;
-                    continue;
-                }
-                if (v > 285)
-                    return 0;
-                unsigned k = v - 257, extra = k < 8 ? 0 : k / 4 - 1;
-                unsigned len = v == 285 ? 258 : k < 8 ? k + 3 :
-                    3 + ((4 + (k & 3)) << extra) + getbits(p, extra);
-                unsigned d = code(p, &dist);
-                if (d >= 30)
-                    return 0;
-                extra = d < 4 ? 0 : d / 2 - 1;
-                unsigned back = d < 4 ? d + 1 : 1 + ((2 + (d & 1)) << extra) + getbits(p, extra);
-                if (in.bad || back > p->written)
-                    return 0;
-                while (len--)
-                    if (!emit(p, *history(p->written - back)))
-                        return 0;
-            }
+            p->remaining--;
+            continue;
         }
-        if (final) {
-            uint32_t sum = 0;
-            for (int j = 0; j < 4; j++)
-                sum = (sum << 8) | zbyte(p);
-            return !in.bad && p->y == p->height && sum == (p->b << 16 | p->a);
+        if (!p->kind) {
+            if (p->final) {
+                uint32_t sum = 0;
+                for (int j = 0; j < 4; j++)
+                    sum = (sum << 8) | zbyte(p);
+                return !in.bad && p->y == p->height && sum == (p->b << 16 | p->a);
+            }
+            if (++p->blocks > 4096)
+                return 0;
+            p->final = getbits(p, 1);
+            p->kind = getbits(p, 2);
+            if (!p->kind) {
+                p->left = p->bits = p->back = 0;
+                p->remaining = getbits(p, 16);
+                if ((p->remaining ^ getbits(p, 16)) != 65535)
+                    return 0;
+            } else if (p->kind == 3 || !trees(p, &p->lit, &p->dist, p->kind == 2))
+                return 0;
+            if (due() && !in.bad)
+                return -1;
+            continue;
+        }
+        unsigned v = code(p, &p->lit);
+        if (v == 256) {
+            p->kind = 0;
+        } else if (v < 256) {
+            if (!emit(p, v))
+                return 0;
+        } else {
+            if (v > 285)
+                return 0;
+            unsigned k = v - 257, extra = k < 8 ? 0 : k / 4 - 1;
+            p->remaining = v == 285 ? 258 : k < 8 ? k + 3 :
+                3 + ((4 + (k & 3)) << extra) + getbits(p, extra);
+            unsigned d = code(p, &p->dist);
+            if (d >= 30)
+                return 0;
+            extra = d < 4 ? 0 : d / 2 - 1;
+            p->back = d < 4 ? d + 1 : 1 + ((2 + (d & 1)) << extra) + getbits(p, extra);
+            if (p->back > p->written || p->back > 32768u)
+                return 0;
         }
     }
     return 0;
@@ -719,17 +784,19 @@ static int inflate_png(png_t *p)
 
 static int png(void)
 {
-    png_t p = { .a = 1 };
+    png_t *p = &work.png;
+    memset(p, 0, sizeof *p);
+    p->a = 1;
     if (size32() != 0x89504e47 || size32() != 0x0d0a1a0a || size32() != 13 ||
         size32() != FOUR('I','H','D','R'))
         return 0;
-    p.width = size32();
-    p.height = size32();
-    if (!p.width || !p.height || p.width > 1024 || p.height > 1024 || byte_in() != 8)
+    p->width = size32();
+    p->height = size32();
+    if (!p->width || !p->height || p->width > 1024 || p->height > 1024 || byte_in() != 8)
         return 0;
     unsigned type = byte_in();
-    p.channels = type == 0 ? 1 : type == 2 ? 3 : type == 6 ? 4 : 0;
-    if (!p.channels || number(3, 0) || !skip(4))
+    p->channels = type == 0 ? 1 : type == 2 ? 3 : type == 6 ? 4 : 0;
+    if (!p->channels || number(3, 0) || !skip(4))
         return 0;
     for (int i = 0; i < 128; i++) {
         unsigned n = size32();
@@ -737,8 +804,13 @@ static int png(void)
         if (in.bad || in.end - in.pos < 4 || n > in.end - in.pos - 4)
             return 0;
         if (id == FOUR('I','D','A','T')) {
-            p.avail = n;
-            return g_lib.busy ? -1 : inflate_png(&p);
+            p->avail = n;
+            unsigned header = getbits(p, 8) << 8;
+            header |= getbits(p, 8);
+            if (in.bad || header % 31 || (header & 0x0f20) != 0x0800 || (header >> 12) > 7)
+                return 0;
+            memset(PNG_ROW, 0, p->width * p->channels);
+            return inflate_png(p);
         }
         if (!skip(n + 4))
             return 0;
@@ -747,15 +819,18 @@ static int png(void)
 }
 
 
-static int embedded(const fs_ref_t *t)
+static int begin(const fs_ref_t *t)
 {
     picture_t pic = { 0 };
     if (t->size < 10 || t->size > 0x7fffffffu)
         return 0;
-    in.file = fs_open_ref(t);
-    if (!in.file)
+    g_art_file = fs_open_ref(t);
+    if (!g_art_file)
         return 0;
-    in.pos = in.n = in.bad = 0;
+    in.track = *t;
+    in.generation = g_lib.changed;
+    in.pos = in.base = in.n = in.bad = 0;
+    in.steps = 1;
     in.end = t->size;
     uint32_t sig = size32();
     if (sig == FOUR('f','L','a','C'))
@@ -768,17 +843,46 @@ static int embedded(const fs_ref_t *t)
     in.end = pic.pos + pic.len;
     unsigned kind = pic.len ? byte_in() : 0;
     in.pos = pic.pos;
-    int ok = kind == 0x89 ? png() : (kind == 0xff && jpeg());
-    fs_close(in.file);
-    return ok;
+    in.png = kind == 0x89;
+    return in.png ? png() : kind == 0xff ? jpeg() : 0;
+}
+
+/* One outstanding reader. An SD removal invalidates an open handle in
+ * fs_target. Switching song, grid slot or volume abandons the old job. */
+static int embedded(const fs_ref_t *t, grid_art_t *target)
+{
+    int result;
+    in.start = (uint32_t)time_us();
+    in.reads = 0;
+    if (g_art_file && (g_lib.busy || tile != target || in.generation != g_lib.changed ||
+                       memcmp(&in.track, t, sizeof *t))) {
+        fs_close(g_art_file);
+        g_art_file = NULL;
+    }
+    if (g_lib.busy)
+        return -1;
+    tile = target;
+    if (!g_art_file)
+        result = begin(t);
+    else if (++in.steps >= MAX_STEPS)
+        result = 0;
+    else if (in.png)
+        result = work.png.canary == g_scratch[SCRATCH_WORDS - 1]
+            ? inflate_png(&work.png) : 0;
+    else
+        result = scan();
+    if (result == -1 && in.png)
+        work.png.canary = g_scratch[SCRATCH_WORDS - 1];  /* lib_job.c's shared buffer canary */
+    if (result != -1 && g_art_file) {
+        fs_close(g_art_file);
+        g_art_file = NULL;
+    }
+    return result;
 }
 
 int cover_grid(grid_art_t *target)
 {
-    tile = target;
-    int ok = embedded(&target->track);
-    tile = NULL;
-    return ok > 0;
+    return embedded(&target->track, target);
 }
 
 static int cover_find(void *u, const char *name, const fs_ref_t *r)
@@ -819,7 +923,7 @@ int cover_load(const fs_ref_t *t)
     int got = 0;
 
     g_np_cover_hi.size = 0;
-    int art = embedded(t);
+    int art = g_cfg.embedded_art ? embedded(t, NULL) : 0;
     if (art)
         return art;
     c[0].size = c[1].size = 0;

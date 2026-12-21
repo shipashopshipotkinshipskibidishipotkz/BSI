@@ -2033,6 +2033,7 @@ static const set_t g_display[] = {
     { ICON_NOTE, S_CYCLE, { 3 }, 1, "Text speed", &g_cfg.text_speed, { n_speed } },
     { ICON_SUN, S_CYCLE, { 3 }, 1, "Animation speed", &g_cfg.anim_speed, { n_speed } },
     { ICON_ALBUM, S_CYCLE, { 2 }, 0, "Album grid", &g_cfg.grid, { n_grid } },   /* (Library > Albums: ui/nav.c) */
+    { ICON_ALBUM, S_CYCLE, { 2 }, 1, "Embedded art", &g_cfg.embedded_art, { n_offon } },
 };
 extern const page_t pg_batt, pg_about, pg_diag, pg_dev;
 static const set_t g_power[] = {

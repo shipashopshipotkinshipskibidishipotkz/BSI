@@ -32,6 +32,7 @@ press DOWN
 press DOWN
 press DOWN
 press DOWN
+press DOWN
 shot brand-on.bmp
 press PLAY
 press UP
