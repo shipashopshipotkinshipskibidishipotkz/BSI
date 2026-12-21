@@ -126,24 +126,39 @@ shot media-fallback-home-2.bmp
 quit
 KEYS
     SDL_AUDIODRIVER=dummy timeout 8 build/sim/rechord_sim --headless --script invalid-home.keys invalid-home.img
-    cp "$root/build/gothic/media-demo/BSI/CHAR.BSM" music/BSI/
-    cp "$root/build/gothic/demo-cover112.rgb" music/Requiem/cover112.rgb
-    cp "$root/build/gothic/demo-cover56.rgb" music/Requiem/cover56.rgb
-    sh sim/mkimage.sh music cover.img 128
-    cat >cover.keys <<KEYS
+    cp "$root/build/gothic/media-demo/BSI/"{CHAR,HOME}.BSM music/BSI/
+    # Each run gets a clean FAT volume. Keep the same time and animation phase.
+    for spec in 56:12 112:24 both:off; do
+        art=${spec%:*}
+        clock=${spec#*:}
+        cp -r music "album-$art"
+        for size in 56 112; do
+            if [[ $art == both || $art == "$size" ]]; then
+                cp "$root/build/gothic/demo-cover$size.rgb" "album-$art/Requiem/cover$size.rgb"
+            fi
+        done
+        printf '2026-12-21 17:42:00\n' >"album-$art/GILB/TIME.TXT"
+        printf '\nclock=%s\n' "$clock" >>"album-$art/GILB.TXT"
+        sh sim/mkimage.sh "album-$art" cover.img 128
+        cat >cover.keys <<KEYS
 wait 1400
+shot media-clock-$clock.bmp
 press PLAY
 press UP
 press PLAY
 press PLAY
 press PLAY
 wait 2300
-shot media-priority-cover-0.bmp
+shot media-cover-$art-0.bmp
 wait 450
-shot media-priority-cover-1.bmp
+shot media-cover-$art-1.bmp
+press BACK
+wait 500
+shot media-recent-$art.bmp
 quit
 KEYS
-    SDL_AUDIODRIVER=dummy timeout 12 build/sim/rechord_sim --headless --script cover.keys cover.img
+        SDL_AUDIODRIVER=dummy timeout 12 build/sim/rechord_sim --headless --script cover.keys cover.img
+    done
     cp media-*.bmp "$root/build/gothic/"
     exit 0
 fi

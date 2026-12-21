@@ -785,6 +785,22 @@ static int cover_find(void *u, const char *name, const fs_ref_t *r)
     return c[0].size && c[1].size;
 }
 
+/* A folder may have only the large cover. Sample it once for the idle card and
+ * the other views that use the small buffer. Never read it on each idle tick. */
+static int small_from_large(fs_file_t *f)
+{
+    uint16_t row[2 * COVER_W];
+
+    for (int y = 0; y < COVER_W; y++) {
+        long at = (long)y * 2 * sizeof row;
+        if (fs_seek(f, at) != at || fs_read(f, row, sizeof row) != (long)sizeof row)
+            return 0;
+        for (int x = 0; x < COVER_W; x++)
+            s_cover[y * COVER_W + x] = row[2 * x];
+    }
+    return 1;
+}
+
 /* bit 0: the cover in track t's folder is in s_cover; bit 1: g_np_cover_hi names its sharp one */
 static int cover_load(const fs_ref_t *t)
 {
@@ -799,6 +815,10 @@ static int cover_load(const fs_ref_t *t)
     g_np_cover_hi = c[1];
     if (c[0].size && (f = fs_open_ref(&c[0]))) {
         got = fs_read(f, s_cover, sizeof s_cover) == (long)sizeof s_cover;
+        fs_close(f);
+    }
+    if (!got && c[1].size && (f = fs_open_ref(&c[1]))) {
+        got = small_from_large(f);
         fs_close(f);
     }
     return got | (c[1].size ? 2 : 0);

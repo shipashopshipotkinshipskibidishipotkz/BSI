@@ -1,9 +1,11 @@
 """Original monochrome fixtures for testing the three BSI media slots."""
+import argparse
 from math import cos, pi, sin
 
 from PIL import Image, ImageDraw
 
 from media import ROOT, convert
+import nocturne
 
 
 OUT = ROOT / 'build/gothic/media-demo'
@@ -82,10 +84,16 @@ def save(name, draw, frames, duration):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--character', help='Local GIF for the native BSI 1.1 character slot')
+    args = parser.parse_args()
     (OUT / 'BSI').mkdir(parents=True, exist_ok=True)
     save('splash', splash, 16, 100)
-    save('home', moonlit_roofs, 8, 200)
-    save('character', dancer, 8, 125)
+    nocturne.build(OUT)
+    if args.character:
+        convert(args.character, 'character', OUT / 'BSI', native=True)
+    else:
+        save('character', dancer, 8, 125)
     moonlit_roofs(2).convert('RGB').save(OUT / 'photo.jpg', quality=92)
     (OUT / 'still' / 'BSI').mkdir(parents=True, exist_ok=True)
     convert(OUT / 'photo.jpg', 'home', OUT / 'still' / 'BSI')

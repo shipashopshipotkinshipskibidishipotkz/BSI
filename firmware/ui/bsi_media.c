@@ -1,4 +1,4 @@
-/* BSM1: four-bit grayscale, fixed 2x scale and cadence per slot. */
+/* BSM1: four-bit grayscale. Byte 6 = 1 selects a native 92px character. */
 #include <stdint.h>
 #include <string.h>
 
@@ -16,17 +16,23 @@ static const char *const paths[] = {
     "/Internal/BSI/SPLASH.BSM", "/Internal/BSI/HOME.BSM", "/Internal/BSI/CHAR.BSM",
 };
 static uint8_t counts[3], frames[3];
+static uint8_t native_char;
 static uint8_t failed;
 static uint32_t last;
 static int8_t previous = -1;
 
 static int pitch(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE / 4 : PANEL_PITCH; }
 static int height(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE : DISPLAY_H; }
-static unsigned frame_bytes(int slot) { return (unsigned)(pitch(slot) * height(slot) / 2); }
+static unsigned frame_bytes(int slot)
+{
+    unsigned size = (unsigned)(pitch(slot) * height(slot) / 2);
+    return slot == BSI_CHARACTER && native_char ? size * 4 : size;
+}
 
 void bsi_media_scan(void)
 {
     failed = 0;
+    native_char = 0;
     for (int slot = BSI_SPLASH; slot <= BSI_CHARACTER; slot++) {
         uint8_t h[MEDIA_HEADER];
         fs_file_t *f = fs_open_read(paths[slot]);
@@ -36,9 +42,13 @@ void bsi_media_scan(void)
             long bytes = fs_file_size(f);
 
             if (fs_read(f, h, sizeof h) == sizeof h && !memcmp(h, "BSM1", 4) &&
-                h[4] == slot && h[5] && h[5] <= MAX_FRAMES && !h[6] && !h[7] &&
-                bytes == (long)(MEDIA_HEADER + h[5] * frame_bytes(slot)))
-                counts[slot] = h[5];
+                h[4] == slot && h[5] && h[5] <= MAX_FRAMES && !h[7] &&
+                (!h[6] || (slot == BSI_CHARACTER && h[6] == 1))) {
+                if (slot == BSI_CHARACTER)
+                    native_char = h[6];
+                if (bytes == (long)(MEDIA_HEADER + h[5] * frame_bytes(slot)))
+                    counts[slot] = h[5];
+            }
             fs_close(f);
         }
     }
@@ -55,8 +65,11 @@ unsigned bsi_media_frame(int slot)
 static void media_band(const display_band_t *b)
 {
     uint8_t data[(DISPLAY_BAND_ROWS / 2 + 1) * PANEL_PITCH];
-    int slot = b->arg & 3u, row_bytes = pitch(slot);
-    int first = (b->ya - b->y0) / 2, rows = (b->yb - b->y0) / 2 - first + 1;
+    _Static_assert(sizeof data >= DISPLAY_BAND_ROWS * BSI_CHARACTER_SIZE / 2, "native character band");
+    int slot = b->arg & 3u;
+    unsigned shift = (slot == BSI_CHARACTER && native_char) ? 0 : 1;
+    int row_bytes = (pitch(slot) * 2) >> shift;
+    int first = (b->ya - b->y0) >> shift, rows = ((b->yb - b->y0) >> shift) - first + 1;
     long length = rows * row_bytes, offset = (long)(MEDIA_HEADER + (b->arg >> 2) * frame_bytes(slot)) + first * row_bytes;
     fs_file_t *f = counts[slot] ? fs_open_read(paths[slot]) : NULL;
     int ok = f && fs_seek(f, offset) == offset && fs_read(f, data, (unsigned long)length) == length;
@@ -70,11 +83,11 @@ static void media_band(const display_band_t *b)
     }
     for (int y = b->ya; y <= b->yb; y++) {
         uint16_t *d = b->band + (y - b->band_y) * DISPLAY_W;
-        const uint8_t *s = data + ((y - b->y0) / 2 - first) * row_bytes;
+        const uint8_t *s = data + (((y - b->y0) >> shift) - first) * row_bytes;
 
         for (int x = b->cx0; x <= b->cx1; x++) {
-            int i = x - b->x0;
-            unsigned v = (s[i >> 2] >> (i & 2 ? 0 : 4)) & 15u;
+            int i = (x - b->x0) >> shift;
+            unsigned v = (s[i >> 1] >> (i & 1 ? 0 : 4)) & 15u;
             unsigned c = v * 17u;
 
             d[x] = (uint16_t)((c >> 3) << 11 | (c >> 2) << 5 | c >> 3);

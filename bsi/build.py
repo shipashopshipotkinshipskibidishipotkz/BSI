@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
-from gilb_cjkfont import BLOCKS
+from gilb_cjkfont import BLOCKS, build as build_bdf
 
 OUT = HERE.parent / "build/gothic/GILB"
 
@@ -129,14 +129,28 @@ if __name__ == '__main__':
     args = argparse.ArgumentParser()
     args.add_argument('font', type=Path)
     args.add_argument('--heading', type=Path, required=True)
+    args.add_argument('--heading-size', type=int, default=14)
     options = args.parse_args()
     shutil.copytree(HERE / 'GILB', OUT, dirs_exist_ok=True)
     russian = 'Ёё' + ''.join(chr(c) for c in range(0x410, 0x450))
     japanese = '夜月明音楽東京日本語再生曲名' + ''.join(chr(c) for a, b in
                 [(0x3041, 0x3093), (0x30a1, 0x30f3)] for c in range(a, b+1))
-    make_font(options.font, 'CJK.BIN', BLOCKS, 12, 12, russian + japanese)
+    if options.font.suffix.lower() == '.bdf':
+        path = OUT / 'CJK.BIN'
+        build_bdf(options.font, path)
+        data = path.read_bytes()
+        blocks, stride = struct.unpack_from('<II', data, 8)
+        codes = set()
+        for i in range(blocks):
+            first, last, start = struct.unpack_from('<III', data, 16 + 12*i)
+            codes.update(c for c in range(first, last+1) if data[start + (c-first)*stride])
+        missing = {c for c in russian + japanese if ord(c) not in codes}
+        if missing:
+            raise ValueError('Missing glyphs: ' + ''.join(sorted(missing)))
+    else:
+        make_font(options.font, 'CJK.BIN', BLOCKS, 12, 12, russian + japanese)
     make_font(options.heading, 'GOTHIC.BIN', [(0x20, 0x7e), (0xa0, 0xff), (0x400, 0x4ff),
-                                              (0x2010, 0x2026)], 14, 16,
+                                              (0x2010, 0x2026)], options.heading_size, 16,
               russian + ''.join(chr(c) for c in range(0x20, 0x7f)))
     panel(True)
     panel(False)

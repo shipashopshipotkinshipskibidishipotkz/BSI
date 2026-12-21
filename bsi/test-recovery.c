@@ -79,9 +79,11 @@ int main(int argc, char **argv)
     unsigned char *entry = volume + (img.dir_lba - VOL)*512 + img.dir_off;
     unsigned char *file = volume + (img.lba - VOL)*512;
     unsigned end = img.fw_end/512;
+    unsigned char saved_name[11];
+    memcpy(saved_name, entry, 11);
     memcpy(entry, "HIFIEC40IMG", 11);
     assert(fw_update_find(VOL, &img, NULL) == FWU_NONE);
-    memcpy(entry, "MINIV400IMG", 11);
+    memcpy(entry, saved_name, 11);
     file[65536] ^= 1;
     assert(fw_update_find(VOL, &img, NULL) == FWU_ECRC);
     file[65536] ^= 1;
@@ -137,15 +139,19 @@ int main(int argc, char **argv)
     }
     puts("8 interruption points, boot header checks and slot repairs OK");
     pair(argv[2]);
+    /* A smaller update must leave the previous slot contents beyond its header copy intact. */
+    static unsigned char prior[HALF*512];
+    memcpy(prior, slots[0], sizeof prior);
+    unsigned tail = (end+1)*512;
     assert(fw_update_install(&img, NULL) == 0 && writes == 2*per);
     for (unsigned k=0; k<2; k++) {
         assert(!memcmp(slots[k], original, len));
-        assert(slots[k][(end+1)*512] == 0x5a);
+        assert(!memcmp(slots[k]+tail, prior+tail, sizeof prior-tail));
     }
     assert(!fw_update_repair(NULL));
     assert(!fw_update_retire(&img));
     assert(fw_update_find(VOL, &img, NULL) == FWU_NONE);
     FILE *out = fopen("after.fat", "wb");
     assert(out && fwrite(volume,512,vlen,out) == vlen && !fclose(out));
-    puts("Both slots match stock byte for byte, update retired");
+    puts("Both slots match input byte for byte, slot tails unchanged, update retired");
 }

@@ -53,7 +53,23 @@ def main():
     photo = [frame('photo-0'), frame('photo-1')]
     default = [frame(f'default-{i}') for i in range(3)]
     fallback_home = [frame('fallback-home'), frame('fallback-home-2')]
-    real_cover = [frame('priority-cover-0'), frame('priority-cover-1')]
+    covers = {}
+    recent = {}
+    for kind in ('56', '112', 'both'):
+        pair = [frame(f'cover-{kind}-{i}') for i in range(2)]
+        assert variants(pair, ACTOR) == 1, f'{kind} cover moved'
+        assert variants([pair[0], dancer[0]], ACTOR) == 2, f'{kind} cover priority'
+        covers[kind] = pair[0].crop(ACTOR).tobytes()
+        tile = frame('recent-' + kind).crop((58, 112, 90, 144))
+        assert len(tile.getcolors(1024)) > 4, f'{kind} missing Home thumbnail'
+        recent[kind] = tile.tobytes()
+    assert covers['56'] != covers['112'] == covers['both'], 'Player should prefer 112'
+    assert recent['112'] != recent['56'] == recent['both'], 'Home should prefer 56'
+    clocks = [frame('clock-' + mode).crop((104, 49, 216, 75)) for mode in ('12', '24', 'off')]
+    assert clocks[0].tobytes() != clocks[1].tobytes()
+    assert all(c.getextrema()[0][1] > 200 for c in clocks[:2])
+    assert clocks[2].getextrema()[0][1] < 160, 'Clock Off'
+    print('12/24/Off clocks, Player and Home with 56, 112 and both covers OK')
     assert variants(splash, (46, 1, 114, 47)) >= 5, 'splash animation missing'
     assert variants(splash[2:8], (104, 63, 216, 107)) == 1, 'BSI logo moved'
     assert min(home[0].getpixel((5, 157))) > 180, 'splash looped instead of opening Home'
@@ -66,7 +82,6 @@ def main():
     assert variants(photo, SKY) == 1 and variants([photo[0], home[0]], SKY) == 2, 'still photo'
     assert variants(fallback_home, SKY) == 1 and variants([fallback_home[0], photo[0]], SKY) == 2, 'home fallback'
     assert variants(default, ACTOR) >= 2 and variants([default[0], dancer[0]], ACTOR) == 2, 'character fallback'
-    assert variants(real_cover, ACTOR) == 1 and variants([real_cover[0], dancer[0]], ACTOR) == 2, 'cover priority'
     assert ImageChops.difference(frame('fallback-splash').crop(INTRO), splash[3].crop(INTRO)).getbbox(), 'splash fallback'
     assert min(frame('skip').getpixel((5, 157))) > 180, 'press did not skip splash to home'
     audio_check()
