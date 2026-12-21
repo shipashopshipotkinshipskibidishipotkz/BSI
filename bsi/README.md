@@ -6,6 +6,8 @@ USB-накопитель и последовательная консоль ис
 BSI USB DAC. Метка существующего тома, USB VID/PID и серийные номера
 сохранены. Прошивка не переименовывает подключённые Bluetooth-наушники.
 
+[Полный архив 1.2.0-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/BSI-1.2.0-dev-512M.zip) · [MINIV903.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/MINIV903.IMG) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/SHA256SUMS.txt) · [Предварительный релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.2.0-dev)
+
 Для 512 МБ версия 1.2.0-dev собирается с `UPDATE_IMG=MINIV903.IMG`.
 В опубликованной 1.1.0 используется `MINIV902.IMG`.
 [Установка и подключение телефона](../README.md#phone) описаны в основном руководстве.

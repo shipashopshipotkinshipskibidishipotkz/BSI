@@ -2,7 +2,9 @@
 
 Неофициальная прошивка на базе [GILB](https://github.com/AlanRSV/GILB) для **Echo Mini с внутренней памятью 512 МБ**. На модели 8 ГБ этот образ использовать нельзя.
 
-[Скачать 1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0) · [Установка](#install) · [iPhone и USB-ЦАП](#phone) · [Обложки](#art) · [Восстановление](#recovery) · [English](#english)
+**[Скачать 1.2.0-dev (ZIP)](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/BSI-1.2.0-dev-512M.zip)** · [Только IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/MINIV903.IMG) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/SHA256SUMS.txt) · [Описание релиза](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.2.0-dev)
+
+[Установка](#install) · [iPhone и USB-ЦАП](#phone) · [Обложки](#art) · [Восстановление](#recovery) · [English](#english)
 
 ![Главная Gothic](docs/images/bsi-home.png) ![Экран плеера](docs/images/bsi-player.png)
 
@@ -13,9 +15,9 @@
 | Версия | Файл | Возможности |
 | --- | --- | --- |
 | [Релиз 1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0) | `MINIV902.IMG` | Gothic, часы, анимации, USB-ЦАП для ПК, обложки из RGB-файлов |
-| 1.2.0-dev из этой ветки | `MINIV903.IMG` | Всё из 1.1.0, ручной запуск Mobile DAC и чтение встроенных обложек |
+| [Предварительный релиз 1.2.0-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.2.0-dev) | `MINIV903.IMG` | Всё из 1.1.0, ручной запуск Mobile DAC и чтение встроенных обложек |
 
-**Mobile DAC и встроенные обложки требуют 1.2.0-dev.** В ZIP релиза 1.1.0 их нет. [Сборка из исходников](#build) описана ниже. Запуск новой сборки на физическом плеере и работа с iPhone 17 Pro пока не проверены.
+**Mobile DAC и встроенные обложки доступны в 1.2.0-dev.** Для первой установки скачайте [полный комплект](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/BSI-1.2.0-dev-512M.zip). Если у вас уже установлена Gothic 1.1.0, достаточно [MINIV903.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/MINIV903.IMG). Запуск новой сборки на физическом плеере и работа с iPhone 17 Pro пока не проверены.
 
 <a id="phone"></a>
 ## Как слушать музыку с iPhone
@@ -58,11 +60,11 @@
 
 Неудачное обновление может помешать загрузке плеера. Зарядите его, сделайте резервную копию внутренней памяти, сохраните [заводской архив FiiO 4.0.0](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V4.0.0.zip) и прочитайте [инструкцию восстановления](bsi/RECOVERY-RU.md). Выключите плеер и извлеките microSD.
 
-1. **Подготовьте образ.** Для 1.1.0 скачайте `BSI-1.1.0-512M.zip` и `SHA256SUMS.txt` из Assets релиза. Для 1.2.0-dev используйте образ из соответствующей сборки. Сверяйте контрольные суммы только для выбранной версии. В архиве GitHub Source code готового образа нет.
+1. **Подготовьте образ.** Для 1.2.0-dev скачайте [SHA256SUMS.txt](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/SHA256SUMS.txt). Если скачали ZIP, проверьте его хеш и распакуйте архив на компьютере. Сверьте хеш `MINIV903.IMG` перед копированием. Для 1.1.0 используйте [файлы и контрольные суммы этой версии](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0). В архиве GitHub Source code готового образа нет.
 2. **Скопируйте IMG.** Подключите плеер к компьютеру в режиме **USB disk**. Перенесите старые образы обновления на компьютер. Оставьте в корне внутреннего диска только один файл обновления с исходным именем. Безопасно извлеките диск и отключите кабель.
 3. **Установите прошивку.** Заводская версия может начать обновление автоматически. В BSI откройте **Settings → System → Firmware update**. Проверьте имя, размер **5120 КиБ** и SHA-256. Нажмите **PLAY** для установки или **BACK**, если данные отличаются. Не выключайте плеер и не нажимайте RST во время записи. В BSI дождитесь **Update done (cleanup 0)** и следуйте подсказке о перезапуске.
 4. **Проверьте версию** в **Settings → System → About**. Если Gothic уже установлен, при обновлении с 1.1.0 до 1.2.0-dev прежние ресурсы можно оставить.
-5. **При первой установке Gothic** снова подключите USB disk. Скопируйте папки `BSI/` и `GILB/` из комплекта 1.1.0 в корень внутренней памяти, объединяя их с существующими. Сохраните свой `GILB.TXT`, плейлисты и музыку. После безопасного извлечения применится `GILB/LOOK.TXT`. Если главная не появилась, выберите **Settings → Display → Look → Gothic** и включите **Idle screen**.
+5. **При первой установке Gothic** снова подключите USB disk. Скопируйте папки `BSI/` и `GILB/` из распакованного ZIP выбранной версии в корень внутренней памяти, объединяя их с существующими. Сохраните свой `GILB.TXT`, плейлисты и музыку. После безопасного извлечения применится `GILB/LOOK.TXT`. Если главная не появилась, выберите **Settings → Display → Look → Gothic** и включите **Idle screen**.
 6. Проверьте воспроизведение и USB. Перед возвратом microSD выключите плеер.
 
 Для сверки SHA-256 в PowerShell запустите `Get-FileHash .\MINIV903.IMG -Algorithm SHA256`. Для другой версии или ZIP подставьте имя своего файла.
@@ -90,7 +92,7 @@
 **BSI Gothic is an unofficial GILB fork for the 512 MB Echo Mini only.** Check your model, charge the player, back up internal storage and remove the microSD while powered off. Custom firmware can prevent booting. The development build has not been tested on hardware or with an iPhone 17 Pro.
 
 - **[Release 1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0)** includes `MINIV902.IMG`, Gothic assets and folder-based covers. Follow the [English installation guide](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/blob/v1.1.0/README.md#english).
-- **1.2.0-dev** adds Mobile DAC and embedded art. Build `MINIV903.IMG` below. Use the same installation steps with this filename and its own checksum. Existing Gothic assets remain compatible. Keep only one update image at the internal drive root. Do not interrupt a write.
+- **[1.2.0-dev pre-release](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.2.0-dev)** adds Mobile DAC and embedded art. Download the [full ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/BSI-1.2.0-dev-512M.zip) for a first install or [MINIV903.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/MINIV903.IMG) to upgrade from Gothic 1.1.0. Verify the [SHA-256 checksums](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/SHA256SUMS.txt) and follow the installation steps using `MINIV903.IMG`. Existing Gothic assets remain compatible. Keep only one update image at the internal drive root. Do not interrupt a write.
 - **Phone audio** — With the cable disconnected, turn off **Settings → USB → USB-C earphones** and select **Mobile DAC**. Unlock the phone and connect a USB-C data cable within 60 seconds. Start playback at low volume. Look for PCM on the player. BACK exits. This UAC2 profile supports 16/24-bit stereo at 44.1/48 kHz. Boards marked **Always charges** still draw USB power.
 - **Covers** — Player and Home use embedded MP3 PIC/APIC, FLAC PICTURE or M4A covr. Albums uses its first track. Use baseline JPEG up to 2048² or non-interlaced 8-bit RGB, RGBA or grayscale PNG up to 1024², at most 2 MiB. Unsupported artwork falls back to folder RGB files.
 - **Recovery** — Keep the [official 4.0.0 archive](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V4.0.0.zip). A working BSI installation can update back to the original 512 MB `MINIV400.IMG`. If it fails to boot, decline formatting and read [emergency recovery](docs/DEBRICK-LINUX.md).
