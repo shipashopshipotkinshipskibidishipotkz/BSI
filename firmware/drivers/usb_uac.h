@@ -28,8 +28,9 @@ typedef struct {
 int usb_uac_run(int (*tick)(void), void (*status)(const usb_uac_status_t *));
 
 /* Before usb_uac_run(): 1 = the player runs on its own battery (draws nothing from
- * VBUS): the configuration says self-powered, 2 mA; 0 = bus powered, 100 mA. */
-void usb_uac_self_powered(int on);
+ * VBUS): the configuration says self-powered, 2 mA; 0 = bus powered, 100 mA.
+ * Mobile: wait for a phone and advertise only stereo 16/24-bit at 44.1/48 kHz. */
+void usb_uac_profile(int self_powered, int mobile);
 
 /* A media key for the host (HID consumer control: press, then release), from
  * tick(). Ignored until the host has configured the device. */

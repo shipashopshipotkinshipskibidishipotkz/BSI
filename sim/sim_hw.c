@@ -386,9 +386,22 @@ static int s_probe_n;
 int usb_probe_start(usb_probe_step_t *out, void (*progress)(int step, const char *name)) { s_probe_n = 0; return 0; }
 int usb_probe_step(uint32_t *wait_ms) { *wait_ms = 110; return ++s_probe_n >= 8 ? (s_probe_n = 0, 1) : 0; }
 void usb_probe_abort(void) { s_probe_n = 0; }
-int usb_uac_run(int (*tick)(void), void (*status)(const usb_uac_status_t *)) { return -1; }
+static int s_mobile;
+int usb_uac_run(int (*tick)(void), void (*status)(const usb_uac_status_t *))
+{
+    if (!s_mobile)
+        return USB_EXIT_IO;
+    /* Exercise the pre-connect screen and BACK, without faking a USB host. */
+    uint32_t start = time_ms();
+    while (time_ms() - start < 60000u) {
+        if (tick())
+            return USB_EXIT_USER;
+        usleep(10000);
+    }
+    return USB_EXIT_NO_HOST;
+}
 void usb_uac_key(int key) { }
-void usb_uac_self_powered(int on) { }
+void usb_uac_profile(int self_powered, int mobile) { s_mobile = mobile; }
 int usb_uac_streaming(void) { return 0; }
 
 static usb_out_status_t s_uout;

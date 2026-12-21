@@ -120,7 +120,7 @@ static struct {
     int suspended;
 } s;
 
-static int s_self_powered;            /* (usb_uac_self_powered(): kept across usb_uac_run's reset) */
+static int s_self_powered, s_mobile;  /* session options survive the controller reset */
 static uint8_t s_buf[256];            /* EP0 replies built at run time */
 static uint8_t s_cfg[320];
 static uint32_t s_cfg_len, s_cfg_hid;   /* (the HID descriptor's offset in it) */
@@ -146,8 +146,16 @@ static const uint8_t k_hid_report[] = {
 static void put16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static void put32(uint8_t *p, uint32_t v) { put16(p, v); put16(p + 2, v >> 16); }
 
-static uint32_t max_rate(int high) { return high ? 192000u : 96000u; }
-static uint32_t nrates(int high) { return high ? 6u : 4u; }
+/* Phone: two stereo alternatives (packed 24, 16) and the two common clocks.
+ * Keep HID transport keys. Descriptors, EP configuration and PCM agree on alt. */
+static unsigned formats(void) { return s_mobile ? 2u : 3u; }
+static unsigned format_index(unsigned alt) { return alt - 1u + (unsigned)s_mobile; }
+static uint32_t nrates(int high) { return s_mobile ? 2u : high ? 6u : 4u; }
+static uint32_t packet_size(int high, unsigned alt)
+{
+    uint32_t rate = k_rates[nrates(high) - 1];
+    return (rate / (high ? 8000u : 1000u) + 1u) * 2u * k_subslot[format_index(alt)];
+}
 
 /* The configuration for this speed (or the other one: GET_DESCRIPTOR(7)). */
 static uint32_t build_cfg(int high, uint8_t type)
@@ -177,14 +185,15 @@ static uint32_t build_cfg(int high, uint8_t type)
     put16(ac + 6, (uint32_t)(p - ac));
     memcpy(p, (const uint8_t[]){ 9, 4, IF_AS, 0, 0, 1, 2, 0x20, 0 }, 9);      /* alt 0: no bandwidth */
     p += 9;
-    for (unsigned a = 0; a < 3u; a++) {
-        uint32_t mps = (max_rate(high) / (high ? 8000u : 1000u) + 1u) * 2u * k_subslot[a];
+    for (unsigned a = 0; a < formats(); a++) {
+        unsigned fmt = format_index(a + 1u);
+        uint32_t mps = packet_size(high, a + 1u);
 
         memcpy(p, (const uint8_t[]){ 9, 4, IF_AS, (uint8_t)(a + 1u), 2, 1, 2, 0x20, 0 }, 9);
         p += 9;
         memcpy(p, (const uint8_t[]){ 16, 0x24, 0x01, ID_IT, 0, 1, 1, 0, 0, 0, 2, 3, 0, 0, 0, 0 }, 16);
         p += 16;
-        memcpy(p, (const uint8_t[]){ 6, 0x24, 0x02, 1, k_subslot[a], k_bits[a] }, 6);
+        memcpy(p, (const uint8_t[]){ 6, 0x24, 0x02, 1, k_subslot[fmt], k_bits[fmt] }, 6);
         p += 6;
         memcpy(p, (const uint8_t[]){ 7, 5, EP_AUDIO, 0x05, 0, 0, 1 }, 7);       /* iso, async, data */
         put16(p + 4, mps);
@@ -352,10 +361,10 @@ static void fb_arm(uint32_t odd)
 
 static void stream_on(int alt)
 {
-    uint32_t mps = (max_rate(s.high) / (s.high ? 8000u : 1000u) + 1u) * 2u * k_subslot[alt - 1];
+    uint32_t mps = packet_size(s.high, alt);
 
     s.alt = alt;
-    s.st.bits = k_bits[alt - 1];
+    s.st.bits = k_bits[format_index(alt)];
     s.primed = 0;
     DOEPCTL(EP_AUDIO) = mps | EP_ISO | EP_ACTIVE | EP_SNAK;
     DIEPCTL(EP_AUDIO) = (s.high ? 4u : 3u) | EP_ISO | EP_ACTIVE | EP_AUDIO << 22 | EP_SNAK;
@@ -419,7 +428,7 @@ static void stream_off(void)
 /* One packet of n bytes in s_pkt -> the ring (I2S words, left-justified). */
 static void pcm_in(uint32_t n)
 {
-    uint32_t sub = k_subslot[s.alt - 1], frames = n / (2u * sub);
+    uint32_t sub = k_subslot[format_index(s.alt)], frames = n / (2u * sub);
     int32_t *ring = audio_ext_ring(), fill;
     const uint8_t *b = (const uint8_t *)s_pkt;
 
@@ -518,9 +527,10 @@ static void hid_queue(uint8_t report)
     }
 }
 
-void usb_uac_self_powered(int on)
+void usb_uac_profile(int self_powered, int mobile)
 {
-    s_self_powered = on;
+    s_self_powered = self_powered;
+    s_mobile = !!mobile;
 }
 
 int usb_uac_streaming(void)
@@ -554,7 +564,8 @@ static void bus_reset(void)
     if (s.alt)
         stream_off();
     OTG(DAINTMSK) = 0x10001u;
-    s.configured = 0;
+    s.configured = s.st.configured = 0;
+    s.rate_req = s.rate_ack = 0;
     s.in_busy = s.out_wait = 0;
     hid_off();
     arm_ep0_out();
@@ -759,7 +770,7 @@ static void handle_setup(void)
         ep0_send(s_buf, 1, wlen);
         return;
     case 11:                                         /* SET_INTERFACE */
-        if ((idx & 0xFFu) == IF_AS && val <= 3u) {
+        if ((idx & 0xFFu) == IF_AS && val <= formats()) {
             if (s.alt)
                 stream_off();
             if (val)
@@ -832,10 +843,12 @@ static void uac_irq(void)
         s.suspended = 0;
 
     if (gi & GI_USBRST) {
+        s.suspended = 0;
         OTG(GINTSTS) = GI_USBRST;
         bus_reset();
     }
     if (gi & GI_ENUMDNE) {
+        s.suspended = 0;
         OTG(GINTSTS) = GI_ENUMDNE;
         s.high = (OTG(DSTS) & 6u) == 0u;
         s.st.high_speed = s.high;
@@ -912,6 +925,24 @@ static void dac_apply_volume(void)
     }
 }
 
+/* The parked VBUS comparator can miss a phone. After configuration,
+ * advancing USB frame numbers also count as a live connection. */
+typedef struct { uint32_t start, last, frame; int connected; } phone_link_t;
+
+static int phone_exit(phone_link_t *link, uint32_t now, int configured, int cable, uint32_t frame)
+{
+    if (configured && !link->connected) {
+        link->connected = 1;
+        link->last = now;
+    }
+    if (!link->connected)
+        return now - link->start >= 60000u ? USB_EXIT_NO_HOST : 0;
+    if (cable || frame != link->frame)
+        link->last = now;
+    link->frame = frame;
+    return now - link->last >= 1500u ? USB_EXIT_UNPLUG : 0;
+}
+
 static int dac_on;                           /* the DAC powered for this session (usb_uac_run) */
 
 int usb_uac_run(int (*tick)(void), void (*status)(const usb_uac_status_t *))
@@ -947,16 +978,20 @@ int usb_uac_run(int (*tick)(void), void (*status)(const usb_uac_status_t *))
     OTG(GAHBCFG) |= 1u;                      /* global interrupt */
     NVIC_ISER0 = 1u << USB_IRQ;
     bootcrumb(BC_DAC_WAIT);
-    log_printf("uac: waiting for the host");
+    phone_link_t link = { .start = time_ms() };
+    link.last = link.start;
+    log_printf("uac: waiting for the host (mobile %d)", s_mobile);
     while (!ret) {
         uint32_t now = time_ms();
 
         watchdog_feed();             /* (device 2026-10-16: the DAC session never fed it and reset at ~11 s) */
 
 
-        if (usb_cable_gone())
+        if (s_mobile)
+            ret = phone_exit(&link, now, s.configured, usb_cable(), (OTG(DSTS) >> 8) & 0x3fffu);
+        else if (usb_cable_gone())
             ret = USB_EXIT_UNPLUG;
-        else if (tick && tick())
+        if (!ret && tick && tick())
             ret = USB_EXIT_USER;
         s.wake = 0;
         if (s.rate_req && s.rate_req != s.rate && !s.alt && ring_fill() > 0 && (!drain_ms || now - drain_ms < 100u)) {

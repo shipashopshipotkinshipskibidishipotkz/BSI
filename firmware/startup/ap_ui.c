@@ -920,7 +920,9 @@ OVL_TEXT(dev) void usb_probe_menu(void)   /* in the Developer tests overlay (sta
 /* The USB DAC's screen is Now Playing's template (ui/screens.c pg_dac): usb_uac_run() reports
  * about once a second into g_uac, the page repaints what changed. */
 extern usb_uac_status_t g_uac;
-extern int g_uac_leave;
+extern int g_uac_leave, g_uac_mobile;
+static uint8_t s_waking;
+static uint32_t s_wake_due;
 
 OVL_TEXT(usbdac) static void uac_status(const usb_uac_status_t *st)
 {
@@ -937,7 +939,7 @@ OVL_TEXT(usbdac) static void dac_power_only(void)
 {
     unsigned mv = power_battery()->mv;
 
-    if (!s_dac_sw || g_cfg.dac_charge != CFG_DAC_POWER_ONLY || !mv)
+    if (g_uac_mobile || !s_dac_sw || g_cfg.dac_charge != CFG_DAC_POWER_ONLY || !mv)
         return;
     if (!s_dac_vbus && mv < 3950u) {
         s_dac_vbus = board_usb_supply(BOARD_SUPPLY_VBUS) == 0;
@@ -976,16 +978,31 @@ OVL_TEXT(usbdac) static int uac_tick(void)
     return g_uac_leave;
 }
 
-OVL_TEXT(usbdac) void usb_dac_session(void)   /* in the USB DAC overlay (startup/ap_ovl.c) */
+OVL_TEXT(usbdac) void usb_dac_session(int mobile)   /* in the USB DAC overlay (startup/ap_ovl.c) */
 {
     int r;
+    int supply = mobile ? CFG_DAC_BATTERY : g_cfg.dac_charge;
 
-    if (!usb_cable()) {                  /* from the menu without a cable: nothing to wait for (on the
+    if (!mobile && !usb_cable()) {       /* from the menu without a cable: nothing to wait for (on the
                                           * device this path hung with no way out, 2026-10-16) */
         log_printf("ui: USB DAC: no cable");
         nav_toast(ICON_USB, TOAST_WARN, "Connect the cable first");
         return;
     }
+    if (mobile) {
+        /* Cancel the asynchronous host probe before taking over the port.
+         * Never restart a host supply into a phone when leaving the session. */
+        if (g_cfg.usb_out) {
+            nav_toast(ICON_WARN, TOAST_WARN, "Turn USB-C earphones off");
+            return;
+        }
+        if (s_waking) {
+            usb_probe_abort();
+            s_waking = 0;
+        }
+        s_wake_due = 0;
+    }
+    g_uac_mobile = mobile;
     bootcrumb(BC_DAC);                   /* the session's steps, on the eMMC as they start */
     usb_out_off();
     player_stop();
@@ -1001,11 +1018,11 @@ OVL_TEXT(usbdac) void usb_dac_session(void)   /* in the USB DAC overlay (startup
      * audio; power only: no charging, VBUS runs the player while its battery is low
      * (dac_power_only()); charge: as with any cable. */
     s_dac_vbus = 0;
-    s_dac_sw = g_cfg.dac_charge != CFG_DAC_CHARGE && board_usb_supply(BOARD_SUPPLY_BATTERY) == 0;
-    usb_uac_self_powered(s_dac_sw && g_cfg.dac_charge == CFG_DAC_BATTERY);
+    s_dac_sw = supply != CFG_DAC_CHARGE && board_usb_supply(BOARD_SUPPLY_BATTERY) == 0;
+    usb_uac_profile(s_dac_sw && supply == CFG_DAC_BATTERY, mobile);
     power_usb_supply_off(s_dac_sw);
-    log_printf("power: DAC supply %s", !s_dac_sw ? (g_cfg.dac_charge == CFG_DAC_CHARGE ? "USB (charging)" :
-               "USB (charging: this board cannot switch it off)") : g_cfg.dac_charge == CFG_DAC_BATTERY ?
+    log_printf("power: DAC supply %s", !s_dac_sw ? (supply == CFG_DAC_CHARGE ? "USB (charging)" :
+               "USB (charging: this board cannot switch it off)") : supply == CFG_DAC_BATTERY ?
                "battery (not charging, nothing drawn from USB)" : "power only (not charging, USB below 3.95 V)");
     (void)power_poll(1, POWER_SESSION_DAC);  /* its clock before the USB core runs on it */
     dac_power_only();
@@ -1018,6 +1035,16 @@ OVL_TEXT(usbdac) void usb_dac_session(void)   /* in the USB DAC overlay (startup
     g_dac_page = NULL;
     bt_app_external(-1);
     log_printf("ui: USB DAC ended (%d)", r);
+    if (mobile) {
+        s_cable = usb_cable();
+        if (!s_cable)
+            s_wake_due = time_stamp(time_ms() + 1500u);
+        if (r == USB_EXIT_NO_HOST)
+            nav_toast(ICON_WARN, TOAST_WARN, "No host: check cable / unlock phone");
+        g_uac_mobile = 0;
+    }
+    if (r == USB_EXIT_IO)
+        nav_toast(ICON_WARN, TOAST_WARN, "DAC start failed");
     bootcrumb(BC_LOOP);
     if (s_dac_sw) {
         s_dac_sw = s_dac_vbus = 0;
@@ -1031,8 +1058,6 @@ OVL_TEXT(usbdac) void usb_dac_session(void)   /* in the USB DAC overlay (startup
     ui_invalidate_all();
 }
 
-/* RECHO's "On USB connect" (cfg usb): ask, disk, DAC, charge only. The USB DAC
- * is not there yet: it charges. The CDC console stays in the main menu. */
 /* The cable comparators woken: the USB-C probe's own sequence, silently. Every cable plugged in
  * after boot that the device ever noticed (8 of 8, rechord3..rechord8, each a real host that then
  * enumerated) came after a USB-C probe; with none before it, none ever was (the boot park, the 1 s
@@ -1043,11 +1068,11 @@ OVL_TEXT(usbdac) void usb_dac_session(void)   /* in the USB DAC overlay (startup
  * About 1.4 s with the main loop stopped (keys pressed then are lost), so after an unplug it
  * waits for 5 s without a key; its PHY bring-up cuts the DAC's supply, so never while the
  * player plays (or is paused). */
-static uint32_t s_wake_due;              /* time_ms() from which usb_wake() runs (0: not due) */
+
 static int s_cable_seen;                 /* a cable was in since boot (before: the boot's own wake) */
 
 /* Run a piece each pass (usb_probe_step), the loop going on between them: no ~0.9 s freeze. */
-static uint8_t s_waking;                 /* the sequence under way */
+
 static uint32_t s_wake_at, s_wake_t0;    /* its next piece is due; it started */
 
 static void usb_wake(void)
@@ -1695,6 +1720,10 @@ void ap_ui_loop(void)
             audio_status_t st;
 
             audio_status(&st);
+            if (g_idle && power_screen_on()) {
+                void np_home_track(const audio_status_t *);
+                np_home_track(&st);
+            }
             if (st.seq && st.seq != heard) {    /* the heard track changed: remember it */
                 heard = st.seq;
                 player_note_track(st.track.ref.clus);
@@ -1704,6 +1733,7 @@ void ap_ui_loop(void)
         t_draw = time_ms();
         if (power_screen_on()) {         /* (backlight off: nothing to draw) */
             nav_tick();
+            ap_cover_poll();
             ui_render();
         }
         t_start = time_ms();

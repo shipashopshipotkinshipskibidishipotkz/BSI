@@ -29,6 +29,7 @@
 #include "services/queue.h"
 #include "services/config.h"
 #include "ui/layout.h"
+#include "ui/np_extra.h"
 
 #define MINUS "\xE2\x88\x92"
 #define DOT " \xC2\xB7 "
@@ -640,6 +641,7 @@ static int view_rd(ctx_t *c, int i, lib_row_t *r, int *sec)
 }
 
 /* ---- Library > Albums' covers (ui/nav.c PK_GRID) ---- */
+grid_art_t g_grid_art[4];
 fs_ref_t g_grid_cover[4];
 int16_t g_grid_index[4] = { -1, -1, -1, -1 };
 
@@ -657,9 +659,19 @@ static void grid_cover(int vol, int i, const lib_row_t *x)
     fs_ref_t *c = &g_grid_cover[i & 3];
     lib_row_t t;
 
+    grid_art_t *tile = &g_grid_art[i & 3];
     c->size = 0;
     g_grid_index[i & 3] = (int16_t)i;
-    if (!rd(vol, LS_ALBTRK, x->a, &t)) {
+    if (rd(vol, LS_ALBTRK, x->a, &t)) {
+        tile->state = GRID_EMPTY;
+        return;
+    }
+    if (!tile->state || tile->generation != g_lib.changed || memcmp(&tile->track, &t.ref, sizeof t.ref)) {
+        tile->track = t.ref;
+        tile->generation = g_lib.changed;
+        tile->state = GRID_PENDING;
+    }
+    if (tile->state != GRID_READY) {
         fs_ref_t d = { .clus = t.ref.pclus, .size = t.ref.psize, .vol = t.ref.vol,
                        .flags = (uint8_t)(FS_REF_DIR | ((t.ref.flags & FS_REF_PCONTIG) ? FS_REF_CONTIG : 0)) };
 

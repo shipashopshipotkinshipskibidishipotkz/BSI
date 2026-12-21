@@ -37,7 +37,7 @@ for name, pid, product, serial in [
         raise AssertionError(f'USB descriptor table missing in {name}')
     if pid == 0x3203:
         assert b'BSI     ECHO MINI       0.1 ' in data
-        assert b'BSI 1.1.0\0' in data
+        assert b'BSI 1.2.0-dev\0' in data
     print(f'071b:{pid:04x} {product.decode()} serial {serial.decode()} OK')
 
 header = bytearray(0x1f8)

@@ -41,7 +41,7 @@
 /* ap_ui.c */
 void ap_later(void (*fn)(void));
 int ap_cable(void);
-void ap_usb_disk(void), ap_usb_dac(void), ap_dac_test(void), ap_usb_console(void), ap_usb_probe(void);
+void ap_usb_disk(void), ap_usb_dac(void), ap_mobile_dac(void), ap_dac_test(void), ap_usb_console(void), ap_usb_probe(void);
 void ap_self_test(void);              /* startup/ap_ovl.c: services/selftest.c */
 void ap_programs(void);               /* startup/ap_ovl.c: services/programs.c */
 void ap_usb_detect(void), ap_bt_listen(void), ap_te_probe(void), ap_hifi_probe(void), ap_update(void), ap_power_off(void), ap_screen(int on);
@@ -760,69 +760,10 @@ static void lay_inval(int pause)
     }
 }
 
-/* The album cover (tools/make_covers.py, Echo Library): COVER_NAME in the track's folder, COVER_W x
- * COVER_W RGB565 little-endian, rows top down, exactly sizeof s_cover bytes, no header. Drawn at 2x in
- * the art tile; a track without one keeps the monogram tile. COVER_HI_NAME (112 x 112, the same format)
- * is the sharp one: only its ref is kept (g_np_cover_hi), and the layout's cover (ui/layout.c) reads it
- * from the file as the screen is drawn. */
-#define COVER_NAME "cover56.rgb"
-#define COVER_HI_NAME "cover112.rgb"
 #define COVER_W 56
-uint16_t g_np_cover[COVER_W * COVER_W];   /* (ui/np_extra.h: Look: Retro's cover reads it too) */
-fs_ref_t g_np_cover_hi;                   /* cover112.rgb, size 0: none */
+uint16_t g_np_cover[COVER_W * COVER_W];
+fs_ref_t g_np_cover_hi, g_cover_pending;
 #define s_cover g_np_cover
-
-static int cover_find(void *u, const char *name, const fs_ref_t *r)
-{
-    fs_ref_t *c = u;                     /* c[0] cover56.rgb, c[1] cover112.rgb */
-
-    if (r->flags & FS_REF_DIR)
-        return 0;
-    if (r->size == sizeof s_cover && !strcasecmp(name, COVER_NAME))
-        c[0] = *r;
-    else if (r->size == 4u * sizeof s_cover && !strcasecmp(name, COVER_HI_NAME))
-        c[1] = *r;
-    return c[0].size && c[1].size;
-}
-
-/* A folder may have only the large cover. Sample it once for the idle card and
- * the other views that use the small buffer. Never read it on each idle tick. */
-static int small_from_large(fs_file_t *f)
-{
-    uint16_t row[2 * COVER_W];
-
-    for (int y = 0; y < COVER_W; y++) {
-        long at = (long)y * 2 * sizeof row;
-        if (fs_seek(f, at) != at || fs_read(f, row, sizeof row) != (long)sizeof row)
-            return 0;
-        for (int x = 0; x < COVER_W; x++)
-            s_cover[y * COVER_W + x] = row[2 * x];
-    }
-    return 1;
-}
-
-/* bit 0: the cover in track t's folder is in s_cover; bit 1: g_np_cover_hi names its sharp one */
-static int cover_load(const fs_ref_t *t)
-{
-    fs_ref_t d = { .clus = t->pclus, .size = t->psize, .vol = t->vol,
-                   .flags = (uint8_t)(FS_REF_DIR | ((t->flags & FS_REF_PCONTIG) ? FS_REF_CONTIG : 0)) }, c[2];
-    fs_file_t *f;
-    int got = 0;
-
-    c[0].size = c[1].size = 0;
-    if (fs_scan_ref(&d, cover_find, c) < 0)
-        c[0].size = c[1].size = 0;
-    g_np_cover_hi = c[1];
-    if (c[0].size && (f = fs_open_ref(&c[0]))) {
-        got = fs_read(f, s_cover, sizeof s_cover) == (long)sizeof s_cover;
-        fs_close(f);
-    }
-    if (!got && c[1].size && (f = fs_open_ref(&c[1]))) {
-        got = small_from_large(f);
-        fs_close(f);
-    }
-    return got | (c[1].size ? 2 : 0);
-}
 
 /* The seek (VOL+ 2x+hold forward, VOL- 2x+hold back; DESIGN 2.2 N's Seek band): the target moves
  * 2 s every 100 ms held, 10 s after 2 s; the release goes there. Not part of N: a seek outlives
@@ -863,6 +804,8 @@ OVL_TEXT(npx) void np_preview(const fs_ref_t *ref, uint32_t ms)
     void player_preview_tags(const fs_ref_t *, track_info_t *);
     track_info_t ti;
 
+    N.cover = 0;
+    g_cover_pending.size = 0;
     N.pos = ms / 1000u;
     N.clus = ref->clus;
     if (fs_ref_check(ref) != 0) {
@@ -873,7 +816,7 @@ OVL_TEXT(npx) void np_preview(const fs_ref_t *ref, uint32_t ms)
     player_preview_tags(ref, &ti);
     split_name(ti.title, !ti.artist[0], N.title, sizeof N.title);
     snprintf(N.artist, sizeof N.artist, "%s", ti.artist);
-    N.cover = (uint8_t)cover_load(ref);
+    g_cover_pending = *ref;
 }
 
 static void np_load(const audio_status_t *st)
@@ -885,12 +828,13 @@ static void np_load(const audio_status_t *st)
     unsigned h = 0, r = st->track.rate;
 
     memset(g_scroll, 0, sizeof g_scroll);
+    g_cover_pending.size = 0;
     memset(&N, 0, sizeof N);
     N.seq = st->seq;
     if (!st->seq)
         return;
     N.clus = st->track.ref.clus;
-    N.cover = (uint8_t)cover_load(&st->track.ref);
+    g_cover_pending = st->track.ref;
     player_get_track(&ti);
     split_name(ti.title, !ti.artist[0], N.title, sizeof N.title);
     snprintf(N.artist, sizeof N.artist, "%s", ti.artist);
@@ -965,6 +909,7 @@ static int head_x(void)
 
 static void np_pending(const char *name)
 {
+    g_cover_pending.size = 0;
     memset(&N, 0, sizeof N);
     N.seq = 0xFFFFFFFFu;                  /* (not a track yet: np_poll() takes the new one when it comes) */
     split_name(name, 1, N.title, sizeof N.title);
@@ -1342,6 +1287,13 @@ void np_act(int a, int i)
     }
 }
 
+/* A gapless change can happen with the Player tab out of sight. */
+void np_home_track(const audio_status_t *st)
+{
+    if (st->seq && st->seq != N.seq && !s_pend.kind)
+        np_load(st);
+}
+
 static const char *np_verb(int i, int hold)
 {
     if (N.win)
@@ -1356,7 +1308,9 @@ static void np_enter(int first)
     audio_status(&st);
     if (N.seq == 0xFFFFFFFFu && (s_pend.kind || st.seq == s_pend.old_seq))
         return;                           /* (starting: np_pending() has it) */
-    np_load(&st);
+    /* Returning from Home should not decompress the same cover again. */
+    if (!st.seq || N.seq != st.seq || N.clus != st.track.ref.clus)
+        np_load(&st);
     N.paused = player_get_state() == PLAYER_PAUSED;
     N.pos = (uint32_t)(player_get_position_ms() / 1000);
 }
@@ -1375,6 +1329,7 @@ const page_t pg_np = {
  * compares with g_dac_page, which the session sets while the page can be on the stack (NULL else). */
 
 usb_uac_status_t g_uac;
+int g_uac_mobile;
 int g_uac_leave;
 const page_t *g_dac_page;
 static usb_uac_status_t s_uac_shown;
@@ -1384,13 +1339,15 @@ OVL_TEXT(usbdac) static void dac_lines(char *a, char *b, int cap)
     const usb_uac_status_t *u = &g_uac;
 
     if (!u->configured)
-        snprintf(a, (unsigned)cap, "waiting for the host");
+        snprintf(a, (unsigned)cap, "%s", g_uac_mobile ? "Connect phone via USB-C" : "waiting for the host");
     else if (!u->bits)
         snprintf(a, (unsigned)cap, "%s speed, idle", u->high_speed ? "high" : "full");
     else
         snprintf(a, (unsigned)cap, "PCM %u bit" DOT "%u.%u kHz", (unsigned)u->bits, (unsigned)(u->rate / 1000u),
                  (unsigned)(u->rate % 1000u / 100u));
-    if (u->mute)
+    if (g_uac_mobile && !u->configured)
+        snprintf(b, (unsigned)cap, "Waiting up to 60 s / BACK");
+    else if (u->mute)
         snprintf(b, (unsigned)cap, "host muted" DOT "late %u", (unsigned)u->underruns);
     else
         snprintf(b, (unsigned)cap, "host %d.%d dB" DOT "late %u" DOT "lost %u", (int)(u->volume_256db / 256),
@@ -1406,14 +1363,14 @@ OVL_TEXT(usbdac) static void dac_draw(void)
     ui_fill(0, BODY_Y, DISPLAY_W, DISPLAY_H - BODY_Y, t->background);
     art("DAC", 3, 0, 0);
     dac_lines(a, b, sizeof a);
-    text_col("Computer audio", a, b);
+    text_col(g_uac_mobile ? "Mobile DAC" : "Computer audio", a, b);
     snprintf(f, sizeof f, "%u/%u", (unsigned)g_uac.bits, (unsigned)(g_uac.rate / 1000u));
     if (g_uac.bits) {
         int hi = g_uac.bits > 16u || g_uac.rate > 48000u;
         int x = badge(TX, "PCM", hi ? t->hires : t->badge_bg, hi ? 0 : t->badge_text, 0);
 
         x = badge(x, f, hi ? t->hires : t->badge_bg, hi ? t->hires : t->text_dim, 1);
-        badge(x, g_uac.high_speed ? "UAC2" : "UAC1", t->divider, t->text_dim, 1);
+        badge(x, "UAC2", t->divider, t->text_dim, 1);
     }
     vol_band(player_get_volume(), bt_routed());
 }
@@ -2086,6 +2043,7 @@ static const set_t g_power[] = {
 static const set_t g_usb[] = {
     { ICON_USB, S_CABLE, .label = "USB disk", .fn = ap_usb_disk },
     { ICON_DAC, S_CABLE, .label = "USB DAC", .fn = ap_usb_dac },
+    { ICON_DAC, S_DO, .label = "Mobile DAC", .fn = ap_mobile_dac },
     { ICON_USB, S_CHOICE, { 4 }, CFG_USB_ASK, "On cable connect", &g_cfg.usb, { n_usb } },
     { ICON_USBC, S_CYCLE, { 2 }, 0, "USB-C earphones", &g_cfg.usb_out, { n_offon } },
     { ICON_USBC, S_CYCLE, { 2 }, 0, "USB-C power", &g_cfg.usb_vbus, { n_vbus } },

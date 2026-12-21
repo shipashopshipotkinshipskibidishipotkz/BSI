@@ -72,6 +72,7 @@ const ovl_desc_t ovl_desc[OVL_COUNT] = {
     [OVL_VIZ]    = { "ov_viz", "Spectrum", NULL, 0 },
     [OVL_LAY]    = { "ov_lay", "Layout", NULL, 0 },
     [OVL_LAYB]   = { "ov_layb", "Layout", NULL, 3 },
+    [OVL_ART]    = { "ov_art", "Artwork", NULL, 3 },
     [OVL_PRG]    = { "ov_prg", "Programs", NULL, 3 },
 };
 
@@ -87,27 +88,68 @@ static void refused(unsigned id)
     nav_toast(ICON_WARN, TOAST_WARN, "%s: %s", ovl_desc[id].what, why ? why : "unavailable");
 }
 
+/* The tab transition can enter Player while executing from layb in this
+ * same window. Consume the pending reference only after nav_tick returns. */
+typedef struct {
+    int (*load)(const fs_ref_t *track);
+    int (*grid)(grid_art_t *tile);
+} art_api_t;
+int cover_grid(grid_art_t *tile);
+int cover_load(const fs_ref_t *track);
+static const art_api_t k_art OVL_API(art) = { cover_load, cover_grid };
+OVL_HEADER(art, OVL_ART, &k_art);
+
+void ap_cover_poll(void)
+{
+    static uint32_t waiting;
+    if (g_cover_pending.size) {
+        if (g_lib.busy && waiting && waiting == g_cover_pending.clus)
+            return;
+        const art_api_t *a = ovl_get(OVL_ART);
+        int got = a ? a->load(&g_cover_pending) : 0;
+        waiting = got < 0 ? g_cover_pending.clus : 0;
+        if (got < 0)
+            return;   /* PNG needs the scratch buffer after indexing */
+        g_np.cover = (uint8_t)got;
+        g_cover_pending.size = 0;
+        ui_invalidate_all();
+    } else if (nav_top() && nav_top()->kind == PK_GRID && !g_lib.busy && !g_gothic_motion) {
+        for (int i = 0; i < 4; i++) {
+            grid_art_t *tile = &g_grid_art[i];
+            if (tile->state == GRID_PENDING && tile->generation == g_lib.changed) {
+                const art_api_t *a = ovl_get(OVL_ART);
+                tile->state = a && a->grid(tile) ? GRID_READY : GRID_MISS;
+                ui_invalidate_all();
+                break;    /* at most one new thumbnail per pass */
+            }
+        }
+    }
+}
+
 /* ---- usbdac: the USB DAC ---------------------------------------------------------------------- */
 
 typedef struct {
-    void (*session)(void);           /* the whole session: returns when it ends */
+    void (*session)(int mobile);           /* the whole session: returns when it ends */
     void (*key)(int key);            /* a media key to the host (drivers/usb_uac.h) */
 } usbdac_api_t;
 
-void usb_dac_session(void);          /* startup/ap_ui.c */
+void usb_dac_session(int mobile);          /* startup/ap_ui.c */
 void __real_usb_uac_key(int key);
 
 static const usbdac_api_t k_usbdac OVL_API(usbdac) = { usb_dac_session, __real_usb_uac_key };
 OVL_HEADER(usbdac, OVL_USBDAC, &k_usbdac);
 
-void ap_usb_dac(void)                /* the menu row, the cable's mode (startup/ap_ui.c cable_mode) */
+static void run_dac(int mobile)
 {
     if (!ovl_get(OVL_USBDAC)) {
         refused(OVL_USBDAC);
         return;
     }
-    GATE_V(ovl_if, OVL_USBDAC, usbdac_api_t, session());
+    GATE_V(ovl_if, OVL_USBDAC, usbdac_api_t, session(mobile));
 }
+
+void ap_usb_dac(void) { run_dac(0); }
+void ap_mobile_dac(void) { run_dac(1); }
 
 void __wrap_usb_uac_key(int key)     /* startup/ap_bt.c: the earphones' keys, during a session */
 {

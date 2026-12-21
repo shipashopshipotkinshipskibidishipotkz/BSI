@@ -631,8 +631,8 @@ static void list_draw(void)
 /* ---- PK_GRID: a list as a 2 x 2 grid of covers (Library > Albums) -----------------------------------
  * The list's own model (cursor, rows, scrolling), four rows visible, a row of two at a time; drawn by
  * nav_grid_draw() in the viz overlay (firmware_ap.ld, by section) through ap_grid_draw(). Each album's
- * cover56.rgb (56 x 56 RGB565) is streamed from its file band by band while the screen is flushed:
- * no picture in RAM. g_grid_cover (ui/lib_ui.c, as it gives the rows): the visible albums' covers. */
+ * first track supplies a 28 x 28 RGB332 thumbnail. When unavailable the grid streams cover56.rgb
+ * (56 x 56 RGB565) from the album folder, band by band while the screen is flushed. */
 #define GRID_CW 160
 #define GRID_CH (GRID_H / 2)                /* (73 with the 20 px header) */
 #define GRID_Y0 LIST_Y
@@ -644,7 +644,9 @@ OVL_TEXT(viz) static void grid_cover(const display_band_t *b)
 {
     uint16_t rows[16 * 56];                    /* (a band's rows of one cover: 1.8 KB of stack) */
     int n = b->yb - b->ya + 1;
-    fs_file_t *f = fs_open_ref(&g_grid_cover[b->arg & 3u]);
+    grid_art_t *tile = &g_grid_art[b->arg & 3u];
+    int embedded = tile->state == GRID_READY;
+    fs_file_t *f = embedded ? NULL : fs_open_ref(&g_grid_cover[b->arg & 3u]);
     long got = 0;
 
     if (f && n <= 16 && fs_seek(f, (long)(b->ya - b->y0) * 112) >= 0)
@@ -658,6 +660,10 @@ OVL_TEXT(viz) static void grid_cover(const display_band_t *b)
         for (int x = b->cx0; x <= b->cx1; x++) {
             uint16_t p = got == (long)n * 112 ? src[x - b->x0] : 0x2104;
 
+            if (embedded) {
+                unsigned v = tile->pixels[(y - b->y0) / 2 * GRID_SIDE + (x - b->x0) / 2];
+                p = (uint16_t)(((v >> 5) * 31 / 7) << 11 | ((v >> 2) & 7) * 9 << 5 | (v & 3) * 31 / 3);
+            }
             if (s_gtint)
                 p = s_gpal[((p >> 11) * 8u * 77u + ((p >> 5) & 63u) * 4u * 150u + (p & 31u) * 8u * 29u) >> 11];
             row[x] = p;
@@ -693,7 +699,8 @@ OVL_TEXT(viz) void nav_grid_draw(void)
 
         if (sel)
             ui_sel(x + 2, y + 1, GRID_CW - 4, GRID_CH - 2, t->sel_bg);
-        if (cv->size == 56u * 56u * 2u && g_grid_index[(e->top + s) & 3] == e->top + s) {
+        if ((cv->size == 56u * 56u * 2u || g_grid_art[(e->top + s) & 3].state == GRID_READY) &&
+            g_grid_index[(e->top + s) & 3] == e->top + s) {
             if (r && sel)                      /* (Retro: a tinted cover's frame on the cursor's cell) */
                 ui_frame_rect(x + 6, y + 6, 60, 60, t->sel_text);
             display_custom(x + 8, y + 8, x + 63, y + 63, grid_cover, (uint32_t)((e->top + s) & 3), 1);

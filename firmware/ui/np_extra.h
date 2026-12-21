@@ -22,7 +22,9 @@ typedef struct {
     int16_t head;
 } np_now_t;
 extern np_now_t g_np;
-extern uint16_t g_np_cover[56 * 56];   /* the album cover (cover56.rgb) when g_np.cover & 1 (ui/screens.c) */
+extern fs_ref_t g_cover_pending;
+void ap_cover_poll(void);
+extern uint16_t g_np_cover[56 * 56];   /* embedded thumbnail or folder artwork */
 extern fs_ref_t g_np_cover_hi;         /* its cover112.rgb (112 x 112, read as drawn) when g_np.cover & 2 */
 
 typedef struct {
@@ -37,6 +39,14 @@ enum { NP_QUEUE_PREVIEW = 3, NP_QUEUE_CONTINUE };
 void np_preview(const fs_ref_t *ref, uint32_t ms);
 /* The grid's covers (ui/lib_ui.c fills them as it gives Library > Albums' rows; ui/nav.c PK_GRID draws
  * them): slot i & 3 holds row g_grid_index[slot]'s cover56.rgb, size 0 when it has none. */
+enum { GRID_SIDE = 28 };
+enum { GRID_EMPTY, GRID_PENDING, GRID_READY, GRID_MISS };
+typedef struct {
+    fs_ref_t track;
+    uint32_t generation;
+    uint8_t state, pixels[GRID_SIDE * GRID_SIDE];  /* RGB332 */
+} grid_art_t;
+extern grid_art_t g_grid_art[4];
 extern fs_ref_t g_grid_cover[4];
 extern int16_t g_grid_index[4];
 /* startup/ap_ovl.c: QUEUE.BIN. op 0 save, 1 load (the time to resume at; < 0: none), 2 check after a
