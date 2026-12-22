@@ -1,15 +1,16 @@
 # BSI Gothic · 1.2.1-dev
 
+> **Gothic — тестовая тема.** Прошивка 1.2.1-dev выпущена для тестирования. Эту сборку ещё не проверяли на физическом плеере.
+
 Основа — GILB v2026.12.09. В меню Gothic, Modern и Retro прошивка
 называется BSI. Версия и дата сборки доступны в Settings → System → About.
 USB-накопитель и последовательная консоль используют имя BSI, аудиорежим —
 BSI USB DAC. Метка существующего тома, USB VID/PID и серийные номера
 сохранены. Прошивка не переименовывает подключённые Bluetooth-наушники.
 
-[Полный архив 1.2.0-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/BSI-1.2.0-dev-512M.zip) · [MINIV903.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/MINIV903.IMG) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.0-dev/SHA256SUMS.txt) · [Предварительный релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.2.0-dev)
+[Полный архив 1.2.1-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.1-dev/BSI-1.2.1-dev-512M.zip) · [MINIV904.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.1-dev/MINIV904.IMG) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.1-dev/SHA256SUMS.txt) · [Предварительный релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.2.1-dev)
 
-Ссылки выше ведут на опубликованную 1.2.0-dev. Локальная сборка 1.2.1-dev
-для 512 МБ использует `UPDATE_IMG=MINIV904.IMG`.
+Сборка 1.2.1-dev для 512 МБ использует `UPDATE_IMG=MINIV904.IMG`.
 В опубликованной 1.1.0 используется `MINIV902.IMG`.
 [Установка и подключение телефона](../README.md#phone) описаны в основном руководстве.
 Для совместимости оставлены GILB.TXT с прежним
