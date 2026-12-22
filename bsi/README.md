@@ -1,6 +1,6 @@
 # BSI Gothic · 1.2.2-dev
 
-> **Gothic — тестовая тема.** Прошивка 1.2.2-dev выпущена для тестирования. Эту сборку ещё не проверяли на физическом плеере.
+[Скачать прошивку и BSI Studio](../README.md#downloads) · [Установка](../README.md#install) · [Восстановление](RECOVERY-RU.md)
 
 Основа — GILB v2026.12.09. В меню Gothic и Modern прошивка
 называется BSI. Версия и дата сборки доступны в Settings → System → About.
