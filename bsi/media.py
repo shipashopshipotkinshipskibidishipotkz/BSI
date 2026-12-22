@@ -15,11 +15,15 @@ SLOTS = {
 }
 
 
-def raster(source, name, size):
+def raster(source, name, size, *, brightness=None, center=(0.5, 0.5), contain=False):
     source = ImageOps.exif_transpose(source).convert('RGBA')
-    if name == 'character' and size == (92, 92):
+    if contain:
+        layer = ImageOps.contain(source, size, Image.Resampling.LANCZOS)
+        image = Image.new('RGBA', size, (12, 12, 12, 255))
+        image.alpha_composite(layer, tuple(round((s - l) * c) for s, l, c in zip(size, layer.size, center)))
+    elif name == 'character' and size == (92, 92):
         # Native BSI character slot, centre square of the supplied animation.
-        layer = ImageOps.fit(source, size, Image.Resampling.LANCZOS)
+        layer = ImageOps.fit(source, size, Image.Resampling.LANCZOS, centering=center)
         image = Image.new('RGBA', size, (12, 12, 12, 255))
         image.alpha_composite(layer)
     elif name == 'character':
@@ -29,15 +33,17 @@ def raster(source, name, size):
         image.alpha_composite(layer, ((size[0] - layer.width) // 2, (size[1] - layer.height) // 2))
     else:
         image = Image.new('RGBA', size, (12, 12, 12, 255))
-        image.alpha_composite(ImageOps.fit(source, size, Image.Resampling.LANCZOS))
+        image.alpha_composite(ImageOps.fit(source, size, Image.Resampling.LANCZOS, centering=center))
     image = image.convert('L')
-    if name == 'home':
-        image = ImageEnhance.Brightness(image).enhance(0.35)
+    if brightness is None:
+        brightness = 0.35 if name == 'home' else 1
+    if brightness != 1:
+        image = ImageEnhance.Brightness(image).enhance(brightness)
     gray = image.tobytes()
     return bytes((a >> 4) << 4 | (b >> 4) for a, b in zip(gray[::2], gray[1::2]))
 
 
-def convert(source, name, output, native=False):
+def read_frames(source, name, native=False, **options):
     _, _, size, period, limit = SLOTS[name]
     if native:
         if name != 'character':
@@ -52,11 +58,16 @@ def convert(source, name, output, native=False):
             end = min(limit, (elapsed + period // 2) // period) if getattr(image, 'is_animated', False) else 1
             last_frame = frame.copy()
             if end > len(frames):
-                frames.extend([raster(last_frame, name, size)] * (end - len(frames)))
+                frames.extend([raster(last_frame, name, size, **options)] * (end - len(frames)))
             if len(frames) >= limit or elapsed >= limit * period:
                 break
         if not frames:
-            frames.append(raster(last_frame, name, size))
+            frames.append(raster(last_frame, name, size, **options))
+    return frames
+
+
+def convert(source, name, output, native=False):
+    frames = read_frames(source, name, native)
     write_frames(name, output, frames, native)
 
 
