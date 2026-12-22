@@ -256,9 +256,9 @@ static void toast_dialog(void)
     ui_text(&font_s8, 52, 63, 216, 1, s_toast.tone == TOAST_WARN ? "WARNING" : s_toast.tone == TOAST_DANGER ? "ERROR" :
             "DONE", t->sel_text, 52, 67);
     ui_icon(s_toast.icon != NO_ICON ? s_toast.icon : ICON_CHECK, 64, 84, t->text);
-    ui_text(look_font(s_head, &font_b13), 84, 88, 180, 0, s_head, t->text, 70, 120);
+    ui_text(&font_b13, 84, 88, 180, 0, s_head, t->text, 70, 120);
     if (r)
-        ui_text(look_font(r, &font_b13), 84, 108, 180, 0, r, t->text_dim, 70, 120);
+        ui_text(&font_b13, 84, 108, 180, 0, r, t->text_dim, 70, 120);
 }
 
 /* The header line taken over (a toast, the layer): 1 when drawn. */
@@ -344,16 +344,6 @@ static void battery(int x, int y, int pct, int charging)
 #define HB 14                              /* the header's text baseline */
 #define HY0 HDR_Y
 #define HY1 (HOLD_Y - 1)
-
-/* Look: Retro (services/config.h): its pixel font for the header's text, the line's own font when
- * it holds what PX lacks (a "·", accents); on Now Playing the play state and the volume at the left
- * (the position is in Retro's body: ui/retro.c). */
-const font_t *look_font(const char *s, const font_t *modern)
-{
-    if (!g_cfg.look)
-        return modern;
-    return text_has_all(&font_px, s) ? &font_px : modern;
-}
 
 /* The header from the Look's layout ([header], docs/LAYOUTS.md: its parts packed from the right in their
  * lines' order, each with its font, colour, baseline and the gap before it; the title in what is left),

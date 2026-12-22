@@ -35,8 +35,6 @@ static const char *const k_libdata[] = { "sd", "internal" };          /* LIB_DAT
 static const char *const k_rg[] = { "off", "track", "album" };        /* replaygain= */
 static const char *const k_clock[] = { "12", "24", "off" };           /* clock= (CFG_CLOCK_*) */
 static const char *const k_grid[] = { "year", "name" };               /* album_grid= */
-static const char *const k_look[] = { "modern", "retro" };            /* look= */
-
 static uint32_t s_hash, s_save_at;
 static const char *const k_speed[] = { "slow", "normal", "fast" };
 static unsigned s_saved_motion;
@@ -78,8 +76,7 @@ void config_defaults(void)
     g_cfg.cpu_b = CFG_CPU_B_AUTO;            /* the FLAC point for the tracks that need it (services/cpuclk.h;
                                                 at 96 MHz 24/192 FLAC stuttered on the 512 MB board, 2026-11-28) */
     g_cfg.theme = 0;                         /* Classic */
-    g_cfg.retro_theme = 0;                   /* LCD (Look: Retro's own list) */
-    g_cfg.layout[0][0] = g_cfg.layout[1][0] = 0;   /* Built-in */
+    g_cfg.layout[0] = 0;   /* Built-in */
     g_cfg.eq = 0;                            /* Off, Custom flat */
     g_cfg.eq_file[0] = 0;
     g_cfg.rg = 0;                            /* ReplayGain off */
@@ -145,12 +142,10 @@ OVL_TEXT(lay) static void set(const char *k, const char *v)
         g_cfg.tags = (uint8_t)i;
     else if (!strcmp(k, "cpu") && (i = pick(v, k_cpu, 2)) >= 0)
         g_cfg.cpu = (uint8_t)i;
-    else if (!strcmp(k, "theme") && (i = theme_index_look(0, v)) >= 0)
+    else if (!strcmp(k, "theme") && (i = theme_index(v)) >= 0)
         g_cfg.theme = (uint8_t)i;
-    else if (!strcmp(k, "retro_theme") && (i = theme_index_look(1, v)) >= 0)
-        g_cfg.retro_theme = (uint8_t)i;
-    else if (!strcmp(k, "layout") || !strcmp(k, "retro_layout"))
-        snprintf(g_cfg.layout[k[0] == 'r'], sizeof g_cfg.layout[0], "%s", v);
+    else if (!strcmp(k, "layout"))
+        snprintf(g_cfg.layout, sizeof g_cfg.layout, "%s", v);
     else if (!strcmp(k, "display") && (i = pick(v, k_display, 5)) >= 0)
         g_cfg.display = (uint8_t)i;
     else if (!strcmp(k, "hifi") && (i = pick(v, k_hifi, 3)) >= 0)
@@ -175,8 +170,6 @@ OVL_TEXT(lay) static void set(const char *k, const char *v)
         g_cfg.rg = (uint8_t)i;
     else if (!strcmp(k, "clock") && (i = pick(v, k_clock, 3)) >= 0)
         g_cfg.clock = (uint8_t)i;
-    else if (!strcmp(k, "look") && (i = pick(v, k_look, 2)) >= 0)
-        g_cfg.look = (uint8_t)i;
     else if (!strcmp(k, "album_grid") && (i = pick(v, k_grid, 2)) >= 0)
         g_cfg.grid = (uint8_t)i;
     else if (!strcmp(k, "usb_out") && (i = pick(v, k_off_on, 2)) >= 0)
@@ -266,8 +259,7 @@ OVL_TEXT(lay) static void apply_text(char *text, int source)
             if (!strcmp(p, "home")) g_cfg.home_motion = i;
             if (!strcmp(p, "character")) g_cfg.char_motion = i;
             if (!strcmp(p, "embedded_art")) g_cfg.embedded_art = i;
-        } else if (source == MAIN_FILE || !strcmp(p, "look") || !strcmp(p, "theme") || !strcmp(p, "retro_theme") ||
-            !strcmp(p, "layout") || !strcmp(p, "retro_layout"))
+        } else if (source == MAIN_FILE || !strcmp(p, "look") || !strcmp(p, "theme") || !strcmp(p, "layout"))
             set(p, eq + 1);
     }
 }
@@ -316,7 +308,7 @@ OVL_TEXT(lay) int config_load(void)
 
 /* GILB/LOOK.TXT (2026-12-01): what GILB's Land selects after it installs a bundle. A web page may not
  * write GILB.CFG (Chrome's File System Access refuses that name: the user's test, "Name is not allowed"),
- * so the site writes this .txt instead: look=, theme=, retro_theme=, layout=, retro_layout= lines (no other
+ * so the site writes this .txt instead: look=, theme=, layout= lines (no other
  * key is taken). Read after a USB disk session, once the theme lists are read again (F2, startup/ap_ui.c),
  * then deleted. 1 when it was there (the caller applies the theme and saves GILB.CFG), else 0. */
 OVL_TEXT(lay) int config_look_file(void)
@@ -423,7 +415,7 @@ OVL_TEXT(layb) int config_format(char *t, unsigned long cap)
         n += d;
     }
     n += snprintf(t + n, cap - (unsigned long)n, "replaygain=%s\nclock=%s\nalbum_grid=%s\nlook=%s\neq=%s\neq_file=%s\neq_gains=",
-                  k_rg[g_cfg.rg % 3u], k_clock[g_cfg.clock % 3u], k_grid[g_cfg.grid & 1u], k_look[g_cfg.look & 1u],
+                  k_rg[g_cfg.rg % 3u], k_clock[g_cfg.clock % 3u], k_grid[g_cfg.grid & 1u], "modern",
                   g_eq_names[g_cfg.eq < 9u ? g_cfg.eq : 0u], g_cfg.eq_file);
     for (int k = 0; k < 10; k++)                    /* (40 B at most: the text stays far below cap) */
         n += snprintf(t + n, cap - (unsigned long)n, "%d,", g_cfg.eq_gain[k]);
@@ -435,24 +427,15 @@ OVL_TEXT(layb) int config_format(char *t, unsigned long cap)
             return n + d;
         n += d;
     }
-    if (g_cfg.theme && theme_name_look(0, g_cfg.theme)) {   /* (written only when not Classic) */
-        int d = snprintf(t + n, cap - (unsigned long)n, "theme=%s\n", theme_name_look(0, g_cfg.theme));
+    if (g_cfg.theme && theme_name(g_cfg.theme)) {   /* (written only when not Classic) */
+        int d = snprintf(t + n, cap - (unsigned long)n, "theme=%s\n", theme_name(g_cfg.theme));
 
         if (d < 0 || (unsigned long)(n + d) >= cap)
             return n + d;
         n += d;
     }
-    for (int l = 0; l < 2; l++)
-        if (g_cfg.layout[l][0]) {        /* (only when not Built-in) */
-            int d = snprintf(t + n, cap - (unsigned long)n, "%slayout=%s\n", l ? "retro_" : "", g_cfg.layout[l]);
-
-            if (d < 0 || (unsigned long)(n + d) >= cap)
-                return n + d;
-            n += d;
-        }
-    if (g_cfg.retro_theme && theme_name_look(1, g_cfg.retro_theme)) {   /* (only when not LCD) */
-        int d = snprintf(t + n, cap - (unsigned long)n, "retro_theme=%s\n", theme_name_look(1, g_cfg.retro_theme));
-
+    if (g_cfg.layout[0]) {
+        int d = snprintf(t + n, cap - (unsigned long)n, "layout=%s\n", g_cfg.layout);
         if (d < 0 || (unsigned long)(n + d) >= cap)
             return n + d;
         n += d;

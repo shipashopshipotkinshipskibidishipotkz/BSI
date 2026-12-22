@@ -93,15 +93,18 @@ static void refused(unsigned id)
 typedef struct {
     int (*load)(const fs_ref_t *track);
     int (*grid)(grid_art_t *tile);
+    void (*save)(void);
 } art_api_t;
 int cover_grid(grid_art_t *tile);
 int cover_load(const fs_ref_t *track);
-static const art_api_t k_art OVL_API(art) = { cover_load, cover_grid };
+void cover_save(void);
+static const art_api_t k_art OVL_API(art) = { cover_load, cover_grid, cover_save };
 OVL_HEADER(art, OVL_ART, &k_art);
 
 void ap_cover_poll(int screen)
 {
     extern fs_file_t *g_art_file;
+    extern uint8_t g_art_save;
     static uint8_t enabled = 1;
     grid_art_t *tile = NULL;
     if (enabled != g_cfg.embedded_art) {
@@ -118,6 +121,15 @@ void ap_cover_poll(int screen)
     }
     if (!screen || g_lib.busy)
         goto cancel;
+    if (g_art_save) {
+        if (g_gothic_motion || !audio_write_ok())
+            return;
+        const art_api_t *a = ovl_get(OVL_ART);
+        if (a)
+            a->save();
+        g_art_save = 0;
+        return;
+    }
     if (!g_cover_pending.size) {
         if (!enabled || !nav_top() || nav_top()->kind != PK_GRID)
             goto cancel;
@@ -146,6 +158,8 @@ void ap_cover_poll(int screen)
     if (got)
         ui_invalidate_all();
 cancel:
+    if (!screen || g_lib.busy || !enabled)
+        g_art_save = 0;
     if (g_art_file) {
         fs_close(g_art_file);
         g_art_file = NULL;
@@ -530,8 +544,8 @@ OVL_HEADER(npx, OVL_NPX, &k_npx);
 void viz_draw(void), viz_tick(void), nav_grid_draw(void), idle_draw(void);
 typedef struct {
     void (*draw)(void); void (*tick)(void); void (*grid)(void);
-    int (*theme_scan)(int retro, char (*names)[THEME_NAME_MAX], int max);    /* theme/theme_store.c */
-    int (*theme_load)(int retro, int i, const char *name, theme_t *out);
+    int (*theme_scan)(char (*names)[THEME_NAME_MAX], int max);    /* theme/theme_store.c */
+    int (*theme_load)(int i, const char *name, theme_t *out);
     int (*gilb_move)(int vol);                                    /* services/gilb_move.c */
     int (*cpuclk_log)(void);                                      /* services/cpuclk.c: the self-test's log */
     void (*sd_test)(void);                                        /* services/sd_selftest.c */
@@ -559,9 +573,9 @@ static int npx_ok(void);
 
 /* The themes (theme/theme.c): the built-in table, the folder's files and their parser are this
  * overlay's. Not while USB-C earphones hold the window (the theme stays as it is). */
-int ap_theme_scan(int retro, char (*names)[THEME_NAME_MAX], int max)
+int ap_theme_scan(char (*names)[THEME_NAME_MAX], int max)
 {
-    return npx_ok() ? GATE(ovl_get, OVL_VIZ, viz_api_t, -1, theme_scan(retro, names, max)) : -1;
+    return npx_ok() ? GATE(ovl_get, OVL_VIZ, viz_api_t, -1, theme_scan(names, max)) : -1;
 }
 
 /* RECHORD/ and RECHORD.CFG under the firmware's new name, GILB (services/gilb_move.c). */
@@ -576,9 +590,9 @@ int ap_gilb_move(int vol)
     return npx_ok() ? GATE(ovl_get, OVL_VIZ, viz_api_t, -1, gilb_move(vol)) : -1;
 }
 
-int ap_theme_load(int retro, int i, const char *name, theme_t *out)
+int ap_theme_load(int i, const char *name, theme_t *out)
 {
-    return npx_ok() ? GATE(ovl_get, OVL_VIZ, viz_api_t, -1, theme_load(retro, i, name, out)) : -1;
+    return npx_ok() ? GATE(ovl_get, OVL_VIZ, viz_api_t, -1, theme_load(i, name, out)) : -1;
 }
 
 /* Library > Albums' cover grid (ui/nav.c PK_GRID), drawn in this overlay: 0 = draw it as a list. */
@@ -621,20 +635,20 @@ int ap_lay_load(void)
 }
 
 /* layb: the built-in layouts' text (ui/layout_text.c), in the phase window: lay reads it while parsing. */
-extern const char k_lay_modern[], k_lay_retro[];
+extern const char k_lay_modern[];
 typedef struct {
-    const char *modern, *retro;
+    const char *modern;
     void (*tabs)(int operation, int tab);
     int (*format)(char *text, unsigned long cap);
 } layb_api_t;
-static const layb_api_t k_layb OVL_API(layb) = { k_lay_modern, k_lay_retro, gothic_tabs, config_format };
+static const layb_api_t k_layb OVL_API(layb) = { k_lay_modern, gothic_tabs, config_format };
 OVL_HEADER(layb, OVL_LAYB, &k_layb);
 
-const char *ap_lay_builtin(int look)
+const char *ap_lay_builtin(void)
 {
     const layb_api_t *a = (const layb_api_t *)ovl_get(OVL_LAYB);
 
-    return a ? (look ? a->retro : a->modern) : NULL;
+    return a ? a->modern : NULL;
 }
 
 void ap_gothic_tabs(int operation, int tab)
@@ -671,7 +685,7 @@ int ap_config_look(void)
 /* GILB.CFG read (services/config.c: boot, and after a USB disk session). */
 int ap_config_load(void)
 {
-    theme_list_both();   /* (the theme names: the store's overlay cannot load while lay's runs) */
+    (void)theme_count();   /* (the theme names: the store's overlay cannot load while lay's runs) */
     return npx_ok() ? GATE(ovl_get, OVL_LAY, lay_api_t, -1, cfg()) : -1;
 }
 

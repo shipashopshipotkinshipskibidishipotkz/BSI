@@ -15,6 +15,13 @@ uint16_t g_np_cover[56 * 56];
 fs_ref_t g_np_cover_hi;
 uint32_t g_scratch[SCRATCH_WORDS];
 lib_status_t g_lib;
+uint8_t lib_sd_wrote;
+fs_file_t *fs_open_read(const char *p) { abort(); }
+fs_file_t *fs_open_write(const char *p) { abort(); }
+int fs_exists(const char *p) { abort(); }
+long fs_file_size(fs_file_t *f) { abort(); }
+long fs_write(fs_file_t *f, const void *b, unsigned long n) { abort(); }
+int fs_mkdir(const char *p) { abort(); }
 void audio_poll(void) {}
 void watchdog_feed(void) {}
 static unsigned char data[3 << 20];

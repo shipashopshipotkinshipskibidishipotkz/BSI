@@ -409,9 +409,9 @@ static uint32_t hash(const char *s)
  * setting; the setting is the layout of the themes without one. Scrolling the Theme picker previews each
  * bundle whole (theme_apply parses the layout again), and BACK restores both. */
 
-static const char *theme_now(int look)
+static const char *theme_now(void)
 {
-    const char *t = theme_name_look(look, look ? g_cfg.retro_theme : g_cfg.theme);
+    const char *t = theme_name(g_cfg.theme);
 
     return t ? t : "";
 }
@@ -428,21 +428,21 @@ static fs_file_t *lay_open1(const char *name)
 
 /* The Look's layout file: the theme's own, else the Layout setting's (NULL: the built-in). g_lay_own: 1
  * when it is the theme's own (a bundle is on: Display > Look shows its name, ui/screens.c). */
-static fs_file_t *lay_open(int look)
+static fs_file_t *lay_open(void)
 {
-    fs_file_t *f = lay_open1(theme_now(look));
+    fs_file_t *f = lay_open1(theme_now());
 
     g_lay_own = f != NULL;
-    return f ? f : lay_open1(g_cfg.layout[look]);
+    return f ? f : lay_open1(g_cfg.layout);
 }
 
 /* The Look's layout parsed into g_lay and g_lrow if it is not already: the file's sections, the
  * built-in's for those it does not have. */
 int lay_load(void)
 {
-    int look = g_cfg.look ? 1 : 0, had = 0;
-    const char *name = g_cfg.layout[look], *th = theme_now(look);
-    int32_t key = (int32_t)((uint32_t)look << 16 | ((hash(name) ^ hash(th) * 31u) & 0xFFFFu));
+    int had = 0;
+    const char *name = g_cfg.layout, *th = theme_now();
+    int32_t key = (int32_t)(((hash(name) ^ hash(th) * 31u) & 0xFFFFu));
     src_t s;
 
     if (g_lay_key == key && g_lay_n)
@@ -450,12 +450,12 @@ int lay_load(void)
     memset(g_scroll, 0, sizeof g_scroll);
     g_lay_key = key;
     memset(&s, 0, sizeof s);
-    if ((s.f = lay_open(look)) != NULL) {
+    if ((s.f = lay_open()) != NULL) {
         had = parse(&s, 0);
         fs_close(s.f);
     }
     memset(&s, 0, sizeof s);
-    if (!(s.mem = ap_lay_builtin(look))) {   /* (the built-ins cannot be had: tried again at the next list) */
+    if (!(s.mem = ap_lay_builtin())) {   /* (the built-ins cannot be had: tried again at the next list) */
         g_lay_key = -1;
         return 0;
     }
@@ -466,7 +466,7 @@ int lay_load(void)
 /* A screen's section (LS_*) parsed into g_lscr: the file's, else the built-in's. */
 int lay_screen(int id)
 {
-    int look = g_cfg.look ? 1 : 0, had = 0;
+    int had = 0;
     src_t s;
 
     lay_load();
@@ -477,13 +477,13 @@ int lay_screen(int id)
     g_lscr_row = 18;
     s_sstrn = 0;
     memset(&s, 0, sizeof s);
-    if ((s.f = lay_open(look)) != NULL) {        /* (as lay_load: the theme's own, else the setting's) */
+    if ((s.f = lay_open()) != NULL) {        /* (as lay_load: the theme's own, else the setting's) */
         had = parse(&s, 23) & 8;
         fs_close(s.f);
     }
     if (!had) {
         memset(&s, 0, sizeof s);
-        if ((s.mem = ap_lay_builtin(look)) != NULL)
+        if ((s.mem = ap_lay_builtin()) != NULL)
             parse(&s, 23);
         for (int i = 0; id != LS_IDLE && i < g_lscr_n; i++)
             g_lscr[i].y += g_hdr_h - 20;  /* (the built-ins are for the 20 px header: under a taller one) */
@@ -874,7 +874,7 @@ static int found(void *u, const char *name, const fs_ref_t *ref)
  * to max in all. Returns how many | the Look's current one's place << 8. */
 int lay_scan(char (*names)[LAY_NAME], int max)
 {
-    const char *cur = g_cfg.layout[g_cfg.look ? 1 : 0];
+    const char *cur = g_cfg.layout;
     int pick = 0;
 
     memcpy(names[0], "Built-in", 9);

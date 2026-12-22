@@ -10,8 +10,7 @@
  *      to the file comes back unchanged, unknown/garbage lines are skipped,
  *      and a partial file overrides only the keys it contains;
  *   4. theme_set()/theme_get() identity;
- *   5. the DESIGN.md 5.1 tokens: five Modern built-ins in order (Pink last), sample values; Look:
- *      Retro's own list (LCD, Amber, Green LCD, Mono), LCD worked out from its three colours,
+ *   5. the DESIGN.md 5.1 tokens: five Modern built-ins in order (Pink last), sample values,
  *      readable pairs, selection by index and name, `#RRGGBB` and the
  *      `bg`/`ok` key aliases in files.
  *
@@ -28,28 +27,21 @@
 #include "../theme_priv.h"
 
 /* The device asks theme_store.c through an overlay (startup/ap_ovl.c); here the built-ins alone. */
-int ap_theme_scan(int retro, char (*names)[THEME_NAME_MAX], int max)
+int ap_theme_scan(char (*names)[THEME_NAME_MAX], int max)
 {
     int n = 0;
 
-    while (n < max && n < (retro ? theme_retro_count() : theme_builtin_count())) {
-        snprintf(names[n], THEME_NAME_MAX, "%s", retro ? theme_retro_get(n)->name : theme_builtin_get(n)->name);
+    while (n < max && n < theme_builtin_count()) {
+        snprintf(names[n], THEME_NAME_MAX, "%s", theme_builtin_get(n)->name);
         n++;
     }
     return n;
 }
 
-int ap_theme_load(int retro, int i, const char *name, theme_t *out)
+int ap_theme_load(int i, const char *name, theme_t *out)
 {
-    const theme_t *t = retro ? 0 : theme_builtin_get(i);
-    const theme_retro_t *rt = retro ? theme_retro_get(i) : 0;
-
+    const theme_t *t = theme_builtin_get(i);
     (void)name;
-    if (rt) {
-        theme_retro_derive(rt->glass, rt->ink, rt->highlight, out);
-        snprintf(out->name, sizeof out->name, "%s", rt->name);
-        return 0;
-    }
     if (!t)
         return -1;
     *out = *t;
@@ -242,18 +234,8 @@ int main(void)
                   b->badge_text != b->badge_bg && b->text != b->header_bg && b->bar_fill != b->bar_track,
                   "readable token pairs");
         }
-        /* Look: Retro's own list; LCD from its three colours as the table had it */
-        theme_set_look(1);
-        CHECK(theme_count() == 4 && !strcmp(theme_name(0), "LCD") && !strcmp(theme_name(3), "Mono") &&
-              theme_index("green lcd") == 2 && theme_index("Classic") < 0, "Retro's list");
-        CHECK(theme_index_look(0, "Pink") == 4 && !strcmp(theme_name_look(0, 0), "Classic"), "Modern's, asked from Retro");
-        CHECK(theme_load_index(0) == 0 && theme_get()->background == 0xC69C && theme_get()->surface == 0xBE3B &&
-              theme_get()->text == 0x218F && theme_get()->sel_bg == 0x218F && theme_get()->sel_text == 0xC69C &&
-              theme_get()->text_off == 0x8CB7 && !strcmp(theme_get()->name, "LCD"), "LCD worked out");
-        theme_retro_derive(0xC69C, 0x218F, 0xFFFF, &t);
-        CHECK(t.sel_bg == 0xFFFF && t.sel_text == 0x218F, "a light highlight: the ink on it");
-        theme_set_look(0);
-        CHECK(theme_count() == 5 && theme_load_index(0) == 0, "back to Modern's");
+        CHECK(theme_count() == 5 && theme_index("LCD") < 0 && theme_index("Amber") < 0,
+              "only Modern themes are registered");
         /* files: #RRGGBB, aliases, new keys */
         t = *theme_builtin(0);
         CHECK(theme_file_parse("glass=#9BBC0F\nink=#0F380F\nhighlight=#306230\n", &t) == 3 && t.background == 0x9DE1 &&

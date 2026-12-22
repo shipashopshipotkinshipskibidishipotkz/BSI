@@ -1057,8 +1057,6 @@ static void art(const char *init, int hue, int paused, int cover)
 
     if (cover)
         display_custom(ART_X, ART_Y, ART_X + ART_S - 1, ART_Y + ART_S - 1, cover_band, (uint32_t)gothic, 1);
-    else if (g_cfg.look)                   /* Retro: a solid box, the letters in the background colour */
-        ui_fill(ART_X, ART_Y, ART_S, ART_S, T->text);
     else
         for (int k = 0; k < 4; k++)
             ui_fill(ART_X, ART_Y + k * (ART_S / 4), ART_S, ART_S / 4, ui_mix(c, dark, k * 85));
@@ -1066,7 +1064,7 @@ static void art(const char *init, int hue, int paused, int cover)
         int w = text_width(&font_d28, init, -1);
 
         ui_text(&font_d28, ART_X + (ART_S - w) / 2, ART_Y + ART_S / 2 + 10, w, 0, init,
-                g_cfg.look ? T->background : 0xFFFF, ART_Y, ART_Y + ART_S - 1);
+                0xFFFF, ART_Y, ART_Y + ART_S - 1);
     }
     if (paused) {
         ui_fill(PAUSE_X, PAUSE_Y, 18, 18, ui_mix(T->background, 0, 77));
@@ -1078,10 +1076,6 @@ static int badge(int x, const char *s, uint16_t bg, uint16_t fg, int outline)
 {
     int w = text_width(&font_s8, s, -1) + 6;
 
-    if (g_cfg.look) {                      /* Retro: two colours, outlined */
-        bg = fg = T->text;
-        outline = 1;
-    }
     if (outline) {
         ui_frame_rect(x, BADGE_Y, w, 11, bg);
     } else {
@@ -1098,7 +1092,7 @@ static void text_col(const char *title, const char *artist, const char *album)
 {
     const theme_t *t = T;
     text_line_t ln[2];
-    const font_t *f = look_font(title, &font_t17);
+    const font_t *f = &font_t17;
     int n = text_wrap(f, title, -1, TW, 2, ln), yb = n == 2 ? 42 : 48;
     char b[100];
 
@@ -1107,8 +1101,8 @@ static void text_col(const char *title, const char *artist, const char *album)
         ui_text(f, TX, yb + 20 * i, TW, 0, b, t->text, BODY_Y + 2, BADGE_Y - 1);
     }
     yb = n == 2 ? 82 : 70;
-    ui_text(look_font(artist, &font_b13), TX, yb, TW, 0, artist, t->text, BODY_Y + 2, BADGE_Y - 1);
-    ui_text(look_font(album, &font_b13), TX, yb + 18, TW, 0, album, g_cfg.look ? t->text : t->text_dim,
+    ui_text(&font_b13, TX, yb, TW, 0, artist, t->text, BODY_Y + 2, BADGE_Y - 1);
+    ui_text(&font_b13, TX, yb + 18, TW, 0, album, t->text_dim,
             BODY_Y + 2, BADGE_Y - 1);
 }
 
@@ -1119,15 +1113,9 @@ static void vol_band(int db, int bt)
     int w = (db + 60) * 220 / 60;
 
     w = w < 0 ? 0 : w > 220 ? 220 : w;
-    ui_icon(bt ? ICON_BT : ICON_SPEAKER, 8, BAND_Y + 9, g_cfg.look ? t->text : t->accent);
-    if (g_cfg.look) {                      /* Retro: outlined, as its progress bar */
-        ui_frame_rect(26, BAND_Y + 10, 220, 10, t->text);
-        if (w > 4)
-            ui_fill(28, BAND_Y + 12, w - 4, 6, t->bar_fill);
-    } else {
-        ui_fill(26, BAND_Y + 12, 220, 6, t->bar_track);
-        ui_fill(26, BAND_Y + 12, w, 6, t->bar_fill);
-    }
+    ui_icon(bt ? ICON_BT : ICON_SPEAKER, 8, BAND_Y + 9, t->accent);
+    ui_fill(26, BAND_Y + 12, 220, 6, t->bar_track);
+    ui_fill(26, BAND_Y + 12, w, 6, t->bar_fill);
     if (bt) {
         memcpy(v, "BT ", 3);
         fmt_db(v + 3, sizeof v - 3, db);
@@ -1135,7 +1123,7 @@ static void vol_band(int db, int bt)
         fmt_db(v, sizeof v - 3, db);
         memcpy(v + strlen(v), " dB", 4);
     }
-    ui_text(look_font(v, &font_m13), 250, BAND_Y + 22, 62, 2, v, t->text, BAND_Y, DISPLAY_H - 1);
+    ui_text(&font_m13, 250, BAND_Y + 22, 62, 2, v, t->text, BAND_Y, DISPLAY_H - 1);
 }
 
 /* Does a pending redraw reach the band's rows? (A view's band from the layout costs an overlay swap:
@@ -1160,9 +1148,6 @@ static void np_draw(void)
     const theme_t *t = T;
 
     ui_fill(0, BODY_Y, DISPLAY_W, DISPLAY_H - BODY_Y, t->background);
-    if (g_cfg.look)                       /* Retro: a darker panel (14 % of the way to the text) in a light rim, as
-                                             the reference LCD's lit glass (the user's photo, 2026-11-24) */
-        ui_fill(3, BODY_Y + 2, DISPLAY_W - 6, DISPLAY_H - BODY_Y - 5, ui_mix(t->background, t->text, 36));
     if (!N.seq) {
         ui_text(&font_b13, 0, 92, DISPLAY_W, 1, "Nothing playing", t->text_dim, BODY_Y, BAND_Y);
         return;
@@ -1850,16 +1835,11 @@ static void restore_q(void);
 
 /* Display > Refresh themes: GILB/THEMES/ (in Retro, GILB/THEMES/RETRO/) read again (a theme added or edited on the PC); the current
  * theme found again by its name and loaded again (its new colours), else Classic. */
-/* The Theme setting of the Look that is on: Modern's and Retro's are two lists and two settings
- * (theme/theme.h theme_set_look; theme=, retro_theme=). One that cannot be had: its list's first. */
-static uint8_t *theme_sel(void) { return g_cfg.look ? &g_cfg.retro_theme : &g_cfg.theme; }
-
 void theme_apply(void)
 {
     g_lay_key = -1, g_lscr_id = 0;                       /* the Look's layout parsed again (or before the next list) */
     ap_lay_load();
-    theme_set_look(g_cfg.look);
-    if (theme_load_index(*theme_sel()) != 0)
+    if (theme_load_index(g_cfg.theme) != 0)
         theme_load_index(0);
 }
 
@@ -1870,7 +1850,7 @@ static void look_set(void)
     ui_invalidate_all();
 }
 
-/* Display > Layout: the Look that is on's (g_cfg.layout[look]): Built-in, or a GILB/LAYOUTS/ file, listed
+/* Display > Layout: the selected layout (g_cfg.layout): Built-in, or a GILB/LAYOUTS/ file, listed
  * when the picker opens (the lay overlay reads the folder). */
 char g_lay_names[LAY_FILES + 1][LAY_NAME];   /* (also the Headphone EQ's list: ui/eq_page.c) */
 uint8_t g_lay_cnt, g_lay_pick;
@@ -1902,7 +1882,7 @@ static void open_hp(void)
 
 static void lay_apply(void)
 {
-    char *cur = g_cfg.layout[g_cfg.look ? 1 : 0];
+    char *cur = g_cfg.layout;
 
     cur[0] = 0;
     if (g_lay_pick && g_lay_pick < g_lay_cnt)
@@ -1912,46 +1892,32 @@ static void lay_apply(void)
     frame_invalidate();                       /* (parsed again at the next draw) */
 }
 
-/* Display > Look (the user's plan, 2026-11-30): Modern, Retro, then the bundles on the player: a theme of
- * either Look with a layout file of its own name (as GILB's Land saves one; ui/layout.c then brings that
- * layout with the theme, rule A). Picking a bundle sets the Look its theme belongs to and that theme; the
- * list previews as the cursor moves and BACK puts all back, as the Theme list does. Picking Modern or Retro
- * while a bundle of that Look is on goes to the Look's first theme: out of the bundle. Entry e: 0 Modern,
- * 1 Retro, 2.. s_bun[e - 2] = look << 7 | the theme's index in that Look's list. */
-static uint8_t s_bun[LAY_FILES], s_bun_n, s_look0, s_th0[2];
+/* Entry zero is Modern. Bundles pair a theme with its namesake layout. */
+static uint8_t s_bun[LAY_FILES], s_bun_n, s_original_theme;
 
 static void look_list(void)
 {
     s_bun_n = 0;
-    lay_list();                           /* (GILB/LAYOUTS/'s names: g_lay_names[1..]) */
-    for (int r = 0; r < 2; r++)
-        for (int i = 0; theme_name_look(r, i) && i < 0x80 && s_bun_n < LAY_FILES; i++)
-            for (int k = 1; k < g_lay_cnt; k++)
-                if (!strcasecmp(theme_name_look(r, i), g_lay_names[k])) {
-                    s_bun[s_bun_n++] = (uint8_t)(r << 7 | i);
-                    break;
-                }
+    lay_list();
+    for (int i = 0; theme_name(i) && s_bun_n < LAY_FILES; i++)
+        for (int k = 1; k < g_lay_cnt; k++)
+            if (!strcasecmp(theme_name(i), g_lay_names[k])) {
+                s_bun[s_bun_n++] = (uint8_t)i;
+                break;
+            }
 }
 
-static int bundle_of(int look, int theme)   /* its entry, or 0 */
+static int bundle_of(int theme)
 {
     for (int k = 0; k < s_bun_n; k++)
-        if (s_bun[k] == (uint8_t)(look << 7 | theme))
-            return k + 2;
+        if (s_bun[k] == theme)
+            return k + 1;
     return 0;
 }
 
 static void look_pick(int e)
 {
-    g_cfg.theme = s_th0[0], g_cfg.retro_theme = s_th0[1];   /* (from what was on: a preview changes nothing else) */
-    if (e < 2) {
-        g_cfg.look = (uint8_t)e;
-        if (bundle_of(e, *theme_sel()))
-            *theme_sel() = 0;
-    } else {
-        g_cfg.look = (uint8_t)(s_bun[e - 2] >> 7);
-        *theme_sel() = (uint8_t)(s_bun[e - 2] & 0x7Fu);
-    }
+    g_cfg.theme = e ? s_bun[e - 1] : bundle_of(s_original_theme) ? 0 : s_original_theme;
     look_set();
 }
 
@@ -1960,12 +1926,12 @@ static void theme_refresh(void)
     char nm[THEME_NAME_MAX];
     int n, i;
 
-    snprintf(nm, sizeof nm, "%s", theme_name(*theme_sel()) ? theme_name(*theme_sel()) : "");
+    snprintf(nm, sizeof nm, "%s", theme_name(g_cfg.theme) ? theme_name(g_cfg.theme) : "");
     n = theme_rescan();
     g_lay_key = -1, g_lscr_id = 0;                       /* (and the layout file: read again at the next draw) */
     i = theme_index(nm);
 
-    *theme_sel() = (uint8_t)(i < 0 ? 0 : i);
+    g_cfg.theme = (uint8_t)(i < 0 ? 0 : i);
     theme_apply();
     config_save_later();
     nav_toast(ICON_CHECK, TOAST_TEXT, "Themes: %d", n);
@@ -1991,7 +1957,7 @@ static void apply_dacp(void)          /* boards whose charging cannot be switche
 static const char *const n_rg[] = { "Off", "Track", "Album" };
 static const char *const n_clock[] = { "12-hour", "24-hour", "Off" };
 static const char *const n_grid[] = { "Cover & year", "Cover, name & year" };
-static const char *const n_look[] = { "Modern", "Retro" };
+static const char *const n_look[] = { "Modern" };
 /* -- library (one block: docs/MERGE_NOTES_library.md) -- */
 static const char *const n_libdata[] = { "SD card", "Internal" };
 static void apply_libdata(void) { g_lib.data = g_cfg.libdata; ap_lib_data_changed(); }
@@ -2017,7 +1983,7 @@ static const set_t g_playback[] = {
     { ICON_LIBRARY, S_CYCLE, { 2 }, LIB_DATA_SD, "Library data", &g_cfg.libdata, { n_libdata }, apply_libdata },   /* library */
 };
 static const set_t g_display[] = {
-    { ICON_SUN, S_LOOK, { 2 }, 0, "Look", &g_cfg.look, { n_look }, look_set },   /* Modern, Retro (ui/retro.c), or a bundle */
+    { ICON_SUN, S_LOOK, { 1 }, 0, "Look", &g_cfg.theme, { n_look }, look_set },
     { ICON_SUN, S_THEME, { 0 }, 0, "Theme", &g_cfg.theme, { 0 }, theme_apply },
     { ICON_SUN, S_LAYOUT, { 0 }, 0, "Layout", &g_lay_pick, { 0 }, lay_apply },   /* (docs/LAYOUTS.md) */
     { ICON_UPDATE, S_DO, { 0 }, 0, "Refresh themes", 0, { 0 }, theme_refresh },   /* (RECHORD/THEMES/: theme/theme_store.c) */
@@ -2099,14 +2065,14 @@ static const char *set_value(const set_t *s, char *b, int cap)
         snprintf(b, (unsigned)cap, "%u / %u", *s->field, s->n);
         return b;
     case S_THEME:
-        return theme_name(*theme_sel()) ? theme_name(*theme_sel()) : "";
+        return theme_name(g_cfg.theme) ? theme_name(g_cfg.theme) : "";
     case S_LOOK:                          /* (a bundle on: its name; g_lay_own, ui/layout.c) */
-        return g_lay_own && theme_name(*theme_sel()) ? theme_name(*theme_sel()) : n_look[g_cfg.look ? 1 : 0];
+        return g_lay_own && theme_name(g_cfg.theme) ? theme_name(g_cfg.theme) : n_look[0];
     case S_LAYOUT: {
-        const char *l = g_cfg.layout[g_cfg.look ? 1 : 0];
+        const char *l = g_cfg.layout;
 
-        if (g_lay_own && theme_name(*theme_sel()))
-            return theme_name(*theme_sel());   /* (the layout in use: the bundle's own, ui/layout.c rule A) */
+        if (g_lay_own && theme_name(g_cfg.theme))
+            return theme_name(g_cfg.theme);   /* (the layout in use: the bundle's own, ui/layout.c rule A) */
         return l[0] ? l : "Built-in";
     }
     case S_INFO:
@@ -2115,7 +2081,7 @@ static const char *set_value(const set_t *s, char *b, int cap)
     if (s->kind != S_OPEN)
         return b;
     if (s->open == &pg_set && s->arg == G_DISPLAY)
-        return theme_name(*theme_sel());
+        return theme_name(g_cfg.theme);
     if (s->open == &pg_set && s->arg == G_USB)
         return n_usb[g_cfg.usb & 3u];
     if (s->open == &pg_set && s->arg == G_POWER) {
@@ -2158,7 +2124,7 @@ static void set_act(int a, int i)
     if (a == A_OPEN_HOLD) {               /* DEFAULT */
         if (!s->field)
             return;
-        *(s->kind == S_THEME ? theme_sel() : s->field) = s->def;
+        *(s->kind == S_THEME ? &g_cfg.theme : s->field) = s->def;
         if (s->kind == S_THEME)
             theme_load_index(s->def), frame_invalidate(), ui_invalidate_all();
         if (s->fn)
@@ -2235,7 +2201,7 @@ static int s_preview = -1;
 static int ch_count(void)
 {
     return s_edit->kind == S_THEME ? theme_count() : s_edit->kind == S_LAYOUT ? g_lay_cnt :
-           s_edit->kind == S_LOOK ? 2 + s_bun_n : s_edit->n;
+           s_edit->kind == S_LOOK ? 1 + s_bun_n : s_edit->n;
 }
 
 static void ch_row(int i, row_t *r)
@@ -2244,7 +2210,7 @@ static void ch_row(int i, row_t *r)
     r->flags = R_RADIO | (i == s_orig ? R_ON : 0);
     snprintf(r->text, sizeof r->text, "%s", s_edit->kind == S_THEME ? theme_name(i) :
              s_edit->kind == S_LAYOUT ? g_lay_names[i] :
-             s_edit->kind == S_LOOK && i >= 2 ? theme_name_look(s_bun[i - 2] >> 7, s_bun[i - 2] & 0x7F) : s_edit->names[i]);
+             s_edit->kind == S_LOOK && i >= 1 ? theme_name(s_bun[i - 1]) : s_edit->names[i]);
 }
 
 static void ch_title(char *o, int cap) { snprintf(o, (unsigned)cap, "%s", s_edit->label); }
@@ -2252,12 +2218,10 @@ static void ch_title(char *o, int cap) { snprintf(o, (unsigned)cap, "%s", s_edit
 static void ch_enter(int first)
 {
     if (first) {
-        s_orig = *(s_edit->kind == S_THEME ? theme_sel() : s_edit->field);
+        s_orig = *(s_edit->kind == S_THEME ? &g_cfg.theme : s_edit->field);
         if (s_edit->kind == S_LOOK) {    /* (the entry on, and all a preview can change) */
-            s_look0 = g_cfg.look, s_th0[0] = g_cfg.theme, s_th0[1] = g_cfg.retro_theme;
-            s_orig = (uint8_t)bundle_of(g_cfg.look, *theme_sel());
-            if (!s_orig)
-                s_orig = g_cfg.look ? 1u : 0u;
+            s_original_theme = g_cfg.theme;
+            s_orig = (uint8_t)bundle_of(g_cfg.theme);
         }
         s_preview = s_orig;
         nav_set_cursor(s_orig);
@@ -2283,12 +2247,12 @@ static void ch_act(int a, int i)
         look_pick(i);
         config_save_later();
     } else if (a == A_OPEN) {
-        *(s_edit->kind == S_THEME ? theme_sel() : s_edit->field) = (uint8_t)i;
+        *(s_edit->kind == S_THEME ? &g_cfg.theme : s_edit->field) = (uint8_t)i;
         if (s_edit->fn)
             s_edit->fn();
         config_save_later();
     } else if (a == A_CANCEL && s_edit->kind == S_LOOK) {
-        g_cfg.look = s_look0, g_cfg.theme = s_th0[0], g_cfg.retro_theme = s_th0[1];
+        g_cfg.theme = s_original_theme;
         look_set();
     } else if (a == A_CANCEL && s_edit->kind == S_THEME) {
         theme_apply();                    /* (s_orig: the setting is still it) */

@@ -48,9 +48,7 @@ typedef struct {
     char bt_name[33];
     uint8_t display;             /* the panel's pixel path: CFG_DISPLAY_AUTO or a PANEL_PATH_* */
     uint8_t theme;               /* theme/theme.h built-in index (theme=<name>, Classic by default) */
-    uint8_t retro_theme;         /* Look: Retro's own (retro_theme=<name>, LCD by default) */
-    char layout[2][24];          /* each Look's layout (docs/LAYOUTS.md): a GILB/LAYOUTS/ file's name,
-                                  * "" = Built-in (layout=, retro_layout=) */
+    char layout[24];          /* layout file name, empty for built-in */
     char eq_file[24];            /* eq_file=: the Headphone EQ's GILB/EQ/<name>.txt, without .txt */
     uint8_t hifi;                /* hifi=auto|off|verify: core B's FLAC LPC on the HIFI accelerator
                                   * (audio_shared.h AS_HIFI_*, docs/HIFI.md); written when not auto */
@@ -66,7 +64,6 @@ typedef struct {
     uint8_t clock;               /* clock=12|24|off: the time in the header (services/wallclock.h) */
     uint8_t grid;                /* album_grid=year|name: Library > Albums' cells, the cover and the year
                                   * (0), or its name too (1) (ui/nav.c nav_grid_draw) */
-    uint8_t look;                /* look=modern|retro: Retro is the LCD colours and its Now Playing (ui/retro.c) */
     uint8_t tab_motion;          /* tab_animation=off|on */
     uint8_t text_speed, anim_speed;  /* 0 slow, 1 normal, 2 fast */
     uint8_t scroll_motion, home_motion, char_motion, embedded_art;  /* BSI/SETTINGS.TXT */

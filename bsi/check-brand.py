@@ -28,6 +28,7 @@ def main():
         assert len(a.getcolors(65536)) > 1 and a.tobytes() == b.tobytes(), (source, box)
     assert ImageChops.difference(frame('still0'), frame('still1')).crop((6, 140, 260, 153)).getbbox()
     assert frame('on').crop((260, 54, 300, 128)).tobytes() != frame('off').crop((260, 54, 300, 128)).tobytes()
+    assert frame('modern').crop((0, 24, 320, 150)).tobytes() == frame('retro').crop((0, 24, 320, 150)).tobytes()
     sheet = Image.new('RGB', (648, 526), '#252525')
     for i, name in enumerate(('home', 'about', 'on', 'off', 'modern', 'retro')):
         im = frame(name)

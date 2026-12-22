@@ -616,8 +616,8 @@ static void list_draw(void)
                                              the grid's window, which must be the last to load) */
     ui_fill(0, L.y0, DISPLAY_W, h, t->background);
     if (!L.n) {
-        ui_text(g_cfg.look ? &font_px : &font_b13, 0, L.y0 + 50, DISPLAY_W, 1, "Nothing here",
-                g_cfg.look ? t->text : t->text_dim, L.y0, L.y0 + h - 1);
+        ui_text(&font_b13, 0, L.y0 + 50, DISPLAY_W, 1, "Nothing here",
+                t->text_dim, L.y0, L.y0 + h - 1);
         return;
     }
     for (int s = 0; s < L.nr && e->top + s < L.n; s++)
@@ -676,14 +676,14 @@ OVL_TEXT(viz) void nav_grid_draw(void)
     static const uint16_t hues[8] OVL_RODATA(viz) = { 0x7A7A, 0x2C70, 0xC287, 0x3B78, 0xAA2B, 0x5C65, 0xB3C3, 0x4AF5 };
     const theme_t *t = T;
     const ent_t *e = top();
-    int h = L.nr ? GRID_H : 0, r = g_cfg.look;   /* r: Look: Retro (PX, tinted covers, its scrollbar) */
+    int h = L.nr ? GRID_H : 0;
 
-    s_gtint = (uint8_t)(r || !strcmp(t->name, THEME_GOTHIC));
+    s_gtint = (uint8_t)(!strcmp(t->name, THEME_GOTHIC));
     for (int i = 0; s_gtint && i < 32; i++)
-        s_gpal[i] = ui_mix(t->text, t->background, r ? i * 8 + 4 : 251 - i * 8);
+        s_gpal[i] = ui_mix(t->text, t->background, 251 - i * 8);
     ui_fill(0, GRID_Y0, DISPLAY_W, GRID_H, t->background);
     if (!L.n) {
-        ui_text(r ? &font_px : &font_b13, 0, GRID_Y0 + 50, DISPLAY_W, 1, "Nothing here", t->text_dim, GRID_Y0,
+        ui_text(&font_b13, 0, GRID_Y0 + 50, DISPLAY_W, 1, "Nothing here", t->text_dim, GRID_Y0,
                 GRID_Y0 + h - 1);
         return;
     }
@@ -692,7 +692,7 @@ OVL_TEXT(viz) void nav_grid_draw(void)
         int x = (s & 1) * GRID_CW, y = GRID_Y0 + (s >> 1) * GRID_CH, sel = e->top + s == e->cur;
         int cy0 = y, cy1 = y + GRID_CH - 1, ty;
         text_line_t ln[2];
-        const font_t *fn = r && text_has_all(&font_px, c->t) ? &font_px : &font_b13, *fv = r ? &font_px : &font_b13;
+        const font_t *fn = &font_b13, *fv = &font_b13;
         int nl = text_wrap(fn, c->t, -1, 84, 2, ln);
         char b[100];
         const fs_ref_t *cv = &g_grid_cover[(e->top + s) & 3];
@@ -701,18 +701,15 @@ OVL_TEXT(viz) void nav_grid_draw(void)
             ui_sel(x + 2, y + 1, GRID_CW - 4, GRID_CH - 2, t->sel_bg);
         if ((cv->size == 56u * 56u * 2u || g_grid_art[(e->top + s) & 3].state == GRID_READY) &&
             g_grid_index[(e->top + s) & 3] == e->top + s) {
-            if (r && sel)                      /* (Retro: a tinted cover's frame on the cursor's cell) */
-                ui_frame_rect(x + 6, y + 6, 60, 60, t->sel_text);
             display_custom(x + 8, y + 8, x + 63, y + 63, grid_cover, (uint32_t)((e->top + s) & 3), 1);
         } else {                               /* no cover: the monogram tile, as Now Playing's */
             int k = (uint8_t)c->t[0], len = (k & 0xE0) == 0xC0 ? 2 : (k & 0xF0) == 0xE0 ? 3 : 1;
 
-            /* (Retro: one colour, inverted on the cursor's cell, which is that colour) */
-            ui_fill(x + 8, y + 8, 56, 56, r ? (sel ? t->sel_text : t->text) : s_gtint ? t->surface : hues[k & 7]);
+            ui_fill(x + 8, y + 8, 56, 56, s_gtint ? t->surface : hues[k & 7]);
             memcpy(b, c->t, (size_t)len);
             b[c->t[0] ? len : 0] = 0;
-            ui_text(r && len == 1 ? &font_px : &font_t17, x + 8, y + 42, 56, 1, b,
-                    r ? (sel ? t->sel_bg : t->background) : 0xFFFF, cy0, cy1);
+            ui_text(&font_t17, x + 8, y + 42, 56, 1, b,
+                    0xFFFF, cy0, cy1);
         }
         ty = g_cfg.grid ? y + 22 : y + 42;     /* (album_grid: year only, beside the cover's middle) */
         for (int i = 0; g_cfg.grid && i < nl; i++, ty += 16) {
@@ -730,13 +727,8 @@ OVL_TEXT(viz) void nav_grid_draw(void)
 
         th = th < 8 ? 8 : th;
         y = GRID_Y0 + 2 + (h - 4 - th) * (e->top / 2) / (rows - 2 > 0 ? rows - 2 : 1);
-        if (r) {                               /* (Retro's: outlined, as its lists') */
-            ui_frame_rect(313, GRID_Y0 + 1, 6, h - 2, t->text);
-            ui_fill(315, y, 2, th, t->text);
-        } else {
-            ui_fill(317, GRID_Y0 + 2, 1, h - 4, t->divider);
-            ui_fill(316, y, 3, th, t->scroll);
-        }
+        ui_fill(317, GRID_Y0 + 2, 1, h - 4, t->divider);
+        ui_fill(316, y, 3, th, t->scroll);
     }
 }
 

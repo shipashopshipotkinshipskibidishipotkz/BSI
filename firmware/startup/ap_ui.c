@@ -525,16 +525,13 @@ static void usb_session(void)
                                           * read again (a theme= naming one copied in this session finds it:
                                           * GILB's Land installs a bundle and selects it); the themes in use
                                           * found again by name (else the Look's first) */
-        char nm[2][THEME_NAME_MAX];
+        char nm[THEME_NAME_MAX];
 
         bsi_media_scan();
-        snprintf(nm[0], sizeof nm[0], "%s", theme_name_look(0, g_cfg.theme) ? theme_name_look(0, g_cfg.theme) : "");
-        snprintf(nm[1], sizeof nm[1], "%s", theme_name_look(1, g_cfg.retro_theme) ? theme_name_look(1, g_cfg.retro_theme) : "");
+        snprintf(nm, sizeof nm, "%s", theme_name(g_cfg.theme) ? theme_name(g_cfg.theme) : "");
         if (theme_relist() == 0) {
-            int i = theme_index_look(0, nm[0]), j = theme_index_look(1, nm[1]);
-
+            int i = theme_index(nm);
             g_cfg.theme = (uint8_t)(i < 0 ? 0 : i);
-            g_cfg.retro_theme = (uint8_t)(j < 0 ? 0 : j);
             theme_apply();               /* (a theme file the PC edited: its new colours) */
         }
     }
@@ -552,8 +549,7 @@ static void usb_session(void)
                                           * GILB.CFG: services/config.c), after the lists and GILB.CFG */
         theme_apply();
         config_save_later();
-        log_printf("cfg: GILB/LOOK.TXT applied: look %u, theme %u, retro theme %u", (unsigned)g_cfg.look,
-                   (unsigned)g_cfg.theme, (unsigned)g_cfg.retro_theme);
+        log_printf("cfg: GILB/LOOK.TXT applied: theme %u", (unsigned)g_cfg.theme);
     }
     s_pass_held = 1;                     /* (the session's time is not a slow pass of the loop) */
     while (keys_power())                 /* don't leak the exit press */

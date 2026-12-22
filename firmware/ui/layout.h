@@ -121,7 +121,7 @@ int ap_lay_scan(char (*names)[LAY_NAME], int max);   /* the Layout picker's list
 int ap_lay_load(void);                   /* the Look's layout parsed into g_lay / g_lrow, if g_lay_key says
                                           * it is not (ui/nav.c: before a list is drawn) */
 int ap_lay_screen(int id);               /* a screen's section (LS_*) parsed into g_lscr */
-const char *ap_lay_builtin(int look);    /* the Look's built-in layout (the layb overlay), NULL */
+const char *ap_lay_builtin(void);    /* the Look's built-in layout (the layb overlay), NULL */
 
 /* A screen drawn from its section (main memory: ui/nav.c): its words from words(element) (its field;
  * a screen's text's e.a: at= + 8), a bar's level v of lo..hi, its icon (NO_ICON: none) in icon_c,

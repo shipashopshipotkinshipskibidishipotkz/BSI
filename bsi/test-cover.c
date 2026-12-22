@@ -1,5 +1,6 @@
 /* Host harness for the firmware's actual filesystem-facing cover loader. */
 #include <assert.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include "ui/np_extra.h"
@@ -12,17 +13,108 @@ uint16_t g_np_cover[56 * 56];
 fs_ref_t g_np_cover_hi;
 uint32_t g_scratch[SCRATCH_WORDS];
 lib_status_t g_lib;
+uint8_t lib_sd_wrote;
+static uint8_t cache[6400];
+static char cache_name[48];
+static unsigned cache_size, writes, limit;
+static fs_file_t *const sd = (fs_file_t *)cache;
+extern uint8_t g_art_save;
+void cover_save(void);
+fs_file_t *fs_open_read(const char *p)
+{
+    assert(g_lib.mounted[1] && !strncmp(p,"/SD/GILB/ART1/",14));
+    return !strcmp(p,cache_name) ? sd : NULL;
+}
+fs_file_t *fs_open_write(const char *p)
+{
+    assert(g_lib.writable[1] && !g_lib.busy);
+    snprintf(cache_name,sizeof cache_name,"%s",p);
+    writes++;
+    return sd;
+}
+int fs_exists(const char *p) { return !strcmp(p,cache_name); }
+long fs_file_size(fs_file_t *f) { assert(f == sd); return cache_size; }
+long fs_write(fs_file_t *f, const void *b, unsigned long n)
+{
+    assert(f == sd && n <= sizeof cache);
+    if (limit && limit < n) n = limit;
+    memcpy(cache,b,n);
+    return cache_size = n;
+}
+int fs_mkdir(const char *p) { assert(g_lib.writable[1]); return 0; }
 static unsigned tick = 0xfffffff0u, calls, opened, opens, advance = 11;
 uint64_t time_us(void) { return (tick += advance); }
 static FILE *file;
 static unsigned scans;
 fs_file_t *fs_open_ref(const fs_ref_t *r) { assert(!opened); opened++; opens++; return (fs_file_t *)file; }
-int fs_close(fs_file_t *f) { assert(opened == 1); opened--; return 0; }
+int fs_close(fs_file_t *f) { if (f == sd) return 0; assert(opened == 1); opened--; return 0; }
 long fs_seek(fs_file_t *f, long off) { return fseek(file, off, SEEK_SET) ? -1 : off; }
-long fs_read(fs_file_t *f, void *b, unsigned long n) { return (long)fread(b, 1, n, file); }
+long fs_read(fs_file_t *f, void *b, unsigned long n)
+{
+    if (f == sd) {
+        unsigned offset = n == 28 ? 0 : 28;
+        assert(offset <= cache_size);
+        if (n > cache_size - offset) n = cache_size - offset;
+        memcpy(b, cache + offset, n);
+        return (long)n;
+    }
+    return (long)fread(b, 1, n, file);
+}
 int fs_scan_ref(const fs_ref_t *d, fs_scan_cb cb, void *u) { scans++; return 0; }
 int cover_load(const fs_ref_t *t);
 int cover_grid(grid_art_t *target);
+
+static void cache_test(fs_ref_t track, grid_art_t *target)
+{
+    uint16_t expected[56*56];
+    uint8_t pixels[GRID_SIDE*GRID_SIDE];
+    memcpy(expected, g_np_cover, sizeof expected);
+    memcpy(pixels, target->pixels, sizeof pixels);
+    cache_name[0] = 0;
+    writes = 0;
+    g_lib.mounted[1] = g_lib.writable[1] = 1;
+    target->state = GRID_READY;
+    assert(cover_grid(target) == -1);
+    while (cover_grid(target) < 0) {}
+    assert(g_art_save);
+    cover_save();
+    assert(writes == 1 && cache_size == 812);
+    memset(target->pixels, 0, sizeof pixels);
+    assert(cover_grid(target) == 1 && !memcmp(pixels,target->pixels,sizeof pixels));
+    assert(!g_art_save && cover_load(&track) == -1);
+    while (cover_load(&track) < 0) {}
+    cover_save();
+    assert(writes == 2 && cache_size == 6300);
+    track.clus++;
+    memset(g_np_cover, 0, sizeof expected);
+    assert(cover_load(&track) == 1 && !memcmp(expected,g_np_cover,sizeof expected));
+    memset(target->pixels, 0, sizeof pixels);
+    assert(cover_grid(target) == 1 && !memcmp(pixels,target->pixels,sizeof pixels));
+    assert(!g_art_save);
+    cache[500] ^= 1;
+    g_lib.writable[1] = 0;
+    assert(cover_load(&track) == -1);
+    while (cover_load(&track) < 0) {}
+    assert(!g_art_save && !memcmp(expected,g_np_cover,sizeof expected));
+    g_lib.writable[1] = 1;
+    while (cover_load(&track) < 0) {}
+    g_lib.changed++; /* card replaced before the deferred write */
+    cover_save();
+    assert(writes == 2);
+    while (cover_load(&track) < 0) {}
+    limit = 128;
+    cover_save();
+    limit = 0;
+    assert(writes == 3 && cover_load(&track) == -1);
+    while (cover_load(&track) < 0) {}
+    cover_save();
+    assert(writes == 4 && cover_load(&track) == 1);
+    cache[0] ^= 1;    /* unrelated file occupying the slot */
+    while (cover_load(&track) < 0) {}
+    cover_save();
+    assert(writes == 4 && !opened);
+    g_lib.mounted[1] = g_lib.writable[1] = 0;
+}
 
 int main(int argc, char **argv)
 {
@@ -99,6 +191,8 @@ int main(int argc, char **argv)
                     unsigned c = g_np_cover[2 * y * 56 + 2 * x];
                     assert(tile.pixels[y * GRID_SIDE + x] == ((c >> 8 & 224) | (c >> 6 & 28) | (c >> 3 & 3)));
                 }
+            if (strstr(argv[i], "song.") || strstr(argv[i], "png-RGB-1"))
+                cache_test(t, &tile);
             assert(fwrite(g_np_cover, sizeof g_np_cover, 1, stdout) == 1);
         }
         fclose(file);

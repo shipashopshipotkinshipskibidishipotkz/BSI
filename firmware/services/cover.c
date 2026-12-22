@@ -1,7 +1,9 @@
-/* Embedded art for Player, Home and the album grid. Bounded reads, no heap, no file writes.
+/* Embedded art for Player, Home and the album grid. Bounded reads, no heap.
  * One cooperative step after display work. The phase window can be overwritten
  * between calls, so keep cursors and entropy state in resident memory. */
 #include <stdint.h>
+#include <stdio.h>
+#include <stddef.h>
 #include <string.h>
 #include <strings.h>
 #include "ui/np_extra.h"
@@ -21,7 +23,7 @@ typedef struct { uint32_t pos, len; int front; } picture_t;
 static struct {
     fs_ref_t track;
     uint32_t generation, start, steps, reads;
-    int png;
+    int png, start_image;
     uint32_t pos, end, base, n;
     uint8_t buf[1024];
     int bad;
@@ -819,9 +821,122 @@ static int png(void)
 }
 
 
+/* Content-based SD cache. Sampling avoids reading the entire picture on a hit.
+ * 32 buckets of 32 files keep FAT directory walks and growth bounded. The
+ * file is private to this format, never the audio folder's RGB sidecar.
+ * The first 28 KiB of scratch is available before decode and after it ends. */
+#define ART_DIR "/SD/GILB/ART1"
+#define ART_MAGIC 0x31415342u   /* BSA1 */
+typedef struct {
+    uint32_t magic, length, sample[3], bytes, sum;
+} art_header_t;
+static art_header_t key;
+static char destination[36];
+static unsigned bucket;
+uint8_t g_art_save;
+extern uint8_t lib_sd_wrote;   /* lib_job.c syncs SD when storage is ready */
+
+static uint32_t checksum(uint32_t h, const void *data, unsigned n)
+{
+    const uint8_t *p = data;
+    while (n--)
+        h = (h ^ *p++) * 16777619u;
+    return h;
+}
+
+static int cache_lookup(const picture_t *pic)
+{
+    if (!g_lib.mounted[1] || !pic->len)
+        return 0;
+    unsigned n = pic->len < 256 ? pic->len : 256;
+    key.magic = ART_MAGIC;
+    key.length = pic->len;
+    for (unsigned i = 0; i < 3; i++) {
+        unsigned at = pic->pos + (pic->len - n) * i / 2;
+        if (!i || n < pic->len) {
+            if (at - in.base <= in.n && n <= in.n - (at - in.base))
+                memcpy(g_scratch, in.buf + (at - in.base), n);
+            else if (fs_seek(g_art_file, at) != (long)at || fs_read(g_art_file, g_scratch, n) != (long)n)
+                return 0;
+        }
+        key.sample[i] = checksum(2166136261u, g_scratch, n);
+    }
+    const unsigned id_len = offsetof(art_header_t, bytes);
+    uint32_t hash = checksum(2166136261u, &key, id_len);
+    unsigned slot = (hash ^ (hash >> 16)) & 1023;
+    bucket = slot >> 5;
+    snprintf(destination, sizeof destination, ART_DIR "/%02X/%02X.BIN", bucket, slot & 31);
+    fs_file_t *f = fs_open_read(destination);
+    if (!f) {
+        if (fs_exists(destination))
+            destination[0] = 0;   /* inaccessible file */
+        return 0;
+    }
+    art_header_t h;
+    long size = fs_file_size(f);
+    int ok = 0;
+    if (fs_read(f, &h, sizeof h) != sizeof h || h.magic != ART_MAGIC) {
+        destination[0] = 0;      /* never overwrite unrelated files */
+    } else if (!memcmp(&h, &key, id_len) &&
+               (h.bytes == sizeof s_cover || (tile && h.bytes == sizeof tile->pixels)) &&
+               size == (long)(sizeof h + h.bytes) && fs_read(f, g_scratch, h.bytes) == (long)h.bytes &&
+               checksum(hash, g_scratch, h.bytes) == h.sum) {
+        if (!tile)
+            memcpy(s_cover, g_scratch, sizeof s_cover);
+        else if (h.bytes == sizeof tile->pixels)
+            memcpy(tile->pixels, g_scratch, h.bytes);
+        else {
+            const uint8_t *raw = (const uint8_t *)g_scratch;
+            for (unsigned y = 0; y < COVER_W; y += 2)
+                for (unsigned x = 0; x < COVER_W; x += 2) {
+                    unsigned j = 2 * (y * COVER_W + x);
+                    store_pixel(x, y, (uint16_t)(raw[j] | raw[j + 1] << 8));
+                }
+        }
+        ok = 1;
+    }
+    fs_close(f);
+    if (ok)
+        destination[0] = 0;
+    return ok;
+}
+
+/* Called after the completed thumbnail has been presented. Only ever one
+ * pending write. No file handles survive this call, even on a short write. */
+void cover_save(void)
+{
+    if (!g_art_save)
+        return;
+    g_art_save = 0;
+    if (!g_lib.mounted[1] || !g_lib.writable[1] || g_lib.busy ||
+        in.generation != g_lib.changed || !g_cfg.embedded_art ||
+        (tile && (tile->state != GRID_READY || memcmp(&tile->track, &in.track, sizeof in.track))))
+        return;
+    char dir[28];
+    snprintf(dir, sizeof dir, ART_DIR "/%02X", bucket);
+    lib_sd_wrote = 1;
+    if ((!fs_exists("/SD/GILB") && fs_mkdir("/SD/GILB")) ||
+        (!fs_exists(ART_DIR) && fs_mkdir(ART_DIR)) || (!fs_exists(dir) && fs_mkdir(dir)))
+        return;
+    const void *pixels = tile ? (void *)tile->pixels : (void *)s_cover;
+    key.bytes = tile ? sizeof tile->pixels : sizeof s_cover;
+    key.sum = checksum(checksum(2166136261u, &key, offsetof(art_header_t, bytes)), pixels, key.bytes);
+    uint8_t *buf = (uint8_t *)g_scratch;
+    memcpy(buf, &key, sizeof key);
+    memcpy(buf + sizeof key, pixels, key.bytes);
+    fs_file_t *f = fs_open_write(destination);
+    if (f) {
+        /* fs_target switches the directory entry at close. An interrupted
+         * record fails the length/checksum checks on the next lookup. */
+        (void)fs_write(f, buf, sizeof key + key.bytes);
+        fs_close(f);
+    }
+}
+
 static int begin(const fs_ref_t *t)
 {
     picture_t pic = { 0 };
+    destination[0] = 0;
     if (t->size < 10 || t->size > 0x7fffffffu)
         return 0;
     g_art_file = fs_open_ref(t);
@@ -839,11 +954,18 @@ static int begin(const fs_ref_t *t)
         id3(&pic);
     else if (size32() == FOUR('f','t','y','p'))
         mp4(&pic);
+    in.start_image = 0;
     in.pos = pic.pos;
     in.end = pic.pos + pic.len;
     unsigned kind = pic.len ? byte_in() : 0;
     in.pos = pic.pos;
+    if (!in.bad && cache_lookup(&pic))
+        return 1;
     in.png = kind == 0x89;
+    if (g_lib.mounted[1] && (in.png || kind == 0xff)) {
+        in.start_image = 1;    /* give a cache miss its own pass before decoding */
+        return -1;
+    }
     return in.png ? png() : kind == 0xff ? jpeg() : 0;
 }
 
@@ -852,6 +974,7 @@ static int begin(const fs_ref_t *t)
 static int embedded(const fs_ref_t *t, grid_art_t *target)
 {
     int result;
+    g_art_save = 0;
     in.start = (uint32_t)time_us();
     in.reads = 0;
     if (g_art_file && (g_lib.busy || tile != target || in.generation != g_lib.changed ||
@@ -866,13 +989,18 @@ static int embedded(const fs_ref_t *t, grid_art_t *target)
         result = begin(t);
     else if (++in.steps >= MAX_STEPS)
         result = 0;
-    else if (in.png)
+    else if (in.start_image) {
+        in.start_image = 0;
+        result = in.png ? png() : jpeg();
+    } else if (in.png)
         result = work.png.canary == g_scratch[SCRATCH_WORDS - 1]
             ? inflate_png(&work.png) : 0;
     else
         result = scan();
     if (result == -1 && in.png)
         work.png.canary = g_scratch[SCRATCH_WORDS - 1];  /* lib_job.c's shared buffer canary */
+    if (result == 1 && destination[0] && g_lib.writable[1])
+        g_art_save = 1;
     if (result != -1 && g_art_file) {
         fs_close(g_art_file);
         g_art_file = NULL;
