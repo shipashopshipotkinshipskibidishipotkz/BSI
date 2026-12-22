@@ -1,16 +1,16 @@
-# BSI Gothic · 1.2.1-dev
+# BSI Gothic · 1.2.2-dev
 
-> **Gothic — тестовая тема.** Прошивка 1.2.1-dev выпущена для тестирования. Эту сборку ещё не проверяли на физическом плеере.
+> **Gothic — тестовая тема.** Прошивка 1.2.2-dev выпущена для тестирования. Эту сборку ещё не проверяли на физическом плеере.
 
-Основа — GILB v2026.12.09. В меню Gothic, Modern и Retro прошивка
+Основа — GILB v2026.12.09. В меню Gothic и Modern прошивка
 называется BSI. Версия и дата сборки доступны в Settings → System → About.
 USB-накопитель и последовательная консоль используют имя BSI, аудиорежим —
 BSI USB DAC. Метка существующего тома, USB VID/PID и серийные номера
 сохранены. Прошивка не переименовывает подключённые Bluetooth-наушники.
 
-[Полный архив 1.2.1-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.1-dev/BSI-1.2.1-dev-512M.zip) · [MINIV904.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.1-dev/MINIV904.IMG) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.1-dev/SHA256SUMS.txt) · [Предварительный релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.2.1-dev)
+[Полный архив 1.2.2-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.2-dev/BSI-1.2.2-dev-512M.zip) · [MINIV905.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.2-dev/MINIV905.IMG) · [HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.2-dev/HOME.BSM) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.2-dev/SHA256SUMS.txt) · [Предварительный релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.2.2-dev)
 
-Сборка 1.2.1-dev для 512 МБ использует `UPDATE_IMG=MINIV904.IMG`.
+Сборка 1.2.2-dev для 512 МБ использует `UPDATE_IMG=MINIV905.IMG`.
 В опубликованной 1.1.0 используется `MINIV902.IMG`.
 [Установка и подключение телефона](../README.md#phone) описаны в основном руководстве.
 Для совместимости оставлены GILB.TXT с прежним
@@ -22,7 +22,8 @@ BSI USB DAC. Метка существующего тома, USB VID/PID и се
 
 ## Обложки
 
-В 1.2.1-dev **Settings → Display → Embedded art** включает и отключает
+При наличии microSD миниатюры сохраняются в `GILB/ART1` на карте.
+**Settings → Display → Embedded art** включает и отключает
 чтение картинок из тегов. Положение Off сохраняется в `BSI/SETTINGS.TXT`
 как `embedded_art=off`. [Подробности и тесты](ARTWORK.md).
 
@@ -150,10 +151,11 @@ python bsi/media.py --character "clip.gif" --native-character
 Флаг `--native-character` для 1.1.0 использует центральный квадрат GIF
 и кодирует 92×92 вместо 46×46. В заголовке BSM1 такой CHAR.BSM имеет
 байт 6 равным единице. Старая прошивка его пропустит. Без флага остаётся
-прежний формат. Для сборки замка и собственного персонажа в каталоге
+прежний формат. Для сборки фона со Стокгольмским собором и собственного персонажа в каталоге
 `build/gothic/media-demo/BSI` выполните `python bsi/demo-media.py --character "clip.gif"`.
-Без аргумента генератор использует тестового персонажа. Для одного замка
-выполните `python bsi/nocturne.py`, результат в `build/gothic/nocturne/BSI`.
+Без аргумента генератор использует тестового персонажа. Для одного фона
+выполните `python bsi/nocturne.py`. Результат в `build/gothic/nocturne/BSI`.
+Анимация нарисована программно. [Фотографии башни для ориентира](https://sandinmysuitcase.com/walking-gamla-stan-stockholm/).
 
 | Файл | Как он используется |
 |---|---|
@@ -170,8 +172,9 @@ python bsi/media.py --character "clip.gif" --native-character
 
 ## Сборка и проверка
 
-В [релизной сборке](../README.md#build--сборка) используются Fusion Pixel
-12 px из BDF, DejaVu Serif Bold 12 px и RETRO.BIN. Для сборки подойдёт
+В [релизной сборке](../README.md#build) используются Fusion Pixel
+12 px из BDF, DejaVu Serif Bold 12 px и `RETRO.BIN`. Файл `RETRO.BIN` содержит
+кириллицу для пиксельного шрифта PX и сохранён для совместимости. Для сборки подойдёт
 собственная GIF-анимация. Ниже показан отдельный вариант для локальных
 проверок со шрифтами Windows и тестовым персонажем.
 
