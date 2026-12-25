@@ -1,4 +1,4 @@
-# BSI Gothic · 1.2.2-dev
+# BSI Gothic · 1.3.0-dev
 
 [Скачать прошивку и BSI Studio](../README.md#downloads) · [Установка](../README.md#install) · [Восстановление](RECOVERY-RU.md)
 
@@ -8,9 +8,9 @@ USB-накопитель и последовательная консоль ис
 BSI USB DAC. Метка существующего тома, USB VID/PID и серийные номера
 сохранены. Прошивка не переименовывает подключённые Bluetooth-наушники.
 
-[Полный архив 1.2.2-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.2-dev/BSI-1.2.2-dev-512M.zip) · [MINIV905.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.2-dev/MINIV905.IMG) · [HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.2-dev/HOME.BSM) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.2.2-dev/SHA256SUMS.txt) · [Предварительный релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.2.2-dev)
+[Полный архив 1.3.0-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.0-dev/BSI-1.3.0-dev-512M.zip) · [MINIV906.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.0-dev/MINIV906.IMG) · [HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.0-dev/HOME.BSM) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.0-dev/SHA256SUMS.txt) · [Предварительный релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.0-dev)
 
-Сборка 1.2.2-dev для 512 МБ использует `UPDATE_IMG=MINIV905.IMG`.
+Сборка 1.3.0-dev для 512 МБ использует `UPDATE_IMG=MINIV906.IMG`.
 В опубликованной 1.1.0 используется `MINIV902.IMG`.
 [Установка и подключение телефона](../README.md#phone) описаны в основном руководстве.
 Для совместимости оставлены GILB.TXT с прежним
@@ -28,8 +28,9 @@ BSI USB DAC. Метка существующего тома, USB VID/PID и се
 как `embedded_art=off`. [Подробности и тесты](ARTWORK.md).
 
 По умолчанию встроенная картинка имеет приоритет. Поддерживаются MP3 PIC/APIC,
-FLAC PICTURE и M4A covr с baseline JPEG до 2048 × 2048 или 8-битным PNG
-без чересстрочной развёртки до 1024 × 1024 (RGB, RGBA, оттенки серого).
+FLAC PICTURE, M4A covr, WAV и AIFF с ID3. Поддерживаются baseline JPEG до 2048 × 2048 и 8-битный PNG
+без чересстрочной развёртки до 1024 × 1024 (RGB, RGBA, палитра, серый с альфа-каналом или без него).
+Для progressive JPEG используется первый совместимый проход.
 Лимит картинки — 2 МиБ. Player и Home показывают миниатюру 56 × 56.
 В сетке альбомов видна миниатюра из первого трека, 28 × 28 RGB332.
 Во время индексации и при нехватке буфера звука загрузка откладывается.
@@ -132,6 +133,21 @@ anim_speed=slow
 Сценарий искусственно переключает сигнал нехватки аудиоданных на 1,75 с.
 Симулятор использует FFmpeg и виртуальный выход SDL. Измерения на самом
 плеере нужны отдельно.
+
+## Настройки Studio 2.0
+
+В [Studio](../README.md#studio) можно менять палитру, макеты, шрифты и работу экрана. Параметр `usb=mobile` в GILB.TXT включает Mobile DAC при подключении, `usb=ask` возвращает меню. Для [сравнения версий](PERFORMANCE.md) доступны тесты и замеры.
+
+Необязательный файл `BSI/STYLE.BIN` занимает 8 байт. Формат little-endian `<4sHBB`. Первые четыре байта — `BST1`, затем координата X (0–288), Y (0–138) и битовая маска. Значения по умолчанию — 58, 112 и 0. Повреждённые или неизвестные настройки игнорируются.
+
+| Бит | Эффект |
+|---|---|
+| 0 | Скрыть логотип поверх SPLASH.BSM |
+| 1 | Скрыть миниатюру на Home |
+| 2 | Сохранить цвет миниатюры |
+| 3 | Использовать GILB/PHOTOS/Gothic.RGB 320 × 170 RGB565LE вместо анимации. При отсутствии файла правильного размера используется HOME.BSM. |
+
+Положение персонажа задаётся координатами `cover` размером 92 в разделе `[np]`. Для цветной обложки трека удалите `tint=gray` в этом элементе или выберите «Цветная» в Studio.
 
 ## Фото и GIF
 
