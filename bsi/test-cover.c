@@ -45,7 +45,8 @@ int fs_mkdir(const char *p) { assert(g_lib.writable[1]); return 0; }
 static unsigned tick = 0xfffffff0u, calls, opened, opens, advance = 11;
 uint64_t time_us(void) { return (tick += advance); }
 static FILE *file;
-static unsigned scans;
+static unsigned scans, probes, marks;
+int fs_mark(fs_file_t *f) { assert(f != sd); marks++; return 0; }
 fs_file_t *fs_open_ref(const fs_ref_t *r) { assert(!opened); opened++; opens++; return (fs_file_t *)file; }
 int fs_close(fs_file_t *f) { if (f == sd) return 0; assert(opened == 1); opened--; return 0; }
 long fs_seek(fs_file_t *f, long off) { return fseek(file, off, SEEK_SET) ? -1 : off; }
@@ -58,11 +59,26 @@ long fs_read(fs_file_t *f, void *b, unsigned long n)
         memcpy(b, cache + offset, n);
         return (long)n;
     }
+    if (n == 1) probes++;
     return (long)fread(b, 1, n, file);
 }
 int fs_scan_ref(const fs_ref_t *d, fs_scan_cb cb, void *u) { scans++; return 0; }
 int cover_load(const fs_ref_t *t);
 int cover_grid(grid_art_t *target);
+
+/* Cache hits complete immediately except for explicit probes on the way
+ * to a trailing tag. Never silently accept a full decode on a warm cache. */
+static void cached(fs_ref_t *track, grid_art_t *target)
+{
+    unsigned before;
+    int ok;
+    do {
+        before = probes;
+        ok = target ? cover_grid(target) : cover_load(track);
+        assert(ok == 1 || (ok == -1 && probes == before + 1));
+    } while (ok < 0);
+    assert(!g_art_save && !opened);
+}
 
 static void cache_test(fs_ref_t track, grid_art_t *target)
 {
@@ -80,16 +96,19 @@ static void cache_test(fs_ref_t track, grid_art_t *target)
     cover_save();
     assert(writes == 1 && cache_size == 812);
     memset(target->pixels, 0, sizeof pixels);
-    assert(cover_grid(target) == 1 && !memcmp(pixels,target->pixels,sizeof pixels));
+    cached(&track, target);
+    assert(!memcmp(pixels,target->pixels,sizeof pixels));
     assert(!g_art_save && cover_load(&track) == -1);
     while (cover_load(&track) < 0) {}
     cover_save();
     assert(writes == 2 && cache_size == 6300);
     track.clus++;
     memset(g_np_cover, 0, sizeof expected);
-    assert(cover_load(&track) == 1 && !memcmp(expected,g_np_cover,sizeof expected));
+    cached(&track, NULL);
+    assert(!memcmp(expected,g_np_cover,sizeof expected));
     memset(target->pixels, 0, sizeof pixels);
-    assert(cover_grid(target) == 1 && !memcmp(pixels,target->pixels,sizeof pixels));
+    cached(&track, target);
+    assert(!memcmp(pixels,target->pixels,sizeof pixels));
     assert(!g_art_save);
     cache[500] ^= 1;
     g_lib.writable[1] = 0;
@@ -108,7 +127,8 @@ static void cache_test(fs_ref_t track, grid_art_t *target)
     assert(writes == 3 && cover_load(&track) == -1);
     while (cover_load(&track) < 0) {}
     cover_save();
-    assert(writes == 4 && cover_load(&track) == 1);
+    cached(&track, NULL);
+    assert(writes == 4);
     cache[0] ^= 1;    /* unrelated file occupying the slot */
     while (cover_load(&track) < 0) {}
     cover_save();
@@ -123,7 +143,22 @@ int main(int argc, char **argv)
         assert(file);
         fseek(file, 0, SEEK_END);
         fs_ref_t t = { .size = (uint32_t)ftell(file) };
-        scans = 0;
+        /* Verify desktop-generated files with the unmodified device lookup path. */
+        const char *entry = getenv("BSI_STUDIO_ENTRY");
+        if (entry) {
+            FILE *bin = fopen(entry, "rb");
+            assert(bin);
+            cache_size = fread(cache, 1, sizeof cache, bin);
+            fclose(bin);
+            assert(cache_size == 6300);
+            snprintf(cache_name, sizeof cache_name, "/SD/%s", entry);
+            g_lib.mounted[1] = 1;
+            cached(&t, NULL);
+            assert(!memcmp(g_np_cover, cache + 28, sizeof g_np_cover));
+            fclose(file);
+            continue;
+        }
+        scans = probes = marks = 0;
         g_np_cover_hi.size = 25088;
         memset(g_scratch, 0x42, sizeof g_scratch);
         if (strstr(argv[i], "png-")) {
@@ -165,7 +200,9 @@ int main(int argc, char **argv)
         int ok;
         calls = 0;
         do {
+            unsigned before = probes;
             ok = cover_load(&t);
+            assert(probes - before <= 1);
             assert(++calls <= 400 && opened == (ok < 0));
         } while (ok < 0);
         for (unsigned k = 28672 / 4; k < SCRATCH_WORDS; k++)
@@ -173,6 +210,8 @@ int main(int argc, char **argv)
         assert(!g_np_cover_hi.size && scans == (unsigned)!ok);
         if (strstr(argv[i], "bad-")) {
             assert(!ok);
+            if (strstr(argv[i], "no-tag"))
+                assert(!probes);
         } else if (!strstr(argv[i], "mut-")) {
             if (!ok) {
                 fprintf(stderr, "missing artwork in %s\n", argv[i]);
@@ -193,6 +232,8 @@ int main(int argc, char **argv)
                 }
             if (strstr(argv[i], "song.") || strstr(argv[i], "png-RGB-1"))
                 cache_test(t, &tile);
+            if (strstr(argv[i], "far-song."))
+                assert(probes && marks);
             assert(fwrite(g_np_cover, sizeof g_np_cover, 1, stdout) == 1);
         }
         fclose(file);

@@ -92,16 +92,18 @@ static const char *idle_words(const lay_el_t *e, char *b, int cap)
     return b;
 }
 
-enum { RECENT_X = 58, RECENT_Y = 112, RECENT_SIZE = 32, COVER_SOURCE_SIZE = 56 };
+enum { RECENT_SIZE = BSI_RECENT_SIZE, COVER_SOURCE_SIZE = 56 };
 
 static void recent_cover_band(const display_band_t *b)
 {
     for (int y = b->ya; y <= b->yb; y++) {
         uint16_t *d = b->band + (y - b->band_y) * DISPLAY_W;
-        const uint16_t *s = g_np_cover + (y - RECENT_Y) * COVER_SOURCE_SIZE / RECENT_SIZE * COVER_SOURCE_SIZE;
+        const uint16_t *s = g_np_cover + (y - b->y0) * COVER_SOURCE_SIZE / RECENT_SIZE * COVER_SOURCE_SIZE;
 
-        for (int x = b->cx0; x <= b->cx1; x++)
-            d[x] = display_gray(s[(x - RECENT_X) * COVER_SOURCE_SIZE / RECENT_SIZE]);
+        for (int x = b->cx0; x <= b->cx1; x++) {
+            uint16_t p = s[(x - b->x0) * COVER_SOURCE_SIZE / RECENT_SIZE];
+            d[x] = (g_bsi_style.flags & BSI_COLOR_RECENT) ? p : display_gray(p);
+        }
     }
 }
 
@@ -144,7 +146,7 @@ void idle_draw(void)
     static long s_logged = -2;            /* (what the log said last: a line only when it changes) */
     int gothic = !strcmp(t->name, THEME_GOTHIC);
 
-    if (gothic && bsi_media_draw(BSI_HOME, bsi_media_frame(BSI_HOME), 0, 0))
+    if (gothic && !(g_bsi_style.flags & BSI_PHOTO) && bsi_media_draw(BSI_HOME, bsi_media_frame(BSI_HOME), 0, 0))
         goto layout;
     photo_path(path, sizeof path);
     if ((f = fs_open_read(path))) {       /* (the band op stays queued until the flush: ui/nav.c draws
@@ -153,6 +155,10 @@ void idle_draw(void)
         if (size == (long)SPLASH_BYTES)
             display_custom(0, 0, DISPLAY_W - 1, DISPLAY_H - 1, photo_band, 0, 1);
         fs_close(f);
+    }
+    if (gothic && size != (long)SPLASH_BYTES && (g_bsi_style.flags & BSI_PHOTO)) {
+        g_bsi_style.flags &= ~BSI_PHOTO;
+        bsi_media_draw(BSI_HOME, bsi_media_frame(BSI_HOME), 0, 0);
     }
     if (size != s_logged) {               /* (Nya's 512 MB player, 2026-12-02: no photo, and no way to tell why) */
         s_logged = size;
@@ -170,12 +176,13 @@ layout:
             ui_icon(ICON_BT, 205, 8, t->accent);
         if (battery->vbus && !battery->full)
             ui_icon(ICON_CHARGE, 222, 8, t->accent);
-        if (g_np.title[0]) {
+        if (g_np.title[0] && !(g_bsi_style.flags & BSI_NO_RECENT)) {
+            int rx = g_bsi_style.x, ry = g_bsi_style.y;
             if (g_np.cover & 1)
-                display_custom(RECENT_X, RECENT_Y, RECENT_X + RECENT_SIZE - 1, RECENT_Y + RECENT_SIZE - 1,
+                display_custom(rx, ry, rx + RECENT_SIZE - 1, ry + RECENT_SIZE - 1,
                                recent_cover_band, 0, 1);
             else
-                ui_icon(ICON_NOTE, RECENT_X + 10, RECENT_Y + 10, t->accent);
+                ui_icon(ICON_NOTE, rx + 10, ry + 10, t->accent);
         }
     }
     {                                     /* its seven-segment texts (Ghost's clock), the unlit ones in surface */

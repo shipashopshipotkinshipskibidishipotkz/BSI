@@ -304,10 +304,12 @@ static int media_splash(void)
             display_clear(0x0000);
             if (!bsi_media_draw(BSI_SPLASH, frame, 0, 0))
                 return -1;
-            display_fill_rect(103, 60, 216, 109, 0x0841);
-            display_hline(103, 216, 60, 0xCE59);
-            display_hline(103, 216, 109, 0xCE59);
-            splash_text(&font_d28, 94, BSI_NAME, sizeof BSI_NAME - 1, 0xFFFF);
+            if (!(g_bsi_style.flags & BSI_NO_LOGO)) {
+                display_fill_rect(103, 60, 216, 109, 0x0841);
+                display_hline(103, 216, 60, 0xCE59);
+                display_hline(103, 216, 109, 0xCE59);
+                splash_text(&font_d28, 94, BSI_NAME, sizeof BSI_NAME - 1, 0xFFFF);
+            }
             display_flush_rows(0, DISPLAY_H - 1);
             if (!bsi_media_count(BSI_SPLASH))
                 return -1;

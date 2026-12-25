@@ -34,6 +34,7 @@ uint64_t time_us(void)
 }
 fs_file_t *fs_open_ref(const fs_ref_t *r) { return (fs_file_t *)data; }
 int fs_close(fs_file_t *f) { return 0; }
+int fs_mark(fs_file_t *f) { return 0; }
 long fs_seek(fs_file_t *f, long off) { assert(off >= 0 && off <= length); return pos = off; }
 long fs_read(fs_file_t *f, void *b, unsigned long n)
 {

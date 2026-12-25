@@ -46,7 +46,7 @@ void ap_bg_sync(void);
 void bt_app_init(void);
 void bt_app_tick(void);
 void bt_app_external(int streaming);
-void ap_usb_dac(void);                /* ap_ovl.c: the USB DAC overlay's gate */
+void ap_usb_dac(void), ap_mobile_dac(void);  /* ap_ovl.c: the USB DAC overlay's gates */
 #include "services/lib.h"              /* the library's gates (ap_ovl.c) */
 #include "services/ovl.h"              /* OVL_TEXT: functions in overlays */
 /* the card's block writer: drivers' sd_write when there is one (else the card stays read-only) */
@@ -1003,6 +1003,7 @@ OVL_TEXT(usbdac) void usb_dac_session(int mobile)   /* in the USB DAC overlay (s
     usb_out_off();
     player_stop();
     save_state("usb dac");
+    power_activity();                     /* automatic cable connection can wake a long-idle screen */
     power_screen(1);
     while (keys_power())                 /* the press that got us here (or switched us on) */
         cpu_wait_tick();
@@ -1093,18 +1094,20 @@ static void usb_wake(void)
 }
 
 static int s_cable_q;                    /* the cable question is up: the answer comes from the UI */
-static int s_cable_answer;               /* ap_cable_choice(): 1 + the choice */
+static int s_cable_answer;               /* ap_cable_choice(): CFG_USB_*; 0 = pending */
 static int s_cable_charge;               /* the last cable's mode was charge only */
 static uint32_t s_cable_out_ms;          /* when the cable last came out (0: not lately) */
 #define CABLE_BACK_MS 3000u              /* a cable back within this: the same plug, not asked again */
 
-/* The mode for a cable: 0 USB disk, 1 USB DAC, 2 charge only. */
+/* Use the same CFG_USB_* values for Ask and automatic connections. */
 static void cable_mode(int c)
 {
-    s_cable_charge = c == 2;
-    if (c == 1 && usb_cable()) {
-        ap_usb_dac();                    /* (an overlay: through its gate, startup/ap_ovl.c) */
-    } else if (c == 0) {
+    s_cable_charge = c == CFG_USB_CHARGE;
+    if (c == CFG_USB_DAC && usb_cable()) {
+        ap_usb_dac();
+    } else if (c == CFG_USB_MOBILE && usb_cable()) {
+        ap_mobile_dac();
+    } else if (c == CFG_USB_DISK) {
         power_screen(1);
         usb_session();
     }
@@ -1113,21 +1116,20 @@ static void cable_mode(int c)
 
 void ap_cable_choice(int c)
 {
-    s_cable_answer = 1 + c;
+    s_cable_answer = c;
 }
 
 /* 1: the question is up (a screen: the music and the UI go on; its answer: ap_cable_choice()). */
 static int cable_connected(void)
 {
-    log_printf("usb: cable in (%s)", g_cfg.usb == CFG_USB_ASK ? "ask" : g_cfg.usb == CFG_USB_DISK ? "disk" :
-               g_cfg.usb == CFG_USB_DAC ? "dac" : "charge");
+    log_printf("usb: cable in (mode %u)", (unsigned)g_cfg.usb);
     /* Some phone chargers switch off when the player draws next to nothing (a full battery) and try
      * again a second later: the question came up and went every second (a tester's video and log,
      * 2026-12-04: in 0.65 s, out 0.5 s, over and over). Power back that soon on charge: charge, unasked. */
     if (g_cfg.usb == CFG_USB_ASK && s_cable_charge && s_cable_out_ms &&
         time_ms() - s_cable_out_ms < CABLE_BACK_MS) {
         log_printf("usb: back within %u ms: charge, as before", (unsigned)(time_ms() - s_cable_out_ms));
-        cable_mode(2);
+        cable_mode(CFG_USB_CHARGE);
         return 0;
     }
     if (g_cfg.usb == CFG_USB_ASK) {
@@ -1139,7 +1141,7 @@ static int cable_connected(void)
         nav_push(&pg_cable, 0);
         return 1;
     }
-    cable_mode(g_cfg.usb == CFG_USB_DISK ? 0 : g_cfg.usb == CFG_USB_DAC ? 1 : 2);
+    cable_mode(g_cfg.usb);
     return 0;
 }
 
@@ -1645,7 +1647,7 @@ void ap_ui_loop(void)
         s_cable_seen |= cable;
         s_cable = cable;
         if (s_cable_answer) {            /* the cable question answered */
-            int c = s_cable_answer - 1;
+            int c = s_cable_answer;
 
             s_cable_answer = 0;
             s_cable_q = 0;

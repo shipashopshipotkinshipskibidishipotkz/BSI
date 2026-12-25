@@ -727,8 +727,7 @@ static void draw_cover(const lay_el_t *e)
         for (int i = 0; C.tint && i < 32; i++)
             C.pal[i] = ui_mix(t->text, t->background, e->flags & LG_ALT ? 251 - i * 8 : i * 8 + 4);
         display_custom(e->x, e->y, e->x + s - 1, e->y + s - 1, cover_band, 0, 1);
-    } else if (e->x == BSI_CHARACTER_X && e->y == BSI_CHARACTER_Y && s == BSI_CHARACTER_SIZE &&
-               !strcmp(t->name, THEME_GOTHIC)) {
+    } else if (s == BSI_CHARACTER_SIZE && !strcmp(t->name, THEME_GOTHIC)) {
         unsigned frame = bsi_media_frame(BSI_CHARACTER);
 
         ui_fill(e->x, e->y, s, s, t->background);

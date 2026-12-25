@@ -4,6 +4,7 @@
 
 #include "bsi_media.h"
 #include "ui.h"
+#include "layout.h"
 #include "audio/audio.h"
 #include "drivers/clock.h"
 #include "drivers/display.h"
@@ -20,6 +21,23 @@ static uint8_t native_char;
 static uint8_t failed;
 static uint32_t last;
 static int8_t previous = -1;
+bsi_style_t g_bsi_style;
+
+/* BST1 + little-endian X, Y, flags. Read only on mount, never on a frame tick. */
+static void scan_style(void)
+{
+    fs_file_t *f = fs_open_read("/Internal/BSI/STYLE.BIN");
+    g_bsi_style = (bsi_style_t){ 58, 112, 0 };
+    if (f) {
+        struct { char magic[4]; bsi_style_t style; } h;
+        _Static_assert(sizeof h == 8, "BST1");
+        if (fs_file_size(f) == sizeof h && fs_read(f, &h, sizeof h) == sizeof h &&
+            !memcmp(h.magic, "BST1", 4) && h.style.flags < 16 &&
+            h.style.x <= DISPLAY_W - BSI_RECENT_SIZE && h.style.y <= DISPLAY_H - BSI_RECENT_SIZE)
+            g_bsi_style = h.style;
+        fs_close(f);
+    }
+}
 
 static int pitch(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE / 4 : PANEL_PITCH; }
 static int height(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE : DISPLAY_H; }
@@ -31,6 +49,7 @@ static unsigned frame_bytes(int slot)
 
 void bsi_media_scan(void)
 {
+    scan_style();
     failed = 0;
     native_char = 0;
     for (int slot = BSI_SPLASH; slot <= BSI_CHARACTER; slot++) {
@@ -124,7 +143,10 @@ void bsi_media_tick(int slot, int playing)
         if (slot == BSI_HOME)
             ui_invalidate_all();
         else
-            ui_invalidate(BSI_CHARACTER_X, BSI_CHARACTER_Y, BSI_CHARACTER_X + BSI_CHARACTER_SIZE - 1,
-                          BSI_CHARACTER_Y + BSI_CHARACTER_SIZE - 1);
+            for (int i = 0; i < g_lay_n; ++i) {
+                const lay_el_t *e = &g_lay[i];
+                if (e->kind == LK_COVER && e->w == BSI_CHARACTER_SIZE)
+                    ui_invalidate(e->x, e->y, e->x + e->w - 1, e->y + e->w - 1);
+            }
     }
 }

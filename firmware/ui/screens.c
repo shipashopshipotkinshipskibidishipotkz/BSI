@@ -1324,7 +1324,7 @@ OVL_TEXT(usbdac) static void dac_lines(char *a, char *b, int cap)
     const usb_uac_status_t *u = &g_uac;
 
     if (!u->configured)
-        snprintf(a, (unsigned)cap, "%s", g_uac_mobile ? "Connect phone via USB-C" : "waiting for the host");
+        snprintf(a, (unsigned)cap, "%s", g_uac_mobile ? "Unlock phone / USB-C" : "waiting for the host");
     else if (!u->bits)
         snprintf(a, (unsigned)cap, "%s speed, idle", u->high_speed ? "high" : "full");
     else
@@ -1945,7 +1945,7 @@ static const char *const n_auto[] = { "5 min", "15 min", "30 min", "Never" };
 static const char *const n_speed[] = { "Slow", "Normal", "Fast" };
 static const char *const n_offon[] = { "Off", "On" };
 static const char *const n_cpu[] = { "Auto", "Max" };
-static const char *const n_usb[] = { "Ask", "USB disk", "USB DAC", "Charge only" };
+static const char *const n_usb[CFG_USB_COUNT] = { "Ask", "USB disk", "USB DAC", "Charge only", "Mobile DAC" };
 static const char *const n_vbus[] = { "Port", "GPIO2.1" };
 static const char *const n_dacp[] = { "Battery", "Charge", "Power only" };
 static void apply_dacp(void)          /* boards whose charging cannot be switched off (the 8 GB, one of the
@@ -2011,7 +2011,7 @@ static const set_t g_usb[] = {
     { ICON_USB, S_CABLE, .label = "USB disk", .fn = ap_usb_disk },
     { ICON_DAC, S_CABLE, .label = "USB DAC", .fn = ap_usb_dac },
     { ICON_DAC, S_DO, .label = "Mobile DAC", .fn = ap_mobile_dac },
-    { ICON_USB, S_CHOICE, { 4 }, CFG_USB_ASK, "On cable connect", &g_cfg.usb, { n_usb } },
+    { ICON_USB, S_CHOICE, { CFG_USB_COUNT }, CFG_USB_ASK, "On cable connect", &g_cfg.usb, { n_usb } },
     { ICON_USBC, S_CYCLE, { 2 }, 0, "USB-C earphones", &g_cfg.usb_out, { n_offon } },
     { ICON_USBC, S_CYCLE, { 2 }, 0, "USB-C power", &g_cfg.usb_vbus, { n_vbus } },
     { ICON_CHARGE, S_CYCLE, { 3 }, CFG_DAC_BATTERY, "DAC power", &g_cfg.dac_charge, { n_dacp }, apply_dacp },
@@ -2083,7 +2083,7 @@ static const char *set_value(const set_t *s, char *b, int cap)
     if (s->open == &pg_set && s->arg == G_DISPLAY)
         return theme_name(g_cfg.theme);
     if (s->open == &pg_set && s->arg == G_USB)
-        return n_usb[g_cfg.usb & 3u];
+        return n_usb[g_cfg.usb % CFG_USB_COUNT];
     if (s->open == &pg_set && s->arg == G_POWER) {
         snprintf(b, (unsigned)cap, "%u %%", power_battery()->pct10 / 10u);
         return b;
@@ -2386,20 +2386,21 @@ void q_prompt(int icon, uint16_t c, const char *l1, const char *l2)
 static uint32_t s_q_t0;
 static int s_q_left;
 
-static int cq_count(void) { return 3; }
+/* Ask omits the Ask entry itself. Preserve the existing default and button order. */
+enum { CQ_SAFE = CFG_USB_CHARGE - 1 };
+static int cq_count(void) { return CFG_USB_COUNT - 1; }
 static void cq_row(int i, row_t *r)
 {
-    static const char *const l[3][2] = { { "USB disk", "computer sees the files" },
-                                         { "USB DAC", "play from the computer" }, { "Charge only", "" } };
-    static const uint8_t ic[3] = { ICON_USB, ICON_DAC, ICON_CHARGE };
+    static const char *const hints[] = { "browse files", "computer audio", "", "phone audio" };
+    static const uint8_t ic[] = { ICON_USB, ICON_DAC, ICON_CHARGE, ICON_DAC };
 
     r->id = (uint16_t)i;
     r->icon = ic[i];
-    snprintf(r->text, sizeof r->text, "%s", l[i][0]);
-    if (i == 2)
+    snprintf(r->text, sizeof r->text, "%s", n_usb[i + 1]);
+    if (i == CQ_SAFE)
         snprintf(r->value, sizeof r->value, "keep playing  %d s", s_q_left);
     else
-        snprintf(r->value, sizeof r->value, "%s", l[i][1]);
+        snprintf(r->value, sizeof r->value, "%s", hints[i]);
 }
 static void cq_draw(void) { q_prompt(ICON_USB, T->accent, "Cable connected", "What should the player do?"); }
 static void cq_enter(int first)
@@ -2407,29 +2408,29 @@ static void cq_enter(int first)
     if (first) {
         s_q_t0 = time_ms();
         s_q_left = 10;
-        nav_set_cursor(2);                /* the safe choice */
+        nav_set_cursor(CQ_SAFE);
     }
 }
 static void cq_choose(int c)
 {
-    log_printf("usb: cable question: %s", c == 0 ? "disk" : c == 1 ? "dac" : "charge");
+    log_printf("usb: cable question: %s", n_usb[c + 1]);
     nav_pop();
-    ap_cable_choice(c);
+    ap_cable_choice(c + 1);
 }
 static void cq_tick(void)
 {
     int left = 10 - (int)((time_ms() - s_q_t0) / 1000u);
 
     if (!ap_cable()) {
-        cq_choose(2);
+        cq_choose(CQ_SAFE);
         return;
     }
     if (left != s_q_left) {
         s_q_left = left;
         if (left <= 0)
-            cq_choose(2);                 /* 10 s: charge only */
+            cq_choose(CQ_SAFE);            /* 10 s: charge only */
         else
-            list_row_changed(2);
+            list_row_changed(CQ_SAFE);
     }
 }
 static void cq_act(int a, int i)
@@ -2437,7 +2438,7 @@ static void cq_act(int a, int i)
     if (a == A_OPEN)
         cq_choose(i);
     else if (a == A_SAFE)
-        cq_choose(2);
+        cq_choose(CQ_SAFE);
 }
 static const char *cq_verb(int i, int hold) { return hold ? "" : "CHARGE"; }
 const page_t pg_cable = {

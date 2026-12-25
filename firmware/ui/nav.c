@@ -1123,7 +1123,7 @@ void nav_tick(void)
     p = nav_top();
     if (!g_gothic_motion && !strcmp(T->name, THEME_GOTHIC)) {
         if (g_idle)
-            bsi_media_tick(BSI_HOME, g_cfg.home_motion);
+            bsi_media_tick(BSI_HOME, g_cfg.home_motion && !(g_bsi_style.flags & BSI_PHOTO));
         else if (p == &pg_np && g_np.seq && !ap_npx_view()) {
             /* The 40 ms model cadence would cap the fast preset at normal speed. */
             np_scroll_tick(now);

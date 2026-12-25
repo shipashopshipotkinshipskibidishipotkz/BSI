@@ -50,6 +50,24 @@ with TemporaryDirectory() as tmp:
         check('ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', '-i', d/'front.jpg',
               '-map', '0:a', '-map', '1:v', '-c:v', 'copy', '-disposition:v', 'attached_pic', d/f'song.{ext}')
         expected.append((f'song.{ext}', im))
+    # M4A moov at EOF after a large mdat. Also exercise padded RIFF and
+    # big-endian AIFF ID3 chunks, including the SD cache on a repeated read.
+    def atom(key, data):
+        return be(len(data)+8) + key + data
+    body = atom(b'data', bytes(8)+jpg)
+    for key in (b'covr', b'ilst', b'meta', b'udta', b'moov'):
+        body = atom(key, (bytes(4) if key == b'meta' else b'') + body)
+    payload = bytes(1024 * 1024)
+    fixture('far-song.m4a', atom(b'ftyp', b'M4A ') + atom(b'mdat', payload) + body, im)
+    for form, kind, order in [(b'RIFF', b'WAVE', 'little'), (b'FORM', b'AIFF', 'big')]:
+        def chunk(key, data):
+            return key + len(data).to_bytes(4, order) + data + bytes(len(data)%2)
+        main = kind + chunk(b'JUNK', b'a') + chunk(b'data' if kind == b'WAVE' else b'SSND', payload)
+        fixture('bad-no-tag-' + kind.decode(), chunk(form, main))
+        fixture('far-song.' + kind.decode(), chunk(form, main + chunk(b'id3 ', tag(frame(jpg)))), im)
+        fixture('bad-short-' + kind.decode(), chunk(form, kind+chunk(b'ID3 ', b'ID3')))
+    body = frame(jpg, 4)[10:]
+    fixture('dli', tag(b'APIC' + sync(len(body)+4) + b'\x00\x01' + sync(len(body)) + body, 4), im)
     im.save(d/'source.png')
     check('ffmpeg', '-loglevel', 'error', '-i', d/'source.png', '-frames:v', '1', d/'ffmpeg.jpg')
     fixture('ffmpeg', tag(frame((d/'ffmpeg.jpg').read_bytes())), im)
@@ -60,12 +78,15 @@ with TemporaryDirectory() as tmp:
     for sub in range(3):
         fixture(f'sub{sub}', tag(frame(jpeg(im, subsampling=sub, optimize=True))), im)
     fixture('gray', tag(frame(jpeg(im.convert('L')))), im.convert('L').convert('RGB'))
-    for mode in ('RGB', 'RGBA', 'L'):
+    for mode in ('RGB', 'RGBA', 'LA', 'P', 'L'):
         for level in (0, 1, 9):
             png = BytesIO()
-            sample = im.convert(mode)
+            # Keep indices inside the 16 KiB verbatim DEFLATE window.
+            sample = im.resize((120, 120)).quantize(256, dither=Image.Dither.NONE) if mode == 'P' else im.convert(mode)
             sample.save(png, 'PNG', compress_level=level)
             fixture(f'png-{mode}-{level}', tag(frame(png.getvalue())), sample.convert('RGB'))
+            if mode == 'P':
+                indexed = png.getvalue()
     # Randomly change compressed bytes without changing the container length.
     rng = random.Random(72)
     for i in range(60):
@@ -73,7 +94,11 @@ with TemporaryDirectory() as tmp:
         buf[rng.randrange(35, len(buf))] ^= 0x81
         fixture(f'mut-z{i}', tag(frame(buf)))
     fixture('bad-png', tag(frame(png.getvalue()[:-50])))
-    fixture('bad-progressive', tag(frame(jpeg(im, progressive=True))))
+    for sub in range(3):
+        fixture(f'progressive{sub}', tag(frame(jpeg(im, progressive=True, subsampling=sub))), im)
+    fixture('progressive-gray', tag(frame(jpeg(im.convert('L'), progressive=True))), im.convert('L').convert('RGB'))
+    fixture('bad-progressive', tag(frame(jpeg(im, progressive=True)[:360])))
+    fixture('bad-palette', tag(frame(indexed.replace(b'PLTE', b'junk', 1))))
     fixture('bad-huge', tag(frame(jpeg(Image.new('RGB', (2049, 20))))))
     fixture('bad-truncated', tag(frame(jpg[:-50])))
     fixture('bad-short', tag(frame(jpg))[:50])

@@ -23,16 +23,18 @@ typedef struct { uint32_t pos, len; int front; } picture_t;
 static struct {
     fs_ref_t track;
     uint32_t generation, start, steps, reads;
-    int png, start_image;
+    int png, phase;
     uint32_t pos, end, base, n;
     uint8_t buf[1024];
     int bad;
 } in;
+enum { DECODING, METADATA, START_IMAGE };
 
 /* time_us is independent of the 10 ms scheduler tick. Check between coded
  * units too, since a flat picture can expand from very little input. */
 #define SLICE_US 2000u
 #define MAX_STEPS 400u
+#define SEEK_STEP 262144u
 fs_file_t *g_art_file;
 static int due(void)
 {
@@ -51,7 +53,7 @@ static unsigned byte_in(void)
             n = sizeof in.buf;
         /* Do not walk a long FAT chain to reach a distant metadata atom.
          * Allow a coded unit already in progress to cross a sector boundary. */
-        if (in.pos > in.base + in.n + 262144u || ++in.reads > 6 ||
+        if (in.pos > in.base + in.n + SEEK_STEP || ++in.reads > 6 ||
             (uint32_t)time_us() - in.start >= SLICE_US * 2 ||
             fs_seek(g_art_file, (long)in.pos) != (long)in.pos ||
             fs_read(g_art_file, in.buf, n) != (long)n) {
@@ -108,7 +110,8 @@ static int terminated(unsigned width, uint32_t stop)
 
 static void id3(picture_t *pic)
 {
-    in.pos = 3;
+    if (in.end - in.pos < 10 || number(3, 0) != FOUR(0,'I','D','3'))
+        return;
     unsigned v = byte_in();
     byte_in();
     unsigned flags = byte_in();
@@ -128,8 +131,13 @@ static void id3(picture_t *pic)
         if (!id || !n || in.bad || n > in.end - in.pos)
             break;
         uint32_t stop = in.pos + n;
-        if (n >= 6 && !(opts & 255) &&
+        if (n >= 6 && !(opts & (v == 4 ? 254u : 255u)) &&
             id == (v == 2 ? FOUR(0,'P','I','C') : FOUR('A','P','I','C'))) {
+            /* An uncompressed ID3v2.4 frame may carry a data length indicator. */
+            if ((opts & 1) && (n < 10 || number(4, 1) != n - 4)) {
+                in.pos = stop;
+                continue;
+            }
             unsigned enc = byte_in();
             if ((v == 2 ? skip(3) : terminated(1, stop)) && in.pos < stop && enc <= 3) {
                 unsigned type = byte_in();
@@ -165,16 +173,46 @@ static void flac(picture_t *pic)
     }
 }
 
-/* Follow the metadata path, jumping over mdat even if moov follows the music. */
-static void mp4(picture_t *pic)
+/* Only the metadata cursor is live before the first image is found. */
+typedef struct { unsigned depth, atoms; uint32_t form; } chunks_t;
+
+/* A seek on FAT is lazy: the next read walks the cluster chain. Advance
+ * toward trailing metadata in bounded increments across UI passes. Never
+ * probe the audio payload if its chunk extends to the end of the file. */
+static int chunks(chunks_t *c, picture_t *pic)
 {
     static const uint32_t path[] = {
         FOUR('m','o','o','v'), FOUR('u','d','t','a'), FOUR('m','e','t','a'),
         FOUR('i','l','s','t'), FOUR('c','o','v','r'), FOUR('d','a','t','a')
     };
-    unsigned depth = 0;
-    in.pos = 0;
-    for (int i = 0; i < 512 && in.end - in.pos >= 8; i++) {
+    while (c->atoms < 512 && in.end - in.pos >= 8) {
+        if (due())
+            return -1;
+        if (in.pos > in.base + in.n + SEEK_STEP) {
+            uint32_t at = in.base + in.n + SEEK_STEP;
+            if (fs_seek(g_art_file, at) != (long)at || fs_read(g_art_file, in.buf, 1) != 1)
+                return 0;
+            in.base = at;
+            in.n = 1;
+            return -1;
+        }
+        c->atoms++;
+        if (c->form) {
+            uint32_t id = size32();
+            uint32_t length = size32();
+            if (c->form == FOUR('R','I','F','F'))
+                length = __builtin_bswap32(length);
+            if (in.bad || length > in.end - in.pos)
+                return 0;
+            if (id == FOUR('I','D','3',' ') || id == FOUR('i','d','3',' ')) {
+                in.end = in.pos + length;
+                id3(pic);
+                break;
+            }
+            if (!skip(length + (length & 1)))
+                break;
+            continue;
+        }
         uint32_t start = in.pos;
         uint32_t n = size32();
         uint32_t id = size32();
@@ -185,21 +223,22 @@ static void mp4(picture_t *pic)
         }
         if (in.bad || n < in.pos - start || n > in.end - start)
             break;
-        if (depth == 1 && id == path[2])
-            depth++;
-        if (id != path[depth]) {
+        if (c->depth == 1 && id == path[2])
+            c->depth++;
+        if (id != path[c->depth]) {
             in.pos = start + n;
             continue;
         }
         in.end = start + n;
-        if (++depth == 3 && !skip(4))
+        if (++c->depth == 3 && !skip(4))
             break;
-        if (depth == 6) {
+        if (c->depth == 6) {
             if (skip(8))
                 candidate(pic, in.end - in.pos, 3);
             break;
         }
     }
+    return 0;
 }
 
 /* Baseline Huffman JPEG, one interleaved scan. The first four frequencies
@@ -213,8 +252,9 @@ typedef struct { uint8_t id, q, dc, ac, sx, sy; int pred; } component_t;
 typedef struct {
     huff_t h[4];
     uint8_t dc_symbols[2][16], ac_symbols[2][256];
+    uint8_t short_ac[2][32];
     component_t c[3];
-    uint8_t q[4][64], have;
+    uint8_t q[4][64], have, dc_shift;
     unsigned w, hgt, sx, sy, nc, interval, bits, left;
     int16_t block[12][16];
     unsigned count, rst, x, y, dx, dy, k, decoded;
@@ -231,9 +271,11 @@ typedef struct {
     unsigned width, height, channels, line, x, y, dy;
     unsigned blocks, final, kind, remaining, back;
     uint8_t prev[4];
+    unsigned palette, channel;
 } png_t;
 
 static union {
+    chunks_t chunks;
     jpeg_t image;
     png_t png;
 } work;
@@ -296,10 +338,28 @@ static int block(component_t *c, int16_t *d)
     int dc = c->pred * jpg.q[c->q][0];
     if (dc < -2048 || dc > 2048)
         return 0;
+    if (jpg.dc_shift) {
+        /* Progressive JPEG: the interleaved first scan already holds a
+         * thumbnail (one DC average per 8x8 block). No coefficient heap. */
+        dc *= 1 << (jpg.dc_shift - 1);
+        if (dc < -2048 || dc > 2048 || in.bad)
+            return 0;
+        d[0] = (int16_t)dc;
+        return 1;
+    }
     memset(d, 0, 16 * sizeof *d);
     d[0] = (int16_t)dc;
     for (unsigned k = 1; k < 64; k++) {
-        unsigned rs = symbol(&jpg.h[c->ac]);
+        const huff_t *ac = &jpg.h[c->ac];
+        /* Look up short codes only in buffered bits. Never prefetch a restart marker. */
+        unsigned fast = jpg.left >= 5 ? jpg.short_ac[c->ac - 2][(jpg.bits >> (jpg.left - 5)) & 31] : 0;
+        unsigned rs;
+        if (fast) {
+            jpg.left -= fast >> 5;
+            rs = ac->symbols[fast & 31];
+        } else {
+            rs = symbol(ac);
+        }
         if (!rs)
             break;
         k += rs >> 4;
@@ -328,6 +388,8 @@ static int sample(int b, unsigned x, unsigned y)
         {64,-18,-84,50},{64,-50,-35,89},{64,-75,35,18},{64,-89,84,-75}
     };
     const int16_t *d = jpg.block[b];
+    if (jpg.dc_shift)
+        return (d[0] + 4) >> 3;
     int sum = 0;
     for (int j = 0; j < 4; j++) {
         int row = 0;
@@ -427,7 +489,9 @@ static int scan(void)
                 jpg.dy += stride;
         }
     }
-    return marker() == 0xd9 && !in.bad;
+    unsigned next = marker();
+    return !in.bad && (next == 0xd9 || (jpg.dc_shift &&
+        (next == 0xc4 || next == 0xda || next == 0xdd)));
 }
 
 static int frame(void)
@@ -483,6 +547,19 @@ static int tables(void)
             return 0;
         for (unsigned i = 0; i < t->n; i++)
             t->symbols[i] = (uint8_t)byte_in();
+        if (id & 16) {
+            /* Canonical Huffman order. The room check above leaves at least
+             * one unused prefix, so every short index fits in five bits. */
+            uint8_t *quick = jpg.short_ac[id & 1];
+            unsigned end = 0, index = 0;
+            memset(quick, 0, 32);
+            for (unsigned len = 1; len <= 5; len++)
+                for (unsigned i = 0; i < t->count[len - 1]; i++) {
+                    unsigned copies = 32u >> len;
+                    memset(quick + end, (int)((len << 5) | index++), copies);
+                    end += copies;
+                }
+        }
     }
     return !in.bad;
 }
@@ -499,7 +576,8 @@ static int jpeg(void)
             return 0;
         uint32_t end = in.end;
         in.end = in.pos + len - 2;
-        if (tag == 0xc0) {
+        if (tag == 0xc0 || tag == 0xc2) {
+            jpg.dc_shift = tag == 0xc2;
             if (!frame())
                 return 0;
         } else if (tag == 0xc4) {
@@ -529,10 +607,13 @@ static int jpeg(void)
                     return 0;
                 c->dc = id >> 4;
                 c->ac = 2 + (id & 1);
-                if (!jpg.h[c->dc].n || !jpg.h[c->ac].n)
+                if (!jpg.h[c->dc].n || (!jpg.dc_shift && !jpg.h[c->ac].n))
                     return 0;
             }
-            if (number(3, 0) != 0x003f00)
+            unsigned scan_info = number(3, 0);
+            if (jpg.dc_shift && scan_info <= 13)
+                jpg.dc_shift = (uint8_t)(scan_info + 1);
+            else if (jpg.dc_shift || scan_info != 0x003f00)
                 return 0;
         } else if (tag == 0xfe || (tag >= 0xe0 && tag <= 0xef)) {
             in.pos = in.end;
@@ -552,6 +633,9 @@ static int jpeg(void)
  * A sentinel detects other modes borrowing it (USB disk, updater). No
  * lengths or control data are ever trusted to this shared storage. */
 #define PNG_ROW ((uint8_t *)g_scratch + 24u * 1024u)
+/* Indexed rows are at most 1024 bytes. Their palette fits in the unused
+ * part of the 4096-byte row, not in additional resident memory. */
+#define PNG_PALETTE (PNG_ROW + 1024)
 #define PNG_RECENT ((uint8_t *)g_scratch)
 #define PNG_OLDER (PNG_RECENT + 16384)
 static unsigned zbyte(png_t *p)
@@ -701,8 +785,10 @@ static int emit(png_t *p, unsigned value)
         return value <= 4;
     }
     unsigned j = p->x - 1, n = p->channels;
-    unsigned a = j >= n ? PNG_ROW[j - n] : 0, b = PNG_ROW[j], c = j >= n ? p->prev[j % n] : 0;
-    p->prev[j % n] = (uint8_t)b;
+    unsigned a = j >= n ? PNG_ROW[j - n] : 0, b = PNG_ROW[j], c = j >= n ? p->prev[p->channel] : 0;
+    p->prev[p->channel] = (uint8_t)b;
+    if (++p->channel == n)
+        p->channel = 0;
     if (p->line == 1) value += a;
     if (p->line == 2) value += b;
     if (p->line == 3) value += (a + b) / 2;
@@ -713,7 +799,13 @@ static int emit(png_t *p, unsigned value)
         while (p->dy < COVER_W && coord(p->dy, p->height, side) == p->y) {
             for (unsigned x = 0; x < COVER_W; x++) {
                 uint8_t *q = PNG_ROW + coord(x, p->width, side) * n;
-                unsigned r = q[0], g = n == 1 ? r : q[1], blue = n == 1 ? r : q[2];
+                if (p->palette) {
+                    if (*q >= p->palette)
+                        return 0;
+                    q = PNG_PALETTE + 3 * *q;
+                }
+                unsigned r = q[0], gray = n <= 2 && !p->palette;
+                unsigned g = gray ? r : q[1], blue = gray ? r : q[2];
                 store_pixel(x, p->dy, (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (blue >> 3)));
             }
             p->dy++;
@@ -797,7 +889,7 @@ static int png(void)
     if (!p->width || !p->height || p->width > 1024 || p->height > 1024 || byte_in() != 8)
         return 0;
     unsigned type = byte_in();
-    p->channels = type == 0 ? 1 : type == 2 ? 3 : type == 6 ? 4 : 0;
+    p->channels = type == 0 || type == 3 ? 1 : type == 2 ? 3 : type == 4 ? 2 : type == 6 ? 4 : 0;
     if (!p->channels || number(3, 0) || !skip(4))
         return 0;
     for (int i = 0; i < 128; i++) {
@@ -805,7 +897,16 @@ static int png(void)
         unsigned id = size32();
         if (in.bad || in.end - in.pos < 4 || n > in.end - in.pos - 4)
             return 0;
-        if (id == FOUR('I','D','A','T')) {
+        if (type == 3 && id == FOUR('P','L','T','E')) {
+            if (!n || n > 768 || n % 3 || p->palette)
+                return 0;
+            p->palette = n / 3;
+            for (unsigned j = 0; j < n; j++)
+                PNG_PALETTE[j] = (uint8_t)byte_in();
+            n = 0;
+        } else if (id == FOUR('I','D','A','T')) {
+            if (type == 3 && !p->palette)
+                return 0;
             p->avail = n;
             unsigned header = getbits(p, 8) << 8;
             header |= getbits(p, 8);
@@ -933,9 +1034,69 @@ void cover_save(void)
     }
 }
 
+static int locate(picture_t *pic)
+{
+    uint32_t sig = size32();
+    if (sig == FOUR('f','L','a','C')) {
+        flac(pic);
+    } else if ((sig >> 8) == FOUR(0,'I','D','3')) {
+        in.pos = 0;
+        id3(pic);
+    } else {
+        uint32_t second = size32();
+        work.chunks = (chunks_t){ 0 };
+        if (sig == FOUR('R','I','F','F') || sig == FOUR('F','O','R','M')) {
+            uint32_t type = size32();
+            if (sig == FOUR('R','I','F','F')) {
+                if (type != FOUR('W','A','V','E'))
+                    return 0;
+                second = __builtin_bswap32(second);
+            } else if (type != FOUR('A','I','F','F') && type != FOUR('A','I','F','C'))
+                return 0;
+            if (in.bad || second < 4 || second > in.end - 8)
+                return 0;
+            in.end = second + 8;
+            work.chunks.form = sig;
+        } else if (second == FOUR('f','t','y','p'))
+            in.pos = 0;
+        else
+            return 0;
+        in.phase = METADATA;
+        return chunks(&work.chunks, pic);
+    }
+    return 0;
+}
+
+static int start_decode(const picture_t *pic)
+{
+    if (in.bad || !pic->len)
+        return 0;
+    in.phase = DECODING;
+    in.pos = pic->pos;
+    in.end = pic->pos + pic->len;
+    unsigned kind = byte_in();
+    in.pos = pic->pos;
+    if (in.bad)
+        return 0;
+    /* Cache samples move the file cursor to the end of the image. Keep a
+     * bookmark for the return trip, especially after a multi-MB data chunk. */
+    if (g_lib.mounted[1]) {
+        if (pic->pos > SEEK_STEP &&
+            (fs_seek(g_art_file, pic->pos) != (long)pic->pos || fs_mark(g_art_file)))
+            return 0;
+        if (cache_lookup(pic))
+            return 1;
+    }
+    in.png = kind == 0x89;
+    if (g_lib.mounted[1] || due()) {
+        in.phase = START_IMAGE;
+        return -1;
+    }
+    return in.png ? png() : jpeg();
+}
+
 static int begin(const fs_ref_t *t)
 {
-    picture_t pic = { 0 };
     destination[0] = 0;
     if (t->size < 10 || t->size > 0x7fffffffu)
         return 0;
@@ -947,26 +1108,9 @@ static int begin(const fs_ref_t *t)
     in.pos = in.base = in.n = in.bad = 0;
     in.steps = 1;
     in.end = t->size;
-    uint32_t sig = size32();
-    if (sig == FOUR('f','L','a','C'))
-        flac(&pic);
-    else if ((sig >> 8) == FOUR(0,'I','D','3'))
-        id3(&pic);
-    else if (size32() == FOUR('f','t','y','p'))
-        mp4(&pic);
-    in.start_image = 0;
-    in.pos = pic.pos;
-    in.end = pic.pos + pic.len;
-    unsigned kind = pic.len ? byte_in() : 0;
-    in.pos = pic.pos;
-    if (!in.bad && cache_lookup(&pic))
-        return 1;
-    in.png = kind == 0x89;
-    if (g_lib.mounted[1] && (in.png || kind == 0xff)) {
-        in.start_image = 1;    /* give a cache miss its own pass before decoding */
-        return -1;
-    }
-    return in.png ? png() : kind == 0xff ? jpeg() : 0;
+    in.png = 0;
+    picture_t pic = { 0 };
+    return locate(&pic) < 0 ? -1 : start_decode(&pic);
 }
 
 /* One outstanding reader. An SD removal invalidates an open handle in
@@ -989,8 +1133,11 @@ static int embedded(const fs_ref_t *t, grid_art_t *target)
         result = begin(t);
     else if (++in.steps >= MAX_STEPS)
         result = 0;
-    else if (in.start_image) {
-        in.start_image = 0;
+    else if (in.phase == METADATA) {
+        picture_t pic = { 0 };
+        result = chunks(&work.chunks, &pic) < 0 ? -1 : start_decode(&pic);
+    } else if (in.phase == START_IMAGE) {
+        in.phase = DECODING;
         result = in.png ? png() : jpeg();
     } else if (in.png)
         result = work.png.canary == g_scratch[SCRATCH_WORDS - 1]

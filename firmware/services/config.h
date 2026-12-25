@@ -15,7 +15,7 @@
 #define BSI_SETTINGS "/Internal/BSI/SETTINGS.TXT"
 #define LOOK_PATH "/Internal/GILB/LOOK.TXT"   /* GILB's Land's selection after an install (config_look_file) */
 
-enum { CFG_USB_ASK = 0, CFG_USB_DISK, CFG_USB_DAC, CFG_USB_CHARGE };
+enum { CFG_USB_ASK = 0, CFG_USB_DISK, CFG_USB_DAC, CFG_USB_CHARGE, CFG_USB_MOBILE, CFG_USB_COUNT };
 enum { CFG_RESUME_OFF = 0, CFG_RESUME_FOLDER, CFG_RESUME_TRACK };
 /* USB DAC power (dac_charge=off|on|power), stock MINIV390's "UAC charging" modes */
 enum { CFG_DAC_BATTERY = 0, CFG_DAC_CHARGE = 1, CFG_DAC_POWER_ONLY = 2 };

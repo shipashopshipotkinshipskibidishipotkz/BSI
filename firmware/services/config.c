@@ -19,7 +19,7 @@ config_t g_cfg;
 static const char *const k_play[] = { "normal", "shuffle", "repeat_track", "repeat_all" };
 static const uint16_t k_screen_off[] = { 10, 30, 60, 300, 0 };
 static const uint8_t k_auto_off[] = { 5, 15, 30, 0 };
-static const char *const k_usb[] = { "ask", "disk", "dac", "charge" };
+static const char *const k_usb[CFG_USB_COUNT] = { "ask", "disk", "dac", "charge", "mobile" };
 static const char *const k_resume[] = { "off", "folder", "track" };
 static const char *const k_off_on[] = { "off", "on" };
 static const char *const k_dac_charge[] = { "off", "on", "power" };   /* CFG_DAC_* */
@@ -128,7 +128,7 @@ OVL_TEXT(lay) static void set(const char *k, const char *v)
         for (i = 0; i < 4; i++)
             if (k_auto_off[i] == m && (m || !strcmp(v, "never") || !strcmp(v, "0")))
                 g_cfg.auto_off = (uint8_t)i;
-    } else if (!strcmp(k, "usb") && (i = pick(v, k_usb, 4)) >= 0)
+    } else if (!strcmp(k, "usb") && (i = pick(v, k_usb, CFG_USB_COUNT)) >= 0)
         g_cfg.usb = (uint8_t)i;
     else if (!strcmp(k, "resume") && (i = pick(v, k_resume, 3)) >= 0)
         g_cfg.resume = (uint8_t)i;
@@ -386,7 +386,7 @@ OVL_TEXT(layb) int config_format(char *t, unsigned long cap)
                     "play=%s\nbrightness=%u\nscreen_off=%s\nauto_off=%s\nusb=%s\nresume=%s\nstrip=%s\nidle=%s\n"
                     "tags=%s\ncpu=%s\ndac_mhz=%u\ndac_charge=%s\nusb_out=%s\nusb_vbus=%s\nusb_out_ma=%u\nvolume=%s\n"
                     "# where the browser and the player were\nbrowse=%s\ncursor=%u\n%s%s%s",
-                    k_play[g_cfg.play % 4u], g_cfg.brightness, so, ao, k_usb[g_cfg.usb % 4u],
+                    k_play[g_cfg.play % 4u], g_cfg.brightness, so, ao, k_usb[g_cfg.usb % CFG_USB_COUNT],
                     k_resume[g_cfg.resume % 3u], k_off_on[g_cfg.strip & 1u], k_off_on[g_cfg.idle & 1u], k_off_on[g_cfg.tags & 1u],
                     k_cpu[g_cfg.cpu & 1u], g_cfg.dac_mhz, k_dac_charge[g_cfg.dac_charge % 3u],
                     k_off_on[g_cfg.usb_out & 1u], k_usb_vbus[g_cfg.usb_vbus & 1u], g_cfg.usb_out_ma, vol, g_cfg.browse, g_cfg.cursor,

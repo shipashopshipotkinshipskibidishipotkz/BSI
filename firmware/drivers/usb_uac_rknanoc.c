@@ -146,11 +146,12 @@ static const uint8_t k_hid_report[] = {
 static void put16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static void put32(uint8_t *p, uint32_t v) { put16(p, v); put16(p + 2, v >> 16); }
 
-/* Phone: two stereo alternatives (packed 24, 16) and the two common clocks.
- * Keep HID transport keys. Descriptors, EP configuration and PCM agree on alt. */
-static unsigned formats(void) { return s_mobile ? 2u : 3u; }
-static unsigned format_index(unsigned alt) { return alt - 1u + (unsigned)s_mobile; }
-static uint32_t nrates(int high) { return s_mobile ? 2u : high ? 6u : 4u; }
+/* Same UAC2 function for phones and computers. Only the bus speed limits
+ * the advertised DAC clocks. Allow one extra frame for async feedback:
+ * 97 x 8 = 776 B at FS, 25 x 8 = 200 B at HS (both fit s_pkt and RX). */
+static unsigned formats(void) { return sizeof k_subslot / sizeof k_subslot[0]; }
+static unsigned format_index(unsigned alt) { return alt - 1u; }
+static uint32_t nrates(int high) { return high ? 6u : 4u; }
 static uint32_t packet_size(int high, unsigned alt)
 {
     uint32_t rate = k_rates[nrates(high) - 1];
@@ -1008,7 +1009,10 @@ int usb_uac_run(int (*tick)(void), void (*status)(const usb_uac_status_t *))
             s.rate_req = 0;
             if (r != s.rate) {
                 s.primed = 0;
-                audio_ext_rate(r);
+                if (audio_ext_rate(r) != 0) {        /* never ACK a DAC clock we couldn't set */
+                    ret = USB_EXIT_IO;
+                    break;
+                }
                 s.rate = r;
                 s.z = s.zt = s.w = s.wt = 0;         /* the ring restarted at frame 0 */
                 log_printf("uac: %u Hz", (unsigned)r);

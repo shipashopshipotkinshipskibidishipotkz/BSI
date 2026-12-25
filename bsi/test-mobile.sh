@@ -57,19 +57,57 @@ shot mobile.bmp
 press BACK
 wait 600
 shot exit.bmp
+usbdisk true
+wait 500
+shot cable.bmp
+press UP
+wait 400
+shot phone.bmp
+press PLAY
+wait 1050
+shot connected.bmp
+press BACK
+wait 500
+shot returned.bmp
+cableout
+wait 200
+press UP
+press PLAY
+press UP
+press UP
+press UP
+press UP
+press PLAY
+wait 5500
 quit
 KEYS
-SDL_AUDIODRIVER=dummy timeout 35 "$root/build/sim/rechord_sim" --headless --script keys disk.img >"$out/mobile.log" 2>&1 || { tail -16 "$out/mobile.log"; exit 1; }
+SDL_AUDIODRIVER=dummy timeout 45 "$root/build/sim/rechord_sim" --headless --script keys disk.img >"$out/mobile.log" 2>&1 || { tail -16 "$out/mobile.log"; exit 1; }
+# On cable connect -> Mobile DAC survives a restart and bypasses Ask.
+mtype -i disk.img@@1M ::GILB.TXT | grep -Fx 'usb=mobile'
+cat >auto-keys <<'KEYS'
+wait 2600
+usbdisk true
+wait 1100
+shot auto.bmp
+press BACK
+wait 500
+cableout
+quit
+KEYS
+SDL_AUDIODRIVER=dummy timeout 12 "$root/build/sim/rechord_sim" --headless --script auto-keys disk.img >>"$out/mobile.log" 2>&1
 python3 - <<'PY'
 from PIL import Image
-a=Image.new('RGB',(640,680))
-for i,title in enumerate('player home library grid settings usb mobile exit'.split()):
+a=Image.new('RGB',(640,1020))
+for i,title in enumerate('player home library grid settings usb mobile exit cable phone connected returned'.split()):
     a.paste(Image.open(title+'.bmp'),(i%2*320,i//2*170))
 for screen, box in [('player', (23, 44, 113, 132)), ('home', (58, 112, 90, 144)), ('grid', (8, 28, 64, 84))]:
     assert len(set(Image.open(screen+'.bmp').crop(box).getdata())) > 6, screen
 def body(name):
     return Image.open(name+'.bmp').crop((0, 25, 320, 154)).tobytes()
 assert body('mobile') != body('usb') and body('mobile') != body('exit')
+assert body('cable') != body('phone')
+assert body('mobile') == body('connected') == body('auto')
+assert body('returned') != body('connected')
 a.save('test-ui.png')
 PY
 cp test-ui.png "$out/mobile.png"
