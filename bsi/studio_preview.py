@@ -1,0 +1,181 @@
+"""Approximate Gothic mock-up for the editor. Coordinates match the 320 × 170 panel."""
+from functools import lru_cache
+
+from PIL import Image, ImageDraw, ImageFont, ImageColor
+
+from studio_theme import SECTIONS
+
+WORDS = dict(title='Ночные огни', artist='Lumen', album='Polar', facts='FLAC   24 / 96', elapsed='1:42',
+             total='4:08', battery='93%', date='Tuesday 22 December', lyric='Город засыпает',
+             line1='Resume playback?', line2='From the last position', label='Brightness', value='6',
+             min='1', max='8', note='Display', band='1 kHz', entry='Evening', hint='PLAY     Select',
+             upnum='01', upnext='Afterglow', codec='FLAC', year='2026', queue='2 / 8', next='Afterglow',
+             format='24 / 96', remaining='-2:26', kbps='1700 kbps', song='Ночные огни')
+SIZES = dict(s8=10, b13=13, m13=13, gothic=14, px=13, t17=17, d28=28)
+
+
+@lru_cache(maxsize=10)
+def face(name):
+    return ImageFont.truetype('segoeuib.ttf' if name in ('m13', 'gothic') else 'segoeui.ttf',
+                              SIZES.get(name, 13))
+
+
+def render(profile, section, backdrop, art, selected=None):
+    """Render a representative state with visible bounds for drag selection."""
+    colors = dict(profile.colors, tone=profile.colors['accent'], panel=profile.colors['surface'])
+    layout = profile.layout.screens
+    clock = {'off': '', '24': '16:17', '12': '4:17 PM'}[profile.settings.get('clock', '12')]
+    canvas = Image.new('RGB', (320, 170), colors['background'])
+    d = ImageDraw.Draw(canvas)
+    bounds = []
+    select_rect = None
+
+    def gradient(y, h, role, x=0, w=320):
+        ramp = Image.new('RGB', (1, 2), colors[role])
+        ramp.putpixel((0, 1), ImageColor.getrgb(colors.get(role+'2', colors[role])))
+        canvas.paste(ramp.resize((w, h)), (x, y))
+
+    def words(x, y, w, text, key, color, align='l'):
+        font = profile.heading if key == 'gothic' and profile.heading else face(key)
+        if not text or w < 1:
+            return
+        x += {'r': w, 'c': w//2}.get(align, 0)
+        anchor = {'r': 'rs', 'c': 'ms'}.get(align, 'ls')
+        while text and font.getlength(text) > w:
+            text = text[:-1]
+        d.text((x, y), text, color, font=font, anchor=anchor)
+
+    if section == 'idle' and backdrop is not None:
+        canvas.paste(backdrop.resize(canvas.size, Image.Resampling.NEAREST))
+    else:
+        gradient(0, 170, 'background')
+
+    def group(screen, offset=0, row=0):
+        nonlocal select_rect
+        right = 312
+        for e in layout.get(screen, []):
+            if e.hidden or e.kind in ('height', 'row'):
+                continue
+            k, a = e.kind, e.attrs
+            field = a.get('field', '')
+            if field in ('nolyrics', 'endqueue') and e is not selected:
+                continue
+            x, y, w, h = e.rect()
+            y += offset
+            fn = a.get('font', 'b13')
+            align = a.get('align', 'l')
+            role = a.get('color', 'text')
+            color = colors.get(role, colors['text'])
+            text = WORDS.get(field, a.get('text', '').strip('"'))
+            if field == 'clock':
+                text = clock
+            if field in ('upnext', 'upnum', 'lyric', 'letter'):
+                pos = int(a.get('at', '0'))
+                if field == 'upnext':
+                    text = ['Afterglow', 'Огни города', 'Nightfall'][pos % 3]
+                elif field == 'upnum':
+                    text = f'{1+pos:02}'
+                elif field == 'letter':
+                    text = chr(69 + (pos % 26))
+                elif field == 'lyric':
+                    text = ['Город засыпает', 'Тихий снег', 'Лёд на воде', 'Свет в окне'][pos % 4]
+            if k == 'part':
+                text = dict(percent='93%', clock=clock, volume='−40', play='1:42').get(e.part, '')
+                w = dict(battery=21, output=12, lock=10).get(e.part, int(face(fn).getlength(text))+2)
+                right -= w
+                x = right
+                if e.part == 'battery':
+                    d.rectangle((x, y-9, x+18, y-1), outline=color)
+                    d.rectangle((x+2, y-7, x+15, y-3), fill=color)
+                    d.rectangle((x+19, y-6, x+20, y-4), fill=color)
+                elif e.part == 'output':
+                    d.rectangle((x, y-7, x+3, y-4), fill=color)
+                    d.polygon([(x+2,y-6), (x+7,y-10), (x+7,y-1)], fill=color)
+                    d.arc((x+4, y-10, x+11, y-2), -55, 55, fill=color)
+                elif e.part == 'lock':
+                    d.rectangle((x, y-6, x+8, y), fill=color)
+                    d.arc((x+1, y-10, x+7, y-2), 180, 360, fill=color)
+                elif e.part == 'play':
+                    right -= 11
+                    d.polygon([(right,y-9), (right+6,y-5), (right,y-1)], fill=color)
+                right -= int(a.get('gap', 0))
+            if k == 'title':
+                text = 'Library' if section in ('header', 'list') else 'Player'
+                w = max(1, right-x)
+            if k == 'label':
+                text = ('All songs', 'Albums', 'Artists', 'Genres', 'Years', 'Folders', 'Favourites')[row % 7]
+            if k == 'value':
+                text, align = ('180', '15', '8', '2', '4', '10', '7')[row % 7], 'r'
+            if k in ('label', 'value') and row == 0:
+                color = colors.get(a.get('on', 'sel_text'), color)
+            rect = (x, y, x + max(w, 1)-1, y + max(h, 1)-1)
+            if k in ('text', 'title', 'part', 'value', 'label', 'badge'):
+                w = w or 60
+                words(x, y, w, text, fn, color, align)
+                rect = (x, y-SIZES.get(fn, 13), x+w-1, y+1)
+            elif k in ('frame', 'box', 'select'):
+                if k == 'select' and row:
+                    continue
+                outline = k == 'frame' or a.get('style') == 'outline'
+                style = colors.get('sel_style', 'gradient')
+                if k == 'select' and not outline and style == 'gradient':
+                    gradient(y, h, role, x, w)
+                else:
+                    outline = outline or k == 'select' and style == 'outline'
+                    d.rectangle(rect, fill=None if outline else color, outline=color)
+                if k == 'select' and 'sel_line' in colors:
+                    d.line((x,y,x+w-1,y), fill=colors['sel_line'])
+            elif k == 'bar':
+                fill = colors.get(a.get('color', 'bar_fill'), color)
+                track = colors.get(a.get('track', 'bar_track'), color)
+                if screen in ('spectrum', 'eq'):
+                    count = 24 if screen == 'spectrum' else 10
+                    for i in range(count):
+                        hh = (7 + i*7 % 15)*h//23
+                        d.rectangle((x+i*w//count, y+h-hh, x+(i+1)*w//count-2, y+h-1), fill=fill)
+                else:
+                    d.rectangle(rect, fill=track)
+                    d.rectangle((x, y, x+w*(93 if screen == 'idle' else 41)//100, y+h-1), fill=fill)
+            elif k == 'cover':
+                thumb = art if a.get('tint') != 'gray' else art.convert('L')
+                canvas.paste(thumb.resize((w, w), Image.Resampling.NEAREST), (x, y))
+            elif k in ('chev', 'mark', 'icon'):
+                if k == 'chev':
+                    d.line([(x+2,y), (x+6,y+4), (x+2,y+8)], fill=color)
+                else:
+                    d.line([(x+4,y+9), (x+4,y+2), (x+10,y), (x+10,y+7)], fill=color, width=2)
+                    d.ellipse((x,y+8,x+4,y+11), fill=color)
+                    d.ellipse((x+6,y+6,x+10,y+9), fill=color)
+                rect = (x, y, x+12, y+12)
+            elif k == 'scroll':
+                rect = (x, offset, x+1, offset+45)
+                if not row:
+                    d.rectangle(rect, fill=color)
+            if screen == section and not row:
+                bounds.append((rect, e))
+                if e is selected:
+                    select_rect = rect
+
+    if section != 'idle':
+        hh = next((e.nums[0] for e in layout.get('header', []) if e.kind == 'height'), 26)
+        gradient(0, hh, 'header_bg')
+        group('header')
+    if section in ('list', 'header'):
+        rh = next((e.nums[0] for e in layout.get('list', []) if e.kind == 'row'), 25)
+        for i in range(max(1, (154-hh)//rh)):
+            group('list', hh+1+i*rh, i)
+    elif section in SECTIONS:
+        group(section)
+    if section == 'idle' and not profile.style.flags & 2:
+        thumb = art if profile.style.flags & 4 else art.convert('L')
+        canvas.paste(thumb.resize((32, 32)), (profile.style.x, profile.style.y))
+    if section in ('idle', 'np', 'list', 'header'):
+        active = dict(idle=0, np=1, header=2, list=2)[section]
+        d.rectangle((0, 154, 319, 169), fill=colors['header_bg'], outline=colors['divider'])
+        for i, caption in enumerate(('Home', 'Player', 'Library', 'Playlists', 'Settings')):
+            if i == active:
+                d.rectangle((i*64+2, 156, i*64+61, 168), fill=colors['accent'])
+            words(i*64, 165, 64, caption, 's8', colors['on_accent' if i == active else 'text_dim'], 'c')
+    if select_rect:
+        d.rectangle(select_rect, outline='#b8f58f')
+    return canvas.resize((640, 340), Image.Resampling.NEAREST), bounds

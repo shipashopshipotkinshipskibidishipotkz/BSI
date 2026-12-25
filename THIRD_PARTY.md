@@ -36,3 +36,10 @@ the files GILB uses are under Apache-2.0.)
 No stock firmware (SNOWSKY / FiiO) and no part of RECHO is in this repository or in GILB's images.
 Building the image needs a stock image as an input (`STOCK_IMG`), but none of its bytes end up in the
 update file. See the README's Credits for who did what.
+
+## BSI Studio for Windows
+
+The optional editor is built with Python, Tk, Pillow (HPND), fontTools (MIT) and
+[Mutagen 1.47.0](https://github.com/quodlibet/mutagen/tree/release-1.47.0) (GPL-2.0-or-later).
+The PyInstaller package includes distribution metadata and license notices.
+The editor uses locally installed fonts. Fonts chosen by the user are not bundled in the editor.
