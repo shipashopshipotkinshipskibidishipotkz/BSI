@@ -1,4 +1,4 @@
-# BSI Gothic · 1.3.0-dev
+# BSI Gothic · 1.3.1-dev
 
 [Скачать прошивку и BSI Studio](../README.md#downloads) · [Установка](../README.md#install) · [Восстановление](RECOVERY-RU.md)
 
@@ -8,9 +8,9 @@ USB-накопитель и последовательная консоль ис
 BSI USB DAC. Метка существующего тома, USB VID/PID и серийные номера
 сохранены. Прошивка не переименовывает подключённые Bluetooth-наушники.
 
-[Полный архив 1.3.0-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.0-dev/BSI-1.3.0-dev-512M.zip) · [MINIV906.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.0-dev/MINIV906.IMG) · [HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.0-dev/HOME.BSM) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.0-dev/SHA256SUMS.txt) · [Предварительный релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.0-dev)
+[Полный архив 1.3.1-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/BSI-1.3.1-dev-512M.zip) · [MINIV907.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/MINIV907.IMG) · [HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/HOME.BSM) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/SHA256SUMS.txt) · [Предварительный релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.1-dev)
 
-Сборка 1.3.0-dev для 512 МБ использует `UPDATE_IMG=MINIV906.IMG`.
+Сборка 1.3.1-dev для 512 МБ использует `UPDATE_IMG=MINIV907.IMG`.
 В опубликованной 1.1.0 используется `MINIV902.IMG`.
 [Установка и подключение телефона](../README.md#phone) описаны в основном руководстве.
 Для совместимости оставлены GILB.TXT с прежним
@@ -45,7 +45,7 @@ FLAC PICTURE, M4A covr, WAV и AIFF с ID3. Поддерживаются baselin
 перетащите папку с музыкой на `bsi/covers.cmd`. Из Linux с FFmpeg в корне
 проекта выполните `python3 tools/make_covers.py "/путь/к/музыке"`.
 Утилита сохраняет существующие RGB и создаёт недостающие. Скопируйте оба
-файла к трекам на плеере и заново откройте трек. При отсутствии обеих обложек
+файла к трекам на плеере и заново откройте трек. По умолчанию при отсутствии обеих обложек
 на экране Player в Gothic появляется персонаж.
 
 Оформление экрана 320×170 для ветки BSI на основе GILB. В режиме Gothic
@@ -134,7 +134,7 @@ anim_speed=slow
 Симулятор использует FFmpeg и виртуальный выход SDL. Измерения на самом
 плеере нужны отдельно.
 
-## Настройки Studio 2.0
+## Настройки Studio 3
 
 В [Studio](../README.md#studio) можно менять палитру, макеты, шрифты и работу экрана. Параметр `usb=mobile` в GILB.TXT включает Mobile DAC при подключении, `usb=ask` возвращает меню. Для [сравнения версий](PERFORMANCE.md) доступны тесты и замеры.
 
@@ -146,12 +146,16 @@ anim_speed=slow
 | 1 | Скрыть миниатюру на Home |
 | 2 | Сохранить цвет миниатюры |
 | 3 | Использовать GILB/PHOTOS/Gothic.RGB 320 × 170 RGB565LE вместо анимации. При отсутствии файла правильного размера используется HOME.BSM. |
+| 4 | Всегда показывать анимацию вместо обложки на экране Player. |
+| 5 | Никогда не показывать анимацию на экране Player. |
+
+Биты 4 и 5 взаимоисключающие. Оба выключены по умолчанию, тогда персонаж виден только при отсутствии обложки. Параметр `character=off` останавливает движение на первом кадре. Выбор источника изображения от него не зависит.
 
 Положение персонажа задаётся координатами `cover` размером 92 в разделе `[np]`. Для цветной обложки трека удалите `tint=gray` в этом элементе или выберите «Цветная» в Studio.
 
 ## Фото и GIF
 
-Три файла можно заменить независимо. Конвертер переводит JPEG, PNG или GIF
+В [Studio 3](../README.md#studio) все медиа устанавливаются вместе с шаблоном. Для работы из командной строки три файла можно заменить независимо. Конвертер переводит JPEG, PNG или GIF
 в 16 оттенков серого и формирует папку BSI. Внутренний формат BSM позволяет
 прошивке читать только строки, нужные для текущей полосы экрана.
 
@@ -177,7 +181,7 @@ python bsi/media.py --character "clip.gif" --native-character
 |---|---|
 | `SPLASH.BSM` | Заставка с логотипом BSI по центру. GIF играет один раз до 2,8 с. Фото показывается около 0,9 с. Кнопка завершает показ. |
 | `HOME.BSM` | Затемнённый фон главной. GIF зацикливается на Normal с частотой до 5 кадров в секунду и останавливается при погашенном экране. |
-| `CHAR.BSM` | Персонаж вместо отсутствующей обложки. GIF зацикливается на Normal с частотой до 8 кадров в секунду и замирает на паузе. |
+| `CHAR.BSM` | Персонаж в области обложки согласно выбранному режиму. GIF зацикливается на Normal с частотой до 8 кадров в секунду и замирает на паузе. |
 
 Фон и заставка заполняют экран с сохранением пропорций и обрезкой по краям.
 В режиме 46×46 персонаж вписывается в квадрат, включая прозрачные участки на тёмном фоне.
