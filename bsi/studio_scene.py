@@ -85,9 +85,10 @@ def scene(template, section, art, index=0, selected=None):
         im = (picture or Image.new('L', (160,85), 12)).resize((320,170), Image.Resampling.NEAREST)
         if not profile.style.flags & 1:
             d = ImageDraw.Draw(im)
-            d.rectangle((103,60,216,109), fill=8, outline=205)
-            d.text((160,84), 'BSI', 255, font=ImageFont.truetype('segoeuib.ttf',28), anchor='mm')
+            d.rectangle((103,60,216,109), fill='#080808', outline='#cdcdcd')
+            d.text((160,84), 'BSI', 'white', font=ImageFont.truetype('segoeuib.ttf',28), anchor='mm')
         return im.resize((640,340), Image.Resampling.NEAREST), []
     if slot == 'character':
         art = picture
-    return render(profile, section, picture if section == 'idle' else None, art, selected)
+    return render(profile, section, picture if section == 'idle' else None, art, selected,
+                  custom_picture=slot == 'character')

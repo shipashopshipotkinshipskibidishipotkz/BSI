@@ -129,23 +129,30 @@ def _address(data, hd):
     return name,key,h
 
 
-def cache_item(data, hd=False):
-    """Match firmware/services/cover.c cache_lookup and cover_save exactly."""
-    name,key,h = _address(data,hd)
+def cache_pixels(data, hd):
+    """Produce the same RGB565 planes for the inspector and the cache writer."""
     if hd:
-        # The key hash is identical to ART1. Each plane is independently
-        # checksummed so a bad large picture cannot take down Home or Grid.
         with Image.open(BytesIO(data)) as source:
             front = compose(source,(112,112),sharpness=28)
         small = pack_rgb565(front.resize((56,56), Image.Resampling.LANCZOS))
-        large = pack_rgb565(front)
-        prefix = (b'BSA2' + key[4:] + struct.pack('<II',len(small),checksum(small,h)) +
-                  small + struct.pack('<I',checksum(large,h)))
-        return name, prefix.ljust(HD_START,b'\0') + large
+        return small, pack_rgb565(front)
     rgb = square(BytesIO(data), 56)
     pixels = struct.pack('<3136H', *((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
                                      for r, g, b in rgb.getdata()))
-    return name, key + struct.pack('<II', len(pixels), checksum(pixels, h)) + pixels
+    return pixels, None
+
+
+def cache_item(data, hd=False):
+    """Match firmware/services/cover.c cache_lookup and cover_save exactly."""
+    name,key,h = _address(data,hd)
+    small, large = cache_pixels(data, hd)
+    if hd:
+        # The key hash is identical to ART1. Each plane is independently
+        # checksummed so a bad large picture cannot take down Home or Grid.
+        prefix = (b'BSA2' + key[4:] + struct.pack('<II',len(small),checksum(small,h)) +
+                  small + struct.pack('<I',checksum(large,h)))
+        return name, prefix.ljust(HD_START,b'\0') + large
+    return name, key + struct.pack('<II', len(small), checksum(small, h)) + small
 
 
 def prepare_cache(paths, root, stop, progress, hd=False, verify=None):

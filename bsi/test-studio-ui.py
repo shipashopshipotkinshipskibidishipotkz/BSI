@@ -185,5 +185,98 @@ class StudioTest(unittest.TestCase):
         self.app.processEvents()
         self.assertLessEqual(w.inspector.widget().width(),w.inspector.viewport().width())
 
+    def test_native_stills_and_comparison(self):
+        w = self.window
+        path = self.player.parent/'photo.png'
+        Image.new('RGB',(480,280),'red').save(path)
+        with patch.object(Crop,'exec',return_value=1):
+            for page,slot,n in [('boot','splash',320*170),('player','character',92*92)]:
+                w.navigate(page)
+                w.drop_media([str(path)])
+                self.assertEqual(len(w.template.media[slot]),8+2*n)
+                self.assertEqual(w.template.media[slot][5:8],bytes([1,2,0]))
+                self.assertEqual(frames(slot,w.template.media[slot])[0].getpixel((4,4)),(255,0,0))
+        w.store.save(w.template)
+        self.assertEqual(w.store.load(w.template.name).media,w.template.media)
+        after = w.canvas.screen.toImage()
+        w.compare_view(True)
+        self.assertNotEqual(w.canvas.screen.toImage(),after)
+        w.compare_view(False)
+        self.assertEqual(w.canvas.screen.toImage(),after)
+        w.native_view()
+        self.assertEqual(w.canvas.viewport().width(),320)
+        with patch('studio.QFileDialog.getSaveFileName',return_value=(str(path),'PNG')):
+            w.capture()
+        with Image.open(path) as pic:
+            self.assertEqual(pic.size,(320,170))
+            self.assertEqual(pic.getpixel((52,60)),(255,0,0))
+
+    def test_device_music_and_high_resolution_cache(self):
+        from studio_tracks import jpeg
+        from io import BytesIO
+        import wave
+        from studio_tracks import open_track, set_front
+        w = self.window
+        song = self.player/'track.wav'
+        with wave.open(str(song),'wb') as sound:
+            sound.setparams((1,2,44100,0,'NONE','NONE'))
+            sound.writeframes(bytes(88200))
+        cover = jpeg(Image.linear_gradient('L').resize((780,600)).convert('RGB'))
+        with Image.open(BytesIO(cover)) as front:
+            self.assertEqual(front.size,(560,560))
+        set_front(open_track(song),cover)
+        original = song.read_bytes()
+        w.autoload = False
+        w.set_devices([self.device])
+        w.navigate('music')
+        m = w._music
+        def finish():
+            for _ in range(250):
+                if not m.busy:
+                    return
+                QTest.qWait(20)
+            self.fail('Music job timed out')
+        with patch('studio_art.verify_device',return_value=self.device):
+            m.scan_player()
+            finish()
+            self.assertEqual(m.paths,[song])
+            self.assertEqual(w.track_art.size,(112,112))
+            m.cache(None,self.device)
+            finish()
+        record, = (self.player/'GILB/ART2').rglob('*.BIN')
+        self.assertEqual(record.stat().st_size,31744)
+        self.assertEqual(record.read_bytes()[:4],b'BSA2')
+        self.assertEqual(w.track_art.tobytes(),Image.frombytes('RGB',(112,112),
+                         record.read_bytes()[6656:],'raw','BGR;16').tobytes())
+        w.profile.settings['embedded_art'] = 'off'
+        self.assertIsNone(w.art())
+        w.profile.settings['embedded_art'] = 'on'
+        self.assertIs(w.art(),w.track_art)
+        self.assertEqual(song.read_bytes(),original)
+        m.quality(False)
+        self.assertEqual(w.track_art.size,(56,56))
+        from studio_tracks import cache_item
+        self.assertEqual(w.track_art.tobytes(),Image.frombytes('RGB',(56,56),
+                         cache_item(cover)[1][28:],'raw','BGR;16').tobytes())
+
+    def test_pending_cover_is_protected(self):
+        from studio_art import _cover, _Inspector
+        w = self.window
+        w.navigate('music')
+        m = w._music
+        m.paths = [self.player/'first.wav', self.player/'second.wav']
+        m.index = 0
+        m._preview(_cover(Image.new('RGB',(50,50),'red'),True))
+        panel = w.inspector.findChild(_Inspector)
+        w.confirm = lambda *a:False
+        panel.tracks.setCurrentRow(1)
+        m.populate([])
+        self.assertFalse(panel.cache.isEnabled())
+        self.assertEqual(panel.tracks.currentRow(),0)
+        self.assertEqual(m.track.name,'first.wav')
+        self.assertTrue(m.prepared)
+        self.assertFalse(w.close())
+        w.confirm = lambda *a:True
+
 if __name__ == '__main__':
     unittest.main()

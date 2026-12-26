@@ -255,17 +255,20 @@ def slider(low, high, value, fn):
 class Canvas(QWidget):
     """Fixed-aspect 320x170 viewport with pointer coordinates in firmware pixels."""
     pointer = pyqtSignal(str, int, int)
-    dropped = pyqtSignal(str)
+    dropped = pyqtSignal(list)
 
     def __init__(self):
         super().__init__()
         self.setMinimumSize(320,210)
         self.screen = None
+        self.native = False
         self.setAcceptDrops(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
     def viewport(self):
         scale = min((self.width()-42)/320, (self.height()-46)/170)
+        if self.native:
+            scale = min(scale,1)
         w, h = round(320*scale), round(170*scale)
         return QRectF((self.width()-w)//2, (self.height()-h)//2, w, h)
 
@@ -287,6 +290,7 @@ class Canvas(QWidget):
         p.setBrush(QColor('#060708'))
         p.drawRoundedRect(r.adjusted(-9,-9,9,9), 9,9)
         if self.screen:
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform,not self.native)
             p.drawPixmap(r, self.screen, QRectF(self.screen.rect()))
 
     def send(self, e, kind):
@@ -310,5 +314,5 @@ class Canvas(QWidget):
             e.acceptProposedAction()
 
     def dropEvent(self, e):
-        self.dropped.emit(e.mimeData().urls()[0].toLocalFile())
+        self.dropped.emit([u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()])
         e.acceptProposedAction()

@@ -1,17 +1,19 @@
 """Studio inspectors. All edits affect the in-memory template until installation."""
 from pathlib import Path
-from PIL import Image, ImageOps, ImageEnhance
+from PIL import Image
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QDialog, QVBoxLayout, QFileDialog, QColorDialog, QGridLayout
+from PyQt6.QtWidgets import QFileDialog, QColorDialog, QGridLayout
+from media import STILL_SIZES, RGB_STILL
 
 from studio_font import validate_font, heading_font
 from studio_frames import Film
+from studio_crop import Crop
 from studio_media import load_media
 from studio_template import encode_bsm
 from studio_theme import DISPLAY, ANIMATIONS, NAMES, Element, FONTS, Profile
 from studio_scene import cover, can_show_gif, samples, frames
-from studio_ui import label, button, row, line, panel, slider, number, choice, Toggle, pixmap
+from studio_ui import label, button, row, line, panel, number, choice, Toggle, pixmap
 
 PRESETS = {
     'Графит': ('#0C0C0C', '#1B1B1B', '#262626', '#F4F4F4', '#EBEBEB', '#414141'),
@@ -21,6 +23,7 @@ PRESETS = {
 }
 SLOTS_RU = dict(home='Анимированный фон', photo='Цветное фото', character='Фото или GIF', splash='Заставка')
 MOTION = {0:'GIF, если нет обложки', 16:'GIF вместо обложки', 32:'Без GIF'}
+STILL_MOTION = {0:'Фото, если нет обложки', 16:'Фото вместо обложки', 32:'Только обложка трека'}
 FIELDS = {**DISPLAY, **ANIMATIONS}
 
 
@@ -41,69 +44,6 @@ def field(name, widget):
     caption.setMinimumWidth(132)
     widget.setAccessibleName(name)
     return row(caption,widget)
-
-
-class Crop(QDialog):
-    """Edit a small first-frame proxy. Convert the complete source only on acceptance."""
-    def __init__(self, parent, path, slot):
-        super().__init__(parent)
-        self.setWindowTitle(SLOTS_RU[slot])
-        self.setFixedWidth(466)
-        with Image.open(path) as src:
-            if src.width*src.height > 32_000_000:
-                raise ValueError('Выберите изображение до 32 мегапикселей.')
-            self.original = ImageOps.exif_transpose(src).convert('RGBA')
-            self.original.thumbnail((1280,1280))
-            animated = getattr(src,'is_animated',False)
-        self.slot = slot
-        self.fit = False
-        self.values = dict(light=42 if slot == 'home' else 100,x=50,y=50)
-        box = QVBoxLayout(self)
-        box.setContentsMargins(23,21,23,21)
-        box.setSpacing(14)
-        add = box.addWidget
-        add(label('Кадрирование','title'))
-        self.preview = label('')
-        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        add(self.preview)
-        if animated:
-            add(label('Для фото используется первый кадр.' if slot == 'photo' else
-                      'Показан первый кадр. Параметры применятся ко всей анимации.','sub',True))
-        add(choice({False:'Заполнить экран',True:'Вместить целиком'},False,self.resize_mode))
-        for key,title in [('light','Яркость'),('x','По горизонтали'),('y','По вертикали')]:
-            value = label(str(self.values[key])+'%','value')
-            value.setFixedWidth(40)
-            value.setAlignment(Qt.AlignmentFlag.AlignRight)
-            control = slider(0,200 if key == 'light' else 100,self.values[key],
-                             lambda n,k=key,v=value:self.adjust(k,n,v))
-            add(row(label(title),control,value))
-        add(row(button('Отмена',self.reject),button('В шаблон', self.accept,'plus','primary')))
-        self.refresh()
-
-    def resize_mode(self, value):
-        self.fit = value
-        self.refresh()
-
-    def adjust(self, key, n, value):
-        value.setText(str(n)+'%')
-        self.values[key] = n
-        self.refresh()
-
-    def refresh(self):
-        size = (92,92) if self.slot == 'character' else (320,170) if self.slot == 'photo' else (160,85)
-        canvas = Image.new('RGBA',size,'#0c0c0c')
-        center = self.values['x']/100, self.values['y']/100
-        if self.fit:
-            layer = ImageOps.contain(self.original,size)
-            canvas.alpha_composite(layer,tuple(round((a-b)*c) for a,b,c in zip(size,layer.size,center)))
-        else:
-            canvas.alpha_composite(ImageOps.fit(self.original,size,centering=center))
-        im = canvas.convert('RGB' if self.slot == 'photo' else 'L')
-        im = ImageEnhance.Brightness(im).enhance(self.values['light']/100)
-        if self.slot != 'photo':
-            im = im.point([i//16*17 for i in range(256)])
-        self.preview.setPixmap(pixmap(im.resize((230,230) if self.slot == 'character' else (416,221),
-                                                Image.Resampling.NEAREST)))
 
 
 class Panels:
@@ -162,11 +102,28 @@ class Panels:
         self.change(update,True)
 
     def drop_media(self, file):
-        path = Path(file)
+        paths = list(map(Path,file)) if isinstance(file,list) else [Path(file)]
+        if not paths:
+            return
+        path = paths[0]
         if path.suffix.lower() == '.bsitpl':
             if self.can_replace():
                 from studio_template import Template
                 self.work('Открываю шаблон…',lambda:Template.load(path),self.load)
+            return
+        if self.page == 'music':
+            from studio_tracks import FORMATS
+            m = self._music
+            if m.busy:
+                self.note('Дождитесь завершения операции с треками.')
+            elif path.is_dir():
+                m.scan(path)
+            elif all(p.suffix.lower() in FORMATS for p in paths):
+                m.populate(paths)
+            elif m.track:
+                m.photo(path)
+            else:
+                self.note('Сначала выберите трек для обложки.')
             return
         if self.section == 'idle':
             slot = 'home' if path.suffix.lower() in ('.gif','.bsm') else 'photo'
@@ -181,24 +138,35 @@ class Panels:
 
     def choose_media(self, slot, path=None):
         if not path:
-            ext = '*.rgb' if slot == 'photo' else '*.bsm'
+            ext = '*.rgb *.bsm' if slot in ('home','photo') else '*.bsm'
             file,_ = QFileDialog.getOpenFileName(self,SLOTS_RU[slot],'',
                          f'Изображения (*.gif *.jpg *.jpeg *.png *.bmp *.webp {ext})')
             if not file:
                 return
             path = Path(file)
         opts = dict(light=100,x=50,y=50,fit=False)
-        if path.suffix.lower() not in ('.rgb','.bsm'):
+        suffix = path.suffix.lower() if isinstance(path, Path) else ''
+        if suffix in ('.rgb','.bsm') and slot in ('home','photo'):
+            slot = 'photo' if suffix == '.rgb' else 'home'
+        if suffix not in ('.rgb','.bsm'):
             try:
                 crop = Crop(self,path,slot)
+                try:
+                    if not crop.exec():
+                        return
+                    slot = crop.slot
+                    if slot == 'photo':
+                        self.apply_media(slot,crop.encoded_photo())
+                        return
+                    if crop.rgb_still:
+                        self.apply_media(slot,encode_bsm(slot,[crop.encoded_photo()],RGB_STILL))
+                        return
+                    opts = crop.options()
+                finally:
+                    crop.deleteLater()
             except Exception as exc:
                 self.error(exc)
                 return
-            accepted = crop.exec()
-            crop.deleteLater()
-            if not accepted:
-                return
-            opts.update(crop.values,fit=crop.fit)
         def convert():
             items,native = load_media(path,'home' if slot == 'photo' else slot,**opts,color=slot=='photo')
             return items[0] if slot == 'photo' else encode_bsm(slot,items,native)
@@ -214,15 +182,16 @@ class Panels:
 
     def media_box(self, slot):
         data = self.template.media.get(slot)
+        color = slot == 'photo' or bool(data and slot in STILL_SIZES and data[6] == RGB_STILL)
         card, box = panel(style='box',padding=12,gap=10)
         thumb = label('')
         thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
         if data:
             images = frames(slot,data)
             w,h = images[0].size
-            thumb.setPixmap(pixmap(images[0].resize((74,74) if w == h else (92,49),Image.Resampling.NEAREST)))
+            thumb.setPixmap(pixmap(images[0].resize((74,74) if w == h else (92,49),Image.Resampling.LANCZOS)))
             summary = f'{w} × {h}  ·  {len(data)/1024:.0f} КБ'
-            desc = 'Цвет RGB565' if slot == 'photo' else f'Кадров · {len(images)}'
+            desc = 'Цвет RGB565' if color else f'Кадров · {len(images)}'
         else:
             summary, desc = 'Медиа плеера','Без замены'
         info, col = panel(gap=3)
@@ -230,9 +199,14 @@ class Panels:
         col.addWidget(label(desc,'sub'))
         box.addWidget(row(thumb,info,None,gap=12))
         actions = [button('Заменить' if data else 'Добавить',lambda:self.choose_media(slot),'image')]
+        if data and slot == 'photo':
+            actions.append(button('Правка',lambda:self.choose_media(slot,images[0]),'edit',
+                                  tip='Кадрировать и настроить сохранённое фото'))
         if slot != 'photo':
             actions.append(button('Пример',lambda:self.apply_media(slot,samples()[slot])))
-            if data:
+            if data and color:
+                actions.append(button('',lambda:self.choose_media(slot,images[0]),'edit',tip='Настроить фото'))
+            elif data:
                 actions.append(button('',lambda:self.edit_frames(slot),'edit',tip='Кадры, обрезка и отражение'))
         if data:
             def discard():
@@ -252,11 +226,15 @@ class Panels:
         flags = self.profile.style.flags
         photo = bool(flags & 8)
         add(label('Фон главного экрана','h'))
-        add(choice({False:'GIF или чёрно-белое фото', True:'Цветное фото'},photo,lambda v:self.flag(8,v,True)))
+        add(choice({False:'GIF или монохром  ·  160 × 85', True:'Цветное фото  ·  320 × 170'},
+                   photo,lambda v:self.flag(8,v,True)))
         add(self.media_box('photo' if photo else 'home'))
         if photo:
             add(label('Фото сохраняется в полном разрешении экрана 320 × 170.','sub',True))
         else:
+            data = self.template.media.get('home')
+            if data and data[5] == 1:
+                add(label('Для большей детализации снова откройте исходное фото через «Заменить».','sub',True))
             add(self.setting('home'))
             add(self.setting('anim_speed','Скорость'))
         add(line())
@@ -277,16 +255,21 @@ class Panels:
         add = box.addWidget
         mode = self.profile.style.flags & 48
         add(label('Область обложки','h'))
-        add(choice(MOTION,mode,self.set_mode))
-        if mode:
+        picture = self.template.media.get('character')
+        color = picture and picture[6] == RGB_STILL
+        add(choice(STILL_MOTION if color else MOTION,mode,self.set_mode))
+        if color:
+            add(label('Цветное фото · BSI 1.3.2-dev и новее.','green',True))
+        elif mode:
             add(label('Режим доступен в BSI 1.3.1-dev и новее.','green',True))
         if mode != 32:
             if not can_show_gif(self.profile):
                 add(button('Вернуть область 92 × 92',lambda:self.change(self.ensure_cover,True),'refresh'))
             add(self.media_box('character'))
-            add(self.setting('character','Движение GIF'))
-            add(self.setting('anim_speed','Скорость'))
-            add(label('Отключение движения оставит первый кадр. «Без GIF» полностью убирает анимацию.','sub',True))
+            if not color:
+                add(self.setting('character','Движение GIF'))
+                add(self.setting('anim_speed','Скорость'))
+                add(label('Отключение движения оставит первый кадр. «Без GIF» полностью убирает анимацию.','sub',True))
         add(line())
         add(label('Обложки треков','h'))
         add(self.setting('embedded_art','Брать из тегов'))
@@ -299,7 +282,7 @@ class Panels:
                     else:
                         item.attrs.pop(key,None)
                 self.change(update)
-            add(switch('Цветные обложки',item.attrs.get('tint') != 'gray',
+            add(switch('Цветные обложки',item.attrs.get('tint') not in ('gray','1'),
                        lambda on:attr('tint',None if on else 'gray')))
             add(switch('Значок паузы',item.attrs.get('pause')=='1',lambda on:attr('pause','1' if on else None)))
             add(switch('Однотонный фон без фото',item.attrs.get('noart')=='solid',
@@ -313,7 +296,7 @@ class Panels:
         add(label('При включении','h'))
         add(self.media_box('splash'))
         add(switch('Логотип BSI',not self.profile.style.flags & 1,lambda on:self.flag(1,not on)))
-        add(label('До 28 кадров по 100 мс. Анимация конвертируется на компьютере в 16 оттенков серого.','sub',True))
+        add(label('Фото 320 × 170 в цвете с BSI 1.3.2-dev. GIF до 28 кадров по 100 мс в 16 оттенках серого.','sub',True))
 
     def controls_page(self, box):
         add = box.addWidget

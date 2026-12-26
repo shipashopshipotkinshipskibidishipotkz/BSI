@@ -18,7 +18,8 @@ from studio_media import load_media, unpack, save_media, SLOTS
 from studio_scene import IMAGES, starter, scene, slot_for, interval, can_show_gif
 from studio_ui import (STYLE, GREEN, MUTED, Canvas, label, icon, pixmap, row, line, panel,
                        button, choice, scroll)
-from studio_panels import Panels, PRESETS, palette_values, MOTION
+from studio_panels import Panels, PRESETS, palette_values, MOTION, STILL_MOTION
+from media import RGB_STILL, STILL_SIZES
 from studio_layers import LayerEditor
 from studio_art import music_page
 
@@ -44,6 +45,8 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.autoload = True
         self.job = self.scan = None
         self.template = starter()
+        self.original = deepcopy(self.template)
+        self.comparing = False
         self.saved = None
         self.dirty = False
         self.undo_stack, self.redo_stack = [], []
@@ -153,7 +156,13 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.canvas.dropped.connect(self.drop_media)
         live.addWidget(self.canvas,1)
         self.frame_text = label('','value')
-        live.addWidget(row(label('320 × 170  px','sub'),None,self.frame_text))
+        self.compare = button('До правок',lambda:None,'layers','flat','Удерживайте, чтобы сравнить с открытым шаблоном')
+        self.compare.pressed.connect(lambda:self.compare_view(True))
+        self.compare.released.connect(lambda:self.compare_view(False))
+        native = button('1:1',self.native_view,style='seg',tip='Показать экран без увеличения')
+        native.setCheckable(True)
+        live.addWidget(row(self.compare,native,button('',self.capture,'download','flat','Сохранить экран 320 × 170 в PNG'),
+                           None,self.frame_text,gap=5))
         self.filmstrip, gallery = panel(gap=12)
         gallery.addWidget(line())
         gallery.addWidget(label('ЭКРАНЫ ШАБЛОНА','cap'))
@@ -186,7 +195,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         right.addWidget(self.inspector,1)
 
     def sync(self):
-        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3')
+        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.1')
         self.name.setText(self.template.name)
         self.name.setToolTip(self.template.name)
         self.state.setText('Есть изменения' if self.dirty else 'В библиотеке' if self.saved else 'Шаблон')
@@ -228,6 +237,8 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.history(self.redo_stack,self.undo_stack)
 
     def tip(self):
+        if self.page == 'music':
+            return 'Перетащите аудиофайлы или папку на экран. Для замены обложки перетащите фото.'
         if self.page == 'layers':
             return 'Выберите слой на экране и перетащите его мышью.'
         if self.section in ('idle','np','boot'):
@@ -293,8 +304,29 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.frame = 0
         self.sync()
 
-    def art(self):
+    def art(self, profile=None):
+        if self.track_art is not None and (profile or self.profile).settings.get('embedded_art') == 'off':
+            return None
         return (self.track_art or self.album) if self.with_art else None
+
+    def compare_view(self, active):
+        self.comparing = active
+        self.compare.setText('Оригинал' if active else 'До правок')
+        self.draw()
+
+    def native_view(self):
+        self.canvas.native = not self.canvas.native
+        self.canvas.update()
+
+    def capture(self):
+        im,_ = scene(self.template,self.section,self.art(),self.display_index)
+        name,_ = QFileDialog.getSaveFileName(self,'Сохранить предпросмотр',self.section+'.png','PNG (*.png)')
+        if name:
+            try:
+                im.resize((320,170),Image.Resampling.NEAREST).save(name,format='PNG')
+                self.note('Снимок экрана сохранён · '+Path(name).name)
+            except OSError as exc:
+                self.error(exc)
 
     def pause(self):
         self.playing = not self.playing
@@ -309,27 +341,31 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.draw()
 
     def draw(self):
-        slot = slot_for(self.profile,self.section,self.with_art)
-        data = self.template.media.get(slot)
+        template = self.original if self.comparing else self.template
+        art = self.art(template.profile)
+        slot = slot_for(template.profile,self.section,art is not None)
+        data = template.media.get(slot)
         count = data[5] if data and slot in SLOTS else 1
-        period = interval(self.profile,slot) if count > 1 else 0
+        period = interval(template.profile,slot) if count > 1 else 0
         self.run.setEnabled(bool(period))
         if self.playing and period:
             if not self.clock.isActive() or period != self.clock.interval():
                 self.clock.start(period)
         else:
             self.clock.stop()
-        index = (self.frame % count) if period else 0
+        self.display_index = index = (self.frame % count) if period else 0
         name = {'photo':'Фото','character':'GIF','home':'Фон','splash':'Заставка'}.get(slot, '')
+        if data and slot in STILL_SIZES and data[6] == RGB_STILL:
+            name = 'Фото · RGB565'
         if slot and not data:
             name = 'Медиа плеера'
         elif not slot and self.section == 'np':
-            name = 'Обложка трека' if self.with_art else 'Нет обложки'
+            name = 'Обложка трека' if art is not None else 'Нет обложки'
         if count > 1:
             name += f'   {index+1} / {count}'
         self.frame_text.setText(name)
-        selected = self.active if self.page == 'layers' else None
-        im,self.bounds = scene(self.template,self.section,self.art(),index,selected)
+        selected = self.active if self.page == 'layers' and not self.comparing else None
+        im,self.bounds = scene(template,self.section,art,index,selected)
         self.canvas.screen = pixmap(im)
         self.canvas.update()
 
@@ -368,6 +404,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
     def load(self, template, saved=None):
         self.autoload = False
         self.template, self.saved, self.dirty = template, saved, False
+        self.original = deepcopy(template)
         self.undo_stack.clear()
         self.redo_stack.clear()
         self.navigate('home')
@@ -516,6 +553,8 @@ class Studio(QMainWindow, Panels, LayerEditor):
             return
         if self.page == 'templates':
             self.rebuild()
+        if hasattr(self, '_music'):
+            self._music.changed.emit()
         if self.device:
             if self.autoload and not self.dirty:
                 self.read_player(True)
@@ -581,17 +620,20 @@ class Studio(QMainWindow, Panels, LayerEditor):
             return
         flags = self.profile.style.flags
         if flags & 16 and (not can_show_gif(self.profile) or 'character' not in self.template.media):
-            self.error('Выберите GIF в разделе «Плеер» и включите видимую обложку 92 × 92.')
+            self.error('Выберите фото или GIF в разделе «Плеер» и включите видимую обложку 92 × 92.')
             return
         if flags & 8 and 'photo' not in self.template.media:
             self.error('Добавьте цветное фото или выберите анимированный фон на главной.')
             return
         text = f'«{self.template.name}»  →  {d.model} ({d.root.drive})\n\n'
         text += 'Главная — ' + ('цветное фото' if flags & 8 else 'фон Gothic') + '\n'
-        text += 'Плеер — ' + MOTION[flags & 48] + '\n\n'
+        color = {slot for slot in STILL_SIZES if slot in self.template.media and self.template.media[slot][6] == RGB_STILL}
+        text += 'Плеер — ' + (STILL_MOTION if 'character' in color else MOTION)[flags & 48] + '\n\n'
         text += 'Studio сохранит резервную копию на ПК, затем запишет оформление и выбранные настройки. '
         text += 'Музыка и прошивка останутся без изменений.'
-        if flags & 48:
+        if color:
+            text += '\n\nДля цветных фото на заставке или в плеере нужна прошивка BSI 1.3.2-dev или новее.'
+        elif flags & 48:
             text += '\n\nДля выбранного режима обложек нужна прошивка BSI 1.3.1-dev или новее.'
         if self.confirm('Установить шаблон?',text):
             t = deepcopy(self.template)
@@ -616,6 +658,12 @@ class Studio(QMainWindow, Panels, LayerEditor):
             if count else 'Оформление уже совпадает. Запись не требовалась.')
 
     def closeEvent(self, event):
+        music = getattr(self, '_music', None)
+        if music and (music.busy or not music.can_discard()):
+            if music.busy:
+                self.note('Дождитесь завершения операции с треками или остановите её.')
+            event.ignore()
+            return
         if self.job or (self.dirty and not self.confirm('Закрыть Studio?', 'Несохранённые изменения будут потеряны.')):
             event.ignore()
             return
@@ -636,7 +684,8 @@ def self_test(win):
         win.select_screen(section)
         QApplication.processEvents()
     validate_font(heading_font(Path(os.environ['WINDIR'])/'Fonts/segoeui.ttf',13),'GOTHIC.BIN')
-    if len(cache_item(jpeg(IMAGES/'studio-play.png'))[1]) != 6300:
+    art = jpeg(IMAGES/'studio-play.png')
+    if len(cache_item(art)[1]) != 6300 or len(cache_item(art,hd=True)[1]) != 31744:
         raise RuntimeError('Invalid thumbnail')
     win.close()
 

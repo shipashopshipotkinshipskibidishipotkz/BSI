@@ -41,7 +41,7 @@ def bitmap_font(data):
     return result
 
 
-def render(profile, section, backdrop, art, selected=None):
+def render(profile, section, backdrop, art, selected=None, custom_picture=False):
     """Render a representative state with visible bounds for drag selection."""
     colors = dict(profile.colors, tone=profile.colors['accent'], panel=profile.colors['surface'])
     layout = profile.layout.screens
@@ -184,13 +184,14 @@ def render(profile, section, backdrop, art, selected=None):
                     words(x, y+w//2+10, w, 'Н', 'd28', colors['background'], 'c')
                 else:
                     thumb = art
-                    if art.mode != 'L' and a.get('tint') in ('1','gray'):
+                    if not custom_picture and art.mode != 'L' and a.get('tint') in ('1','gray'):
                         from PIL import ImageOps
                         lo, hi = colors['background'], colors['text']
                         if a.get('tint') == '1':
                             lo, hi = hi, lo
                         thumb = ImageOps.colorize(art.convert('L'),lo,hi)
-                    canvas.paste(thumb.resize((w, w), Image.Resampling.NEAREST), (x, y))
+                    method = Image.Resampling.NEAREST if art.mode == 'L' else Image.Resampling.BILINEAR
+                    canvas.paste(thumb.resize((w, w), method), (x, y))
             elif k in ('chev', 'mark', 'icon'):
                 if k == 'chev':
                     d.line([(x+2,y), (x+6,y+4), (x+2,y+8)], fill=color)
@@ -220,7 +221,7 @@ def render(profile, section, backdrop, art, selected=None):
         group(section)
     if section == 'idle' and art is not None and not profile.style.flags & 2:
         thumb = art if profile.style.flags & 4 else art.convert('L')
-        canvas.paste(thumb.resize((32, 32)), (profile.style.x, profile.style.y))
+        canvas.paste(thumb.resize((32,32), Image.Resampling.BILINEAR), (profile.style.x, profile.style.y))
     if section in ('idle', 'np', 'list', 'header'):
         active = dict(idle=0, np=1, header=2, list=2)[section]
         d.rectangle((0, 154, 319, 169), fill=colors['header_bg'], outline=colors['divider'])

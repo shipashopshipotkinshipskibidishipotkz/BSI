@@ -2,10 +2,11 @@
 import struct
 
 from PIL import ImageFont
-from fontTools.ttLib import TTFont
 
 
 def font_bytes(path, target, ranges, size, max_height, required):
+    from fontTools.ttLib import TTFont
+
     with TTFont(path, fontNumber=0) as tt:
         codes = set(tt.getBestCmap())
     font = ImageFont.truetype(str(path), size)
