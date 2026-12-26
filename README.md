@@ -23,10 +23,10 @@
 | Версия | Загрузка | Что входит |
 | --- | --- | --- |
 | [1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0) | [Полный ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.1.0/BSI-1.1.0-512M.zip) | Gothic, часы, персонаж, обложки из RGB-файлов и USB-ЦАП для ПК |
-| [1.3.1-dev · предварительная](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.1-dev) | [Полный ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/BSI-1.3.1-dev-512M.zip) | Выбор между GIF и обложкой трека, Mobile DAC, PCM до 192 кГц, встроенные обложки пяти форматов |
-| [BSI Studio 3.0.0 · предварительная](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.0.0) | [Windows EXE](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.0.0/BSI-Studio.exe) | Автоопределение BSI, переносимые шаблоны, монтаж GIF, редактор слоёв и установка с откатом |
+| [1.3.2-dev · предварительная](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.2-dev) | [Полный ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.2-dev/BSI-1.3.2-dev-512M.zip) | Цветные фото на заставке и в плеере, сглаживание обложек, кэш 112 × 112 и Mobile DAC |
+| [BSI Studio 3.1.0 · предварительная](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.1.0) | [Windows EXE](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.1.0/BSI-Studio.exe) | Кадрирование и цветокоррекция, подготовка обложек с плеера, шаблоны, монтаж GIF и установка с откатом |
 
-Для первой установки скачайте полный ZIP и следуйте [инструкции](#install). Если Gothic уже установлена, для обновления до 1.3.1-dev доступны [MINIV907.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/MINIV907.IMG) и [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/SHA256SUMS.txt). С версии 1.2.2-dev достаточно обновить IMG. Ваши фотографии и макеты хранятся отдельно. [Замеры и проверка сборки](bsi/PERFORMANCE.md).
+Для первой установки скачайте полный ZIP и следуйте [инструкции](#install). Если Gothic уже установлена, для обновления до 1.3.2-dev доступны [MINIV908.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.2-dev/MINIV908.IMG) и [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.2-dev/SHA256SUMS.txt). С версии 1.2.2-dev достаточно обновить IMG. Ваши фотографии и макеты хранятся отдельно. [Замеры и проверка сборки](bsi/PERFORMANCE.md).
 
 ## Интерфейс и управление
 
@@ -43,9 +43,9 @@
 Для синхронного текста положите `Song.lrc` рядом с `Song.flac`. Анимацию главной, персонажа и прокрутку текста можно отключить по отдельности.
 
 <a id="studio"></a>
-## BSI Studio 3
+## BSI Studio 3.1
 
-[**Скачать для Windows**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.0.0/BSI-Studio.exe) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.0.0/SHA256SUMS.txt) · [Исходный код](bsi/studio.py)
+[**Скачать для Windows**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.1.0/BSI-Studio.exe) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.1.0/SHA256SUMS.txt) · [Исходный код](bsi/studio.py)
 
 Соберите оформление целиком, сохраните его под своим именем и установите одной кнопкой. Studio работает локально. Можно начать без плеера с одного из трёх шаблонов — «Лунная ночь», «Север» или «Хвоя».
 
@@ -60,6 +60,25 @@
 5. Чтобы откатить последнюю установку, подключите тот же плеер к этому ПК и выберите **Устройство → Восстановить предыдущий**. Для отмены и повтора правок в редакторе используйте `Ctrl+Z` и `Ctrl+Y`.
 
 **Если Studio показывает «Автономно».** Нужны прошивка с USB-именем BSI ECHO MINI, кабель с передачей данных и режим USB disk. В режиме ЦАП или зарядки внутренний диск недоступен. Studio проверяет модель, тип накопителя и номер логического диска, исключая microSD. Если подключены два подходящих плеера, выберите нужный через «Подключение». Библиотека и копии хранятся в `%LOCALAPPDATA%\BSI Studio`.
+
+### Как сохранить чёткость фото
+
+Загрузите оригинал через **Заменить** или перетащите его на нужный экран. Для снимков Studio по умолчанию выбирает цветной режим. Если в старом шаблоне осталось только уменьшенное монохромное изображение, заново откройте исходник. Обновление прошивки само по себе уже потерянные детали не восстановит.
+
+![Редактор фона Studio 3.1 с настоящим размером экрана, часами и карточкой трека](docs/images/studio-photo.png)
+
+| Куда ставите фото | Как настроить |
+| --- | --- |
+| Главная | **Цветное фото · 320 × 170**. Нажмите **Показать интерфейс** и проверьте, как читаются часы и название трека. |
+| Заставка | **Цветное фото** в 320 × 170. При желании скройте логотип. Нужна BSI 1.3.2-dev или новее. |
+| Вместо обложки | В разделе **Плеер** загрузите фото и выберите **Фото вместо обложки** или **Фото, если нет обложки**. Цветная область 92 × 92 доступна с 1.3.2-dev. |
+| Разные обложки для треков | Включите **Плеер → Брать из тегов** и **Цветные обложки**. Для мелких деталей [подготовьте кэш 112 × 112](#art). |
+
+**Заполнить** обрезает края по пропорциям экрана. **Вписать целиком** сохраняет весь кадр, а **Размытые поля** заполняют свободное место фоном из того же снимка. Потяните фото мышью, выберите масштаб от 100 до 400% и настройте поворот, яркость, контраст, насыщенность и резкость. Параметр **Сгладить градиенты** уменьшает полосы на плавных переходах. Для пиксельной графики его можно выключить.
+
+Нажмите **В шаблон**. Кнопка **1:1** показывает размер экрана без увеличения. Удерживайте **До правок** для сравнения с открытым шаблоном. Кнопка загрузки рядом сохраняет предпросмотр в PNG 320 × 170. Для повторной правки сохранённого фото используйте карандаш. Для сильного увеличения лучше взять исходный файл.
+
+Для старой прошивки на заставке и в области персонажа выберите **Монохром / GIF**. У анимаций остаются 16 оттенков серого и прежняя частота кадров.
 
 ### GIF вместо обложки
 
@@ -85,7 +104,7 @@
 | Шрифты | Заголовки из TTF или OTF с кириллицей и латиницей, а также GOTHIC.BIN и CJK.BIN. |
 | Экран и USB | Яркость, таймер отключения, переходы, прокрутка, скорость анимаций, порядок альбомов и режим USB при подключении. |
 
-Пункт **Как на плеере** сохраняет текущую настройку устройства. Исключённые из шаблона медиа и шрифты остаются на диске. Предпросмотр показывает пример расположения элементов на 320 × 170. Раздел [Музыка](#art) работает отдельно с копиями треков и кэшем microSD. Аудиофайлы в шаблон не входят.
+Пункт **Как на плеере** сохраняет текущую настройку устройства. Исключённые из шаблона медиа и шрифты остаются на диске. Предпросмотр показывает пример расположения элементов на 320 × 170. Раздел [Музыка](#art) работает отдельно с копиями треков и кэшем на плеере или microSD. Аудиофайлы в шаблон не входят.
 
 **Пример из симулятора** · Палитра «Вишня», цветной фон и обложка, встроенная в FLAC.
 
@@ -103,7 +122,7 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 .\bsi\build-studio.ps1
 ```
 
-Скрипт собирает `build/studio-3/BSI-Studio.exe` и запускает проверку встроенных ресурсов с ключом `--self-test`. Для проверки не нужен подключённый плеер.
+Скрипт собирает `build/studio-3.1/BSI-Studio.exe` и запускает проверку встроенных ресурсов с ключом `--self-test`. Для проверки не нужен подключённый плеер.
 
 </details>
 
@@ -111,21 +130,21 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 
 ![Анимация Стокгольмского собора](docs/images/storkyrkan.gif)
 
-[Скачать HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/HOME.BSM) для плеера или [открыть GIF](docs/images/storkyrkan.gif) в Studio. Сохраните копию своего фона перед заменой.
+[Скачать HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.2-dev/HOME.BSM) для плеера или [открыть GIF](docs/images/storkyrkan.gif) в Studio. Сохраните копию своего фона перед заменой.
 
 <a id="install"></a>
 ## Установка на 512 МБ
 
 Неудачное обновление может помешать загрузке плеера. Зарядите его, сделайте резервную копию внутренней памяти, сохраните [заводской архив FiiO 4.0.0](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V4.0.0.zip) и прочитайте [инструкцию восстановления](bsi/RECOVERY-RU.md). Выключите плеер и извлеките microSD.
 
-1. **Подготовьте образ.** Для 1.3.1-dev скачайте [SHA256SUMS.txt](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/SHA256SUMS.txt). Если скачали ZIP, проверьте его хеш и распакуйте архив на компьютере. Сверьте хеш `MINIV907.IMG` перед копированием. Для 1.1.0 используйте [файлы и контрольные суммы этой версии](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0). В архиве GitHub Source code готового образа нет.
+1. **Подготовьте образ.** Для 1.3.2-dev скачайте [SHA256SUMS.txt](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.2-dev/SHA256SUMS.txt). Если скачали ZIP, проверьте его хеш и распакуйте архив на компьютере. Сверьте хеш `MINIV908.IMG` перед копированием. Для 1.1.0 используйте [файлы и контрольные суммы этой версии](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0). В архиве GitHub Source code готового образа нет.
 2. **Скопируйте IMG.** Подключите плеер к компьютеру в режиме **USB disk**. Перенесите старые образы обновления на компьютер. Оставьте в корне внутреннего диска только один файл обновления с исходным именем. Безопасно извлеките диск и отключите кабель.
 3. **Установите прошивку.** Заводская версия может начать обновление автоматически. В BSI откройте **Settings → System → Firmware update**. Проверьте имя, размер **5120 КиБ** и SHA-256. Нажмите **PLAY** для установки или **BACK**, если данные отличаются. Не выключайте плеер и не нажимайте RST во время записи. В BSI дождитесь **Update done (cleanup 0)** и следуйте подсказке о перезапуске.
-4. **Проверьте версию** в **Settings → System → About**. Для возврата стандартного фона в Studio сохраните копию темы, откройте «Главная → GIF или чёрно-белое фото → Пример» и установите шаблон.
+4. **Проверьте версию** в **Settings → System → About**. Для возврата стандартного фона в Studio сохраните копию темы, откройте «Главная → GIF или монохром → Пример» и установите шаблон.
 5. **При первой установке Gothic** снова подключите USB disk. Скопируйте папки `BSI/` и `GILB/` из распакованного ZIP выбранной версии в корень внутренней памяти, объединяя их с существующими. Сохраните свой `GILB.TXT`, плейлисты и музыку. После безопасного извлечения применится `GILB/LOOK.TXT`. Если главная не появилась, выберите **Settings → Display → Look → Gothic** и включите **Idle screen**.
 6. Проверьте воспроизведение и USB. Перед возвратом microSD выключите плеер.
 
-Для сверки SHA-256 в PowerShell запустите `Get-FileHash .\MINIV907.IMG -Algorithm SHA256`. Для другой версии или ZIP подставьте имя своего файла.
+Для сверки SHA-256 в PowerShell запустите `Get-FileHash .\MINIV908.IMG -Algorithm SHA256`. Для другой версии или ZIP подставьте имя своего файла.
 
 <a id="recovery"></a>
 ## Возврат на заводскую прошивку
@@ -157,11 +176,22 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 
 Включите **Settings → Display → Embedded art**. Скопируйте трек со встроенной картинкой. Два трека в одной папке могут показывать разные обложки. Плеер читает теги при открытии трека. Одинаковые вложения могут использовать общую миниатюру. На карте только для чтения доступны ранее сохранённые миниатюры.
 
-**Добавить свою фотографию** · В Studio откройте «Музыка», выберите трек, нажмите «Выбрать фото» и «Сохранить копию трека». Studio запишет квадратный JPEG 336 × 336 в новый аудиофайл без перекодирования звука. Перенесите на плеер именно эту копию.
+**Добавить свою фотографию** · В Studio откройте «Музыка», выберите трек, нажмите «Выбрать фото» и «Сохранить копию трека». Studio запишет квадратный JPEG 560 × 560 в новый аудиофайл без перекодирования звука. Перенесите на плеер именно эту копию.
 
-**Подготовить кэш заранее** · Выберите треки или папку с музыкой, нажмите «Подготовить кэш для microSD» и укажите корень карты. Используются уже сохранённые теги всех треков из списка. Это особенно полезно для крупных изображений. Совпадающие обложки занимают одну ячейку. Кэш ограничен 1024 ячейками, при совпадении адресов недостающую миниатюру плеер попробует создать сам.
+### Как получить обложки 112 × 112
 
-Чтобы очистить кэш, удалите на компьютере только папку `GILB/ART1` с карты. Плеер создаст её снова. Объём самих данных до 6,16 МиБ, фактическое место на карте зависит от размера кластера.
+1. Установите BSI 1.3.2-dev на **Echo Mini 512 МБ**. В разделе **Плеер** проверьте, что обложку не заменяет принудительно выбранное фото или GIF.
+2. Подключите плеер в режиме **USB disk**. В Studio 3.1 откройте **Музыка → Найти треки на плеере**. Для карты памяти выберите **Папка** или перетащите папку с треками в окно.
+3. Оставьте **Высокое · 112 × 112**. Нажмите **Подготовить на плеере** и подтвердите запись либо **На microSD или в папку** и укажите корень карты. Studio использует обложки из сохранённых тегов всего списка. Подготовка кэша не меняет музыку.
+4. Дождитесь отчёта, безопасно извлеките накопитель и заново откройте трек. Для совместимости с прежними версиями на microSD можно подготовить **56 × 56**. На новой прошивке существующая версия 112 × 112 сохраняет приоритет.
+
+| Запасная 56 × 56 | Высокое качество 112 × 112 |
+| :---: | :---: |
+| ![Обложка из резервной миниатюры](docs/images/bsi-art56.png) | ![Та же обложка из кэша Studio](docs/images/bsi-art112.png) |
+
+Один и тот же тестовый трек в симуляторе 1.3.2-dev. Слева прошивка перешла на запасной размер после повреждения большой картинки. Справа видны тонкие кольца и диагональные линии. В обоих случаях область обложки на экране занимает 92 × 92 пикселя.
+
+В `GILB/ART2` помещается до 1024 записей по 31 КиБ, всего до 31 МиБ без учёта размера кластеров. Карточка на главной использует маленькую копию. При отсутствии подготовленных данных прошивка по-прежнему может прочитать картинку из тегов и сохранить миниатюру в `GILB/ART1` на microSD. [Форматы, очистка и проверка кэша](bsi/ARTWORK.md).
 
 | Аудиофайл | Где прошивка ищет картинку |
 | --- | --- |
@@ -171,7 +201,7 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 | WAV и AIFF | ID3 с вложенной картинкой |
 
 - Поддерживаются baseline JPEG до 2048 × 2048 и PNG до 1024 × 1024 без чересстрочной развёртки, 8 бит на канал, RGB, RGBA, палитра и оттенки серого с альфа-каналом или без него. Для progressive JPEG доступна упрощённая миниатюра по первому совместимому проходу. Лимит одной картинки — 2 МиБ. Для предсказуемого результата используйте квадратный baseline JPEG, например 600 × 600.
-- **Player и Home** используют миниатюру 56 × 56 с обрезкой по центру. **Library → Albums** показывает обложку первого трека альбома. Загрузка обложек приостанавливается на время индексации. Некоторые большие картинки и обложки в конце M4A могут пропускаться.
+- **Player** использует подготовленную обложку 112 × 112 или автоматически полученную миниатюру 56 × 56. **Home** вписывает маленькую копию в карточку 32 × 32. **Library → Albums** показывает обложку первого трека альбома. Загрузка обложек приостанавливается на время индексации. Некоторые большие картинки и обложки в конце M4A могут пропускаться.
 - Если встроенная картинка отсутствует или не читается, остаётся поддержка `cover112.rgb` и `cover56.rgb` рядом с треком. Для сетки нужен `cover56.rgb`. По умолчанию в Gothic при отсутствии обложки виден персонаж. Режим можно изменить в Studio.
 
 Для неподдерживаемых картинок или версии 1.1.0 можно подготовить RGB на компьютере. Из папки проекта с установленными Python 3 и FFmpeg выполните `python3 tools/make_covers.py "/путь/к/музыке"`. Для этого способа удобнее хранить каждый альбом в своей папке.
@@ -182,10 +212,10 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 **BSI Gothic is an unofficial GILB fork for the 512 MB Echo Mini only.** Check your model, charge the player, back up internal storage and remove the microSD while powered off. Custom firmware can prevent booting.
 
 - **[Release 1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0)** includes `MINIV902.IMG`, Gothic assets and folder-based covers. Follow the [English installation guide](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/blob/v1.1.0/README.md#english).
-- **[1.3.1-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.1-dev)** — [Full ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/BSI-1.3.1-dev-512M.zip) for first install, [MINIV907.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/MINIV907.IMG) for existing Gothic setups. Verify [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.1-dev/SHA256SUMS.txt). Keep only one update image at the internal drive root. Safely eject, update via Settings → System → Firmware update and leave power on until complete. After first install merge `BSI/` and `GILB/` from the ZIP into internal storage.
-- **[Studio 3 for Windows](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.0.0)** — Connect a BSI player in USB disk mode for automatic detection. Create a portable .bsitpl template, drag layers, trim animations, edit fonts and apply it with local backup and restore. The Player can prioritize GIFs, show them only when artwork is missing, or hide them entirely on 1.3.1-dev. The interface is in Russian.
+- **[1.3.2-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.2-dev)** — [Full ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.2-dev/BSI-1.3.2-dev-512M.zip) for first install, [MINIV908.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.2-dev/MINIV908.IMG) for existing Gothic setups. Verify [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.2-dev/SHA256SUMS.txt). Keep only one update image at the internal drive root. Safely eject, update via Settings → System → Firmware update and leave power on until complete. After first install merge `BSI/` and `GILB/` from the ZIP into internal storage.
+- **[Studio 3.1 for Windows](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.1.0)** — Connect a BSI player in USB disk mode for automatic detection. Create a portable .bsitpl template, drag layers, trim animations, edit fonts and apply it with local backup and restore. The Player can prioritize GIFs, show them only when artwork is missing, or hide them entirely since 1.3.1-dev. Import original photos for full-color 320 × 170 Home and splash images or a 92 × 92 custom Player picture. Color splash and Player stills require 1.3.2-dev. The interface is in Russian.
 - **Mobile DAC** — Disable USB-C earphones. Choose Settings → USB → On cable connect → Ask or Mobile DAC. Unlock your phone and connect a USB data cable. Select Mobile DAC and press PLAY. If the prompt is missing, start Mobile DAC before connecting. Host-selected UAC2 stereo PCM up to 32-bit/96 kHz at Full Speed or 32-bit/192 kHz at High Speed. BACK exits.
-- **Artwork** — Enable Embedded art for MP3, FLAC, M4A, WAV and AIFF. The editor can save a new track copy with a 336 × 336 JPEG and prepare `GILB/ART1` on microSD. Large images and distant tags can exceed the decode budget. Folder RGB covers remain available.
+- **Artwork** — Enable Embedded art for MP3, FLAC, M4A, WAV and AIFF. The editor can save a new track copy with a 560 × 560 JPEG without re-encoding audio. Use Music to build 112 × 112 `GILB/ART2` records on internal storage or microSD (31 KiB each). The compatible 56 × 56 `GILB/ART1` option is available for older firmware on microSD. Large images and distant tags can exceed the decode budget. Folder RGB covers remain available.
 - **Recovery** — Keep the [official 4.0.0 archive](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V4.0.0.zip). A working BSI installation can update back to the original 512 MB `MINIV400.IMG`. If it fails to boot, decline formatting and read [emergency recovery](docs/DEBRICK-LINUX.md).
 
 <a id="build"></a>
@@ -194,14 +224,14 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 Linux или WSL, GNU Make, Arm GNU Toolchain 13.2, Python 3, Pillow, FFmpeg и GCC. Для симулятора также нужны SDL2, rsync, dosfstools и mtools. Используйте чистую копию ветки и собственный заводской образ.
 
 ```bash
-make -j8 cfw-img BOARD=512m REVERSE_LISTS=1 UPDATE_IMG=MINIV907.IMG STOCK_IMG="/path/to/MINIV400.IMG"
+make -j8 cfw-img BOARD=512m REVERSE_LISTS=1 UPDATE_IMG=MINIV908.IMG STOCK_IMG="/path/to/MINIV400.IMG"
 python3 bsi/check-usb.py build/cfw/rechord_ap.elf
 python3 bsi/test-art.py
 python3 bsi/bench-art.py
 python3 bsi/test-tracks.py  # requires Mutagen
-sha256sum build/MINIV907.IMG
+sha256sum build/MINIV908.IMG
 ```
 
-Для проверки кэша и экранов после подготовки ресурсов Gothic запустите `bash bsi/test-sd-art.sh` и `bash bsi/test-mobile.sh`, `bash bsi/test-style.sh`, `bash bsi/test-art-playback.sh` (нужен также metaflac). Снимки появятся в `build/gothic/mobile.png`.
+Для проверки кэша и экранов после подготовки ресурсов Gothic запустите `bash bsi/test-hd-art.sh`, `bash bsi/test-sd-art.sh`, `bash bsi/test-mobile.sh`, `bash bsi/test-style.sh` и `bash bsi/test-art-playback.sh`. Нужны также mutagen и metaflac. Снимки появятся в `build/gothic/`.
 
 [Ресурсы Gothic и тесты симулятора](bsi/README.md) · [Ограничения длительного теста SDL](bsi/STAGE26.md) · [GILB и ReChord](GILB.md#credits) · [GPL-3.0](LICENSE) · [Лицензии компонентов](THIRD_PARTY.md)
