@@ -718,7 +718,13 @@ static void draw_cover(const lay_el_t *e)
     const theme_t *t = T;
     int s = e->w;
 
-    if (g_np.cover) {
+    if (s == BSI_CHARACTER_SIZE && bsi_show_character(g_np.cover) && !strcmp(t->name, THEME_GOTHIC)) {
+        unsigned frame = bsi_media_frame(BSI_CHARACTER);
+
+        ui_fill(e->x, e->y, s, s, t->background);
+        if (!bsi_media_draw(BSI_CHARACTER, frame, e->x, e->y))
+            display_custom(e->x, e->y, e->x + s - 1, e->y + s - 1, silhouette_band, frame, 0);
+    } else if (g_np.cover) {
         C.x = e->x;
         C.y = e->y;
         C.s = (int16_t)s;
@@ -727,12 +733,6 @@ static void draw_cover(const lay_el_t *e)
         for (int i = 0; C.tint && i < 32; i++)
             C.pal[i] = ui_mix(t->text, t->background, e->flags & LG_ALT ? 251 - i * 8 : i * 8 + 4);
         display_custom(e->x, e->y, e->x + s - 1, e->y + s - 1, cover_band, 0, 1);
-    } else if (s == BSI_CHARACTER_SIZE && !strcmp(t->name, THEME_GOTHIC)) {
-        unsigned frame = bsi_media_frame(BSI_CHARACTER);
-
-        ui_fill(e->x, e->y, s, s, t->background);
-        if (!bsi_media_draw(BSI_CHARACTER, frame, e->x, e->y))
-            display_custom(e->x, e->y, e->x + s - 1, e->y + s - 1, silhouette_band, frame, 0);
     } else {
         uint16_t fg = 0xFFFF;
 

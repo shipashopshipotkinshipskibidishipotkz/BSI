@@ -1127,7 +1127,8 @@ void nav_tick(void)
         else if (p == &pg_np && g_np.seq && !ap_npx_view()) {
             /* The 40 ms model cadence would cap the fast preset at normal speed. */
             np_scroll_tick(now);
-            bsi_media_tick(BSI_CHARACTER, !g_np.cover && g_cfg.char_motion && player_get_state() == PLAYER_PLAYING);
+            bsi_media_tick(BSI_CHARACTER, bsi_show_character(g_np.cover) && g_cfg.char_motion &&
+                           player_get_state() == PLAYER_PLAYING);
         } else
             bsi_media_tick(BSI_HOME, 0);
     }

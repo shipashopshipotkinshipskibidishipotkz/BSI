@@ -32,7 +32,7 @@ static void scan_style(void)
         struct { char magic[4]; bsi_style_t style; } h;
         _Static_assert(sizeof h == 8, "BST1");
         if (fs_file_size(f) == sizeof h && fs_read(f, &h, sizeof h) == sizeof h &&
-            !memcmp(h.magic, "BST1", 4) && h.style.flags < 16 &&
+            !memcmp(h.magic, "BST1", 4) && h.style.flags < BSI_CHARACTER_MASK &&
             h.style.x <= DISPLAY_W - BSI_RECENT_SIZE && h.style.y <= DISPLAY_H - BSI_RECENT_SIZE)
             g_bsi_style = h.style;
         fs_close(f);
