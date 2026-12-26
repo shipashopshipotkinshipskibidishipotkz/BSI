@@ -726,13 +726,19 @@ static int open_next(void)
 
         if (queue_take(&ref, &kind, &pos) != 0)
             return -1;
-        if (ref.vol == 1 && !sd_present())
-            return -2;                       /* the SD card is being pulled: services/sdcard.c stops us */
+        if (ref.vol == 1 && !sd_read_ready()) {
+            queue_retry(pos);
+            return -2;
+        }
         if (fs_ref_name(&ref, name, sizeof name) != 0)
             strcpy(name, "?");
         s_file = fs_open_ref(&ref);
         s_vol_bit = (uint8_t)(1u << ref.vol);   /* (emmc_busy: 1 Internal, 2 the card) */
         if (!s_file) {
+            if (ref.vol == 1 && !sd_read_ready()) {
+                queue_retry(pos);
+                return -2;
+            }
             log_printf("audio: cannot open %s", name);
             continue;
         }
@@ -752,6 +758,11 @@ static int open_next(void)
              kind == DL_APE ? open_ape(s_file, &t) :
              kind == DL_WMA ? open_wma(s_file, &t) :
              kind == DL_M4A ? open_m4a(s_file, &ref, &t) : -1) != 0) {
+            if (ref.vol == 1 && !sd_read_ready()) {
+                close_track();
+                queue_retry(pos);
+                return -2;
+            }
             log_printf("audio: %s: not a playable stream (size %ld)", name, fs_file_size(s_file));
             close_track();
             continue;
@@ -844,6 +855,10 @@ static void refill(void)
 {
     uint8_t *ring = (uint8_t *)AS_IN_RING;
     uint32_t start = AS->in_wr;
+
+    /* A temporary outage must not look like a broken MP4 sample table. */
+    if (s_file && s_vol_bit == 2 && !sd_read_ready())
+        return;
 
     /* up to 32 KiB per tick (bounds the time spent here), in as many pieces as it
      * takes: M4A comes as a 4-byte length then a few hundred bytes, per packet */
@@ -1617,6 +1632,7 @@ void audio_stop(void)
 int audio_skip(int dir)
 {
     audio_status_t st;
+    const fs_ref_t *target;
     int pos;
 
     audio_status(&st);
@@ -1628,7 +1644,11 @@ int audio_skip(int dir)
         pos = queue_prev_pos();
     else
         pos = queue_pos();                           /* restart this one */
-    return pos < 0 ? -3 : audio_play(pos);
+    /* Do not halt a valid stream for a skip during card-detect debounce. */
+    target = queue_ref(pos);
+    if (!target)
+        return -3;
+    return target->vol == 1 && !sd_read_ready() ? 0 : audio_play(pos);
 }
 
 OVL_TEXT(viz) int audio_pcm_window(int16_t *out, int n)   /* (in the viz overlay: firmware_ap.ld) */

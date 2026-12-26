@@ -140,6 +140,14 @@ int queue_from_tree(const char *path, const fs_ref_t *folder, int *incomplete)
 }
 
 int queue_count(void) { return s_n; }
+int queue_uses_sd(void)
+{
+    for (int i = 0; i < s_n; i++)
+        if (s_q[i].ref.vol == 1)
+            return 1;
+    return 0;
+}
+
 int queue_mode(void) { return s_mode; }
 
 const char *queue_mode_name(int mode)
@@ -215,6 +223,9 @@ void queue_heard(int pos)
     if (pos >= 0 && pos < s_n)
         s_pos = pos;
 }
+
+/* Roll back just the decoder's look-ahead, never the heard position. */
+void queue_retry(int pos) { s_stream = pos; }
 
 int queue_pos(void) { return s_pos; }
 

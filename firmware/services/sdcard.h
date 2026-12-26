@@ -17,6 +17,7 @@ enum { SD_EV_NONE = 0, SD_EV_INSERTED = 1, SD_EV_REMOVED = 2, SD_EV_CHANGED = 3 
  * NONE = nothing new. serial may be NULL. */
 int sd_event(uint32_t *serial);
 int sdcard_mounted(void);            /* 1 = volume 1 is a mounted card */
+int sdcard_protected(void);          /* failed write: no writable USB export until removal/reboot */
 uint32_t sdcard_serial(void);        /* its volume serial, 0 if none */
 const char *sdcard_text(void);       /* the root menu's row: "no card", "1024M HC 4b exFAT", ... */
 

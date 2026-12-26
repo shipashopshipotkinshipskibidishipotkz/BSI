@@ -475,6 +475,13 @@ void lib_vol_event(int vol, int ev)
         lists_place();
         break;
     case LIB_EV_MOUNTED:
+        /* A failed writer can be remounted read-only without losing readers.
+         * Retire the old index job before selecting the new destination. */
+        if (s_active == vol) {
+            s_gone[vol] = 1;
+            job_abort("remount");
+            s_gone[vol] = 0;
+        }
         if (vol == 1)
             lib_serial_forget();
         s_dir[vol][0] = 0;

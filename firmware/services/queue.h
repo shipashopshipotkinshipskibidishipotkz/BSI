@@ -28,6 +28,7 @@ int queue_from_list(int n, int start, int (*get)(int i, fs_ref_t *r, int *kind))
 void queue_clear(void);
 
 int queue_count(void);
+int queue_uses_sd(void);
 int queue_mode(void);
 void queue_set_mode(int mode);               /* shuffle: a new order with the current track first */
 const char *queue_mode_name(int mode);
@@ -35,6 +36,7 @@ const char *queue_mode_name(int mode);
 /* The next track for the audio engine: 0, or -1 at the end of the queue. *pos is
  * its place in play order (what queue_heard/next/prev take). */
 int queue_take(fs_ref_t *ref, int *kind, int *pos);
+void queue_retry(int pos);           /* retry the last take after a transient storage failure */
 /* Restart the hand-out at play-order position pos. */
 void queue_seek(int pos);
 /* The audio engine says which position is being heard now. */

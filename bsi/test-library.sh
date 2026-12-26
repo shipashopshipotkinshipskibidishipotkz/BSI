@@ -20,8 +20,12 @@ with wave.open('tone.wav','wb') as w:
     w.writeframes(bytes(1024))
 tone = Path('tone.wav').read_bytes()
 Path('GILB').mkdir()
+# Sector one is readable. A marked second sector simulates a mid-file error.
+prefix = '#EXTM3U\n' + ('#' + 'x'*34 + '\n')*14
+assert len(prefix) == 512
+Path('BSI.M3U8').write_text(prefix + '#IO-IMPORT\nD00/T000.wav\n')
 with open('GILB/BSI.M3U8','w') as f:
-    print('#EXTM3U',file=f)
+    print(prefix + '#IO-EDIT',file=f)
     for d in range(50):
         folder = Path(f'D{d:02}')
         folder.mkdir()
@@ -31,8 +35,12 @@ with open('GILB/BSI.M3U8','w') as f:
             if d*100+t < 2048:
                 print('../'+str(path),file=f)
 PY
-mcopy -s -i sd.img GILB D* ::/
-./libtest sd.img --io-busy 5 index full view playlist | tee "$out/library.log"
+mcopy -s -i sd.img GILB BSI.M3U8 D* ::/
+./libtest sd.img playlistfaults | tee "$out/library.log"
+grep -q '^playlist read faults OK' "$out/library.log"
+mtype -i sd.img ::/BSI.M3U8 | cmp BSI.M3U8 -
+mtype -i sd.img ::/GILB/BSI.M3U8 | cmp GILB/BSI.M3U8 -
+./libtest sd.img --io-busy 5 index full view playlist | tee -a "$out/library.log"
 ./libtest sd.img --io-busy 3 index view | tee -a "$out/library.log"
 test "$(grep -c '^stats .*ok=1 tracks=5000 .*io_viol=0 ' "$out/library.log")" = 2
 grep -q '^playlist OK' "$out/library.log"

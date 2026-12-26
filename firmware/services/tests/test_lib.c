@@ -9,6 +9,7 @@
  *                        YEARALB YEARS)
  *     letters SEC        its letter index
  *     playlist           check a full playlist and edits (TEST_PLAYLIST only)
+ *     playlistfaults     fail source reads during an edit and a merge (TEST_PLAYLIST only)
  *     view               the committed slot's trailer
  *     coll A B [artist]  lib_coll(A, B)
  * --vclock US: a virtual clock, US microseconds on at every lib_now_us() (the slices end after a
@@ -32,6 +33,24 @@
 #ifdef TEST_PLAYLIST
 #include "services/lib_m3u.h"
 #include <assert.h>
+
+/* The fixture marks sector two of each source. Fail every attempt there
+ * until the operation returns, including retries after a partial read. */
+static const char *s_bad_sector;
+static int s_fault_hits;
+
+static void check_playlist_faults(void)
+{
+    assert(m3u_lists() == 2);
+    s_bad_sector = "#IO-EDIT";
+    assert(m3u_remove(1, 0) < 0 && s_fault_hits);
+    s_bad_sector = "#IO-IMPORT";
+    s_fault_hits = 0;
+    assert(m3u_move_all("/SD") == 0 && s_fault_hits);
+    s_bad_sector = NULL;
+    assert(fs_exists("/SD/BSI.M3U8") && m3u_open(1) == M3U_MAX);
+    puts("playlist read faults OK");
+}
 
 static void check_playlist(void)
 {
@@ -64,7 +83,17 @@ static int img_read(uint32_t lba, uint32_t count, void *buf)
 {
     s_reads += count;
     s_io_viol += s_io_no;
-    return fseek(s_img, (long)lba * 512L, SEEK_SET) || fread(buf, 512, count, s_img) != count;
+    if (fseek(s_img, (long)lba * 512L, SEEK_SET) || fread(buf, 512, count, s_img) != count)
+        return -1;
+#ifdef TEST_PLAYLIST
+    if (s_bad_sector)
+        for (uint32_t i = 0; i < count; ++i)
+            if (!memcmp((const uint8_t *)buf + i * 512u, s_bad_sector, strlen(s_bad_sector))) {
+                s_fault_hits++;
+                return -1;
+            }
+#endif
+    return 0;
 }
 
 static int img_write(uint32_t lba, uint32_t count, const void *buf)
@@ -267,6 +296,8 @@ int main(int argc, char **argv)
             for (int l = 0; l < LIB_LETTERS; l++)
                 printf("%u%c", (unsigned)idx_letter(vol, sec, l), l + 1 < LIB_LETTERS ? ' ' : '\n');
 #ifdef TEST_PLAYLIST
+        } else if (!strcmp(argv[a], "playlistfaults")) {
+            check_playlist_faults();
         } else if (!strcmp(argv[a], "playlist")) {
             check_playlist();
 #endif

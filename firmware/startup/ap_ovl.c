@@ -121,13 +121,16 @@ void ap_cover_poll(int screen)
     }
     if (!screen || g_lib.busy)
         goto cancel;
+    if (g_cover_pending.size)
+        g_art_save = 0;      /* A new track supersedes any deferred thumbnail. */
     if (g_art_save) {
         if (g_gothic_motion || !audio_write_ok())
             return;
         const art_api_t *a = ovl_get(OVL_ART);
         if (a)
             a->save();
-        g_art_save = 0;
+        else
+            g_art_save = 0;
         return;
     }
     if (!g_cover_pending.size) {

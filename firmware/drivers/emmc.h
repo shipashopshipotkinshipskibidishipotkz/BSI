@@ -66,8 +66,10 @@ int emmc_fw_write(uint32_t rel, uint32_t count, const void *buf);
  * the queue's are not counted). */
 #define SD_ERR_NOCARD (-40)
 int sd_present(void);
+int sd_read_ready(void);             /* finish the in-flight SD write before committing to a skip */
 int sd_alive(void);                  /* the mounted card answers (CMD13): 0, else -1 (pulled; the pin may not say) */
 int sd_init(void);
+int sd_same_card(void);              /* after successful init: same CID as the previous card */
 uint32_t sd_sectors(void);           /* 0 = not initialized */
 int sd_is_hc(void);
 int sd_bus_width(void);

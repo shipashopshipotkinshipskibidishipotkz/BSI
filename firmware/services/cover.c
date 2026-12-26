@@ -22,7 +22,7 @@
 typedef struct { uint32_t pos, len; int front; } picture_t;
 static struct {
     fs_ref_t track;
-    uint32_t generation, start, steps, reads;
+    uint32_t generation, start, steps, reads, opened;
     int png, phase;
     uint32_t pos, end, base, n;
     uint8_t buf[1024];
@@ -1196,6 +1196,10 @@ void cover_save(void)
 {
     if (!g_art_save)
         return;
+    /* Avoid starting FAT updates on the card we are skipping through.
+     * The caller cancels this pending save if a newer track arrives. */
+    if (!tile && in.track.vol == 1 && (uint32_t)time_us() - in.opened < 3000000u)
+        return;
     g_art_save = 0;
     if (!g_lib.mounted[1] || !g_lib.writable[1] || g_lib.busy ||
         in.generation != g_lib.changed || !g_cfg.embedded_art ||
@@ -1294,6 +1298,7 @@ static int begin(const fs_ref_t *t)
     if (!g_art_file)
         return 0;
     in.track = *t;
+    in.opened = in.start;
     in.generation = g_lib.changed;
     in.pos = in.base = in.n = in.bad = 0;
     in.steps = 1;

@@ -18,7 +18,8 @@
  * "out" and the debounce has not answered yet, the driver refuses every SD command at once
  * (SD_ERR_NOCARD, no bus traffic) and the audio refill waits instead of filling zeros, so a glitch
  * on the detect contact shorter than the debounce costs nothing. (If a glitch also dropped the
- * card's supply, its reads fail until it is pushed in again: a device question, MERGE_NOTES_sdrw.)
+ * card's supply, its reads may fail too.) A failed write is handled separately: try the same
+ * card read-only before tearing down the stream and its queue.
  */
 #include <stdio.h>
 #include <string.h>
@@ -33,7 +34,7 @@
 #include "player/player.h"
 
 static uint8_t s_state = 0xFF;       /* debounced: 1 in, 0 out, 0xFF not sampled yet (boot) */
-static uint8_t s_last, s_same, s_mounted, s_ev, s_retry, s_miss;
+static uint8_t s_last, s_same, s_mounted, s_ev, s_retry, s_miss, s_protected;
 static uint32_t s_t, s_serial, s_ev_serial, s_wr0;
 static char s_text[28];
 
@@ -56,46 +57,80 @@ int sd_event(uint32_t *serial)
 }
 
 int sdcard_mounted(void) { return s_mounted; }
+int sdcard_protected(void) { return s_protected; }
 uint32_t sdcard_serial(void) { return s_mounted ? s_serial : 0u; }
 const char *sdcard_text(void) { return s_text[0] ? s_text : "no card"; }
+
+/* A completed physical read between two bad status replies breaks the streak. */
+static int volume_read(uint32_t lba, uint32_t count, void *buf)
+{
+    int r = sd_read(lba, count, buf);
+
+    if (!r)
+        s_miss = 0;
+    return r;
+}
+
+/* A second missed CMD13 alone is not proof of removal. Bypass the FS cache. */
+static int __attribute__((noinline)) sector_alive(void)
+{
+    uint32_t block[128];
+
+    return volume_read(0, 1, block) == 0;
+}
 
 /* (The card initialised and) volume 1 mounted on it; the menu row says how. */
 static void mount(int init)
 {
     int r = init ? sd_init() : sd_sectors() ? 0 : -1;
 
-    s_mounted = 0;
+    s_mounted = s_miss = s_retry = 0;
     if (r) {
         snprintf(s_text, sizeof s_text, r == -1 ? "" : "init %d", r);
         return;
     }
-    r = fs_target_mount_rw(1, "SD", sd_read, sd_write_async, 0);   /* (written behind: drivers/emmc.h) */
+    r = fs_target_mount_rw(1, "SD", volume_read, s_protected ? NULL : sd_write_async, 0);
     s_mounted = r == 0;
     s_serial = fs_target_serial(1);
     snprintf(s_text, sizeof s_text, "%uM %s %db %s", (unsigned)(sd_sectors() >> 11), sd_is_hc() ? "HC" : "SC",
              sd_bus_width(), r ? (r == FS_ERR_IO ? "rd err" : "no fs") : fs_target_type(1));
 }
 
-/* The card went, or failed (drivers/emmc.h, emmc_wq_stats()->sd_fail: a write that did not take, a card stuck
- * busy; it stays unmounted until it is pushed in again). Its blocks still queued are dropped: the
- * card keeps a prefix of what was written, which the file system's write order is made for. */
+/* Only retain live references if both card and filesystem identity match.
+ * The driver has already discarded failed writes. Remount without unmount:
+ * fs_target drops dirty caches and retires writers but keeps read handles,
+ * including the decoder's current file and seek table. Never replay a write. */
+static int recover_write(void)
+{
+    uint32_t serial = s_serial;
+    const emmc_wq_stats_t *st = emmc_wq_stats();
+
+    log_printf("sd: write %d, lost %u, try RO", st->sd_fail, (unsigned)st->dropped);
+    s_protected = 1;
+    fs_target_sync(0);             /* shared caches, while the SD writer is still disabled */
+    mount(1);
+    if (s_mounted && sd_same_card() && serial == s_serial)
+        return 1;
+    s_serial = serial;             /* report removal of the old card, even on failed init */
+    s_mounted = 1;
+    return 0;
+}
+
+/* On actual loss, even a mixed playlist with an Internal first track may
+ * contain cluster references that must not be used on another card. */
 static void gone(void)
 {
-    int from_sd = queue_count() && queue_ref(0)->vol == 1;
+    int from_sd = queue_uses_sd();
     int stop = from_sd && player_get_state() != PLAYER_STOPPED;
-    const emmc_wq_stats_t *st = emmc_wq_stats();
-    int failed = st->sd_fail;
 
     if (stop)
         player_stop();
     if (from_sd)
         queue_clear();                   /* (refs into the card that went) */
     fs_target_unmount(1);
-    if (!failed)
+    if (!emmc_wq_stats()->sd_fail)
         sd_init();                       /* (no card: sd_sectors() 0, the USB disk shows no medium) */
-    /* (failed: a code in (SD_ERR_NOCARD, 0); SD_ERR_NOCARD, the card went while a wait held the loop) */
-    log_printf("sd: card %s%s (%u blocks lost)", (unsigned)(failed - SD_ERR_NOCARD - 1) < -SD_ERR_NOCARD - 1 ? "failed" : "removed",
-               stop ? ": playback stopped" : "", (unsigned)st->dropped);   /* (the code: "storage:" last_error) */
+    log_printf("sd: card removed%s", stop ? ": playback stopped" : "");
     s_text[0] = 0;
     if (s_mounted)
         post(SD_EV_REMOVED);
@@ -107,8 +142,11 @@ int sdcard_tick(void)
     uint32_t now = time_ms();
     int in;
 
-    if (s_mounted && emmc_wq_stats()->sd_fail)
-        goto lost;                       /* (failed: unmounted, stays so until it is pushed in again) */
+    if (s_mounted && emmc_wq_stats()->sd_fail && sd_present()) {
+        if (recover_write())
+            goto card_in;
+        goto lost;
+    }
     if (s_state != 0xFF && now - s_t < 100u)
         return 0;
     s_t = now;
@@ -126,7 +164,7 @@ int sdcard_tick(void)
              * every 2 s, with no internal block queued (sd_init drains the queue). And the other way:
              * a card pulled from such a slot never moves it either (a tester, 2026-11-30: the library
              * kept the card's songs and Refresh failed with I/O), so a mounted card is asked for its
-             * status every 2 s; two silences in a row and it is gone. */
+             * status every 2 s. Two silences need a failed sector read too. */
             if (!in || emmc_wq_pending() || ++s_retry < 20u)
                 return 0;
             s_retry = 0;
@@ -135,10 +173,9 @@ int sdcard_tick(void)
                     s_miss = 0;
                     return 0;
                 }
-                if (++s_miss < 2u)
+                if (++s_miss < 2u || sector_alive())
                     return 0;
-                s_miss = 0;
-                log_printf("sd: the card stopped answering (pulled)");
+                log_printf("sd: CMD13 and read failed");
                 goto lost;
             }
             mount(1);
@@ -151,7 +188,9 @@ int sdcard_tick(void)
     }
     s_state = s_last = (uint8_t)in;
     if (!in) {
+        s_protected = 0;
 lost:
+        s_miss = s_retry = 0;
         if (s_mounted || sd_sectors())
             gone();
         return 1;
@@ -180,7 +219,7 @@ void sdcard_usb_end(void)
     if (s_state != 1u)
         return;
     mount(0);                            /* (the PC may have formatted it: mounted if it can be now) */
-    log_printf("sd: USB disk wrote %u sectors; %s", (unsigned)wrote, s_text);
+    log_printf("sd: USB wrote %u; %s", (unsigned)wrote, s_text);
     if (wrote && s_mounted)
         post(SD_EV_CHANGED);
 }

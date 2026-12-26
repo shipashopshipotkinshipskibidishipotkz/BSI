@@ -66,7 +66,7 @@ void m3u_path(int k, char *out, int n)
 
 /* ---- lines and paths ---- */
 
-/* The next line from r into out (no CR / LF; cut at M3U_LINE - 1): its length, -1 at the end. */
+/* Length without CR/LF (cut at M3U_LINE - 1), -1 at EOF, -2 for a short read. */
 static int next_line(lr_t *r, char *out, uint32_t *start)
 {
     uint32_t n = 0;
@@ -77,6 +77,8 @@ static int next_line(lr_t *r, char *out, uint32_t *start)
 
         if (!p) {
             out[n] = 0;
+            if (lr_tell(r) < r->end)
+                return -2;
             return lr_tell(r) > *start ? (int)n : -1;
         }
         r->i++;
@@ -459,7 +461,7 @@ static int rewrite(int k, int drop, int swap, const char *name)
     lr_t r;
     lw_t w;
     uint32_t at;
-    int e = -1, named = 0, ok = 1;
+    int e = -1, named = 0, ok = 1, ln;
 
     if (!g_lib.writable[lib_lists_vol()] || k < 0 || k >= g_nlists)
         return -1;
@@ -472,7 +474,7 @@ static int rewrite(int k, int drop, int swap, const char *name)
         return -2;
     }
     held[0] = s_info[0] = 0;
-    while (next_line(&r, s_line, &at) >= 0) {
+    while ((ln = next_line(&r, s_line, &at)) >= 0) {
         if (!strncmp(s_line, "#PLAYLIST:", 10) && name) {
             if (!named)
                 put_header(&w, name) /* (#EXTM3U came already: harmless twice) */;
@@ -514,9 +516,13 @@ static int rewrite(int k, int drop, int swap, const char *name)
             held[0] = 0;
         }
     }
+    lr_close(&r);
+    if (ln != -1) {                      /* never replace a list with a partial read */
+        lw_abort(&w);
+        return -3;
+    }
     if (held[0])
         put_s(&w, held);
-    lr_close(&r);
     if (name && !named)
         put_header(&w, name);
     if (lw_close(&w))
@@ -656,8 +662,10 @@ int m3u_move_all(const char *from)
                     memcpy(s_info, s_line, M3U_LINE);
             pos = lr_tell(&r);
             lr_close(&r);
-            if (ln < 0)
+            if (ln < 0) {
+                bad = ln != -1;          /* keep the original for a later retry */
                 break;
+            }
             memset(&a, 0, sizeof a);
             resolve(s_line, from, a.path, sizeof a.path);
             row_of(&a, s_info);

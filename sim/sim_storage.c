@@ -120,8 +120,24 @@ void sim_sd_eject(void)
 }
 
 int sd_present(void) { return sim_cd_stuck || s_sd.fd >= 0; }
+int sd_read_ready(void) { return !s_stats.sd_fail && sd_present(); }
 int sd_alive(void) { return s_sd.fd >= 0 && sd_sectors() ? 0 : -1; }   /* (the image: in while open) */
-int sd_init(void) { s_sd_init = s_sd.fd >= 0; return s_sd_init ? 0 : SD_ERR_NOCARD; }
+static int s_same_card;
+int sd_same_card(void) { return s_same_card; }
+int sd_init(void)
+{
+    static struct stat previous;
+    struct stat st;
+
+    s_stats.sd_fail = 0;
+    s_stats.dropped = 0;
+    s_sd_init = s_sd.fd >= 0 && !fstat(s_sd.fd, &st);
+    if (!s_sd_init)
+        return SD_ERR_NOCARD;
+    s_same_card = st.st_dev == previous.st_dev && st.st_ino == previous.st_ino;
+    previous = st;
+    return 0;
+}
 uint32_t sd_sectors(void) { return s_sd_init ? s_sd.sectors : 0; }
 int sd_is_hc(void) { return 1; }
 int sd_bus_width(void) { return 4; }

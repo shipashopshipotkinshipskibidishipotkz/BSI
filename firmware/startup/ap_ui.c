@@ -478,7 +478,7 @@ static void usb_session(void)
 {
     usb_lun_t luns[2] = {               /* (an eject zeroes its count: usb_msc_rknanoc.c) */
         { emmc_read, emmc_write, s_user, emmc_sectors() - s_user },
-        { sd_read, sd_write, 0, sd_sectors() },
+        { sd_read, sd_write, 0, sdcard_protected() ? 0 : sd_sectors() },
     };
     uint32_t rd, wr;
     int r;

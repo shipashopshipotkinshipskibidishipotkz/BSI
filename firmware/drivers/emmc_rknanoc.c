@@ -223,6 +223,9 @@ static int xfer_data(uint32_t idx, uint32_t arg, uint32_t *buf, uint32_t len, in
 
 static uint32_t s_sd_rca;           /* the SD card's RCA (it publishes it with CMD3) */
 static uint32_t s_sd_sectors, s_sd_wr;
+static uint32_t s_cid[4];
+static int s_same_card;
+int sd_same_card(void) { return s_same_card; }
 static int s_sd_hc, s_sd_4bit, s_cd_ready;
 
 
@@ -644,7 +647,7 @@ static void wq_drop_sd(void)
 }
 
 /* The card failed: nothing more is written to it (its queued blocks dropped, 0 sectors: every
- * read and write refused); services/sdcard.c unmounts it (emmc_wq_stats()->sd_fail). */
+ * read and write refused); services/sdcard.c handles recovery (emmc_wq_stats()->sd_fail). */
 static void __attribute__((noinline)) sd_fail(int code)
 {
     if (Q.st.sd_fail)                        /* (the first reason stays: a big write that found the
@@ -771,6 +774,15 @@ void emmc_quiesce(void)
         Q.st.waits++;
         wq_done(1);
     }
+}
+
+/* Finish only the SD transfer a read would wait for anyway. Detect its
+ * failure before audio_skip stops the old stream to open the next one. */
+int sd_read_ready(void)
+{
+    if (Q.flight == 2)
+        wq_done(1);
+    return !Q.st.sd_fail && sd_present();
 }
 
 int emmc_wq_step(int may_start)
@@ -995,10 +1007,16 @@ int emmc_fw_write(uint32_t rel, uint32_t count, const void *buf)
  * reads "in" anyway (8 GB, two 512 MB boards: services/sdcard.c asks every 2 s while one is mounted). */
 int sd_alive(void)
 {
+    int r;
+
     if (!s_sd_sectors)
         return -1;
     select_mmc(1);
-    return send_cmd(13, s_sd_rca << 16, F_RESP | F_CRC, 0) ? -1 : 0;
+    /* HCLK is gated after init, reads and writes. CMD13 needs it too. */
+    clk_gate(CARD_GATE, 1);
+    r = send_cmd(13, s_sd_rca << 16, F_RESP | F_CRC, 0);
+    clk_gate(CARD_GATE, 0);
+    return r ? -1 : 0;
 }
 
 /* Card detect GPIO0.11, pulled up, 0 = card in (reference 0x03062c34). */
@@ -1084,6 +1102,19 @@ static int sd_try_init(void)
     s_sd_hc = v2 && (MMC[RESP0] & 0x40000000u);
     if (sd_cmd(2, 0, F_RESP | F_LONG | F_CRC))
         return -7;
+    /* The RCA can change across initialisations. Compare the full CMD2 response
+     * before CMD3 replaces it; never accept an empty CID as proof of identity. */
+    s_same_card = 1;
+    r = 0;
+    for (i = 0; i < 4; i++) {
+        uint32_t word = MMC[RESP0 + i];
+        if (word != s_cid[i])
+            s_same_card = 0;
+        s_cid[i] = word;
+        r |= word;
+    }
+    if (!r)
+        s_same_card = 0;
     for (i = 0; i < 3u && !s_sd_rca; i++) {
         if (sd_cmd(3, 0, F_RESP | F_CRC))
             return -8;
@@ -1164,6 +1195,8 @@ int sd_read(uint32_t lba, uint32_t count, void *buf)
 
     if (count == 0u)
         return 0;
+    if (Q.st.sd_fail)
+        return SD_ERR_NOCARD;
     if ((r = sd_check(lba, count)))
         return r;
     return q_read(1, lba, count, buf, (uint32_t)__builtin_return_address(0));
