@@ -25,7 +25,7 @@ extern np_now_t g_np;
 extern fs_ref_t g_cover_pending;
 void ap_cover_poll(int screen);
 extern uint16_t g_np_cover[56 * 56];   /* embedded thumbnail or folder artwork */
-extern fs_ref_t g_np_cover_hi;         /* its cover112.rgb (112 x 112, read as drawn) when g_np.cover & 2 */
+extern fs_ref_t g_np_cover_hi;         /* last 112 x 112 RGB565 pixels of cover112.rgb or Studio ART2 */
 
 typedef struct {
     void (*draw)(int v);               /* the body (BODY_Y .. the band) of view v */

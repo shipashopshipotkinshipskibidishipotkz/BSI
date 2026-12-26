@@ -1,5 +1,6 @@
 """Run from the root with Mutagen, Pillow, FFmpeg and GCC on Linux or WSL."""
 import os
+from io import BytesIO
 from pathlib import Path
 import subprocess as sp
 from tempfile import TemporaryDirectory
@@ -44,6 +45,17 @@ with TemporaryDirectory() as tmp:
         return prepare_cache(paths, root, Event(), lambda *_: None)[0]
     assert warm() == dict(saved=1, duplicate=4, collision=0, missing=0, error=0)
     assert (root / entry).read_bytes() == blob and warm()['duplicate'] == 5
+    with Image.open(BytesIO(data)) as front:
+        assert front.size == (560,560)
+    name, full = cache_item(data, hd=True)
+    assert len(full)==31744 and full[:4]==b'BSA2' and full[4:20]==blob[4:20]
+    def hd():
+        return prepare_cache(paths, root, Event(), lambda *_: None, hd=True)[0]
+    assert hd() == dict(saved=1,duplicate=4,collision=0,missing=0,error=0)
+    assert (root / name).read_bytes()==full and hd()['duplicate']==5
+    (root/name).write_bytes(full[:-1])
+    assert hd()['saved']==1 and (root/name).read_bytes()==full
+    assert (root/entry).read_bytes()==blob
     sp.run([root/'reader', *paths], cwd=root, check=True,
            env=dict(os.environ, BSI_STUDIO_ENTRY=str(entry)))
     (root / entry).write_bytes(b'other')

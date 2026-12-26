@@ -46,6 +46,7 @@ long fs_read(fs_file_t *f, void *b, unsigned long n)
     return n;
 }
 int fs_scan_ref(const fs_ref_t *d, fs_scan_cb cb, void *u) { return 0; }
+int fs_scan(const char *p, fs_scan_cb cb, void *u) { abort(); }
 int cover_load(const fs_ref_t *t);
 int main(int argc, char **argv)
 {

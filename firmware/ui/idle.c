@@ -20,6 +20,7 @@
 #include "ui/frame.h"
 #include "ui/layout.h"
 #include "ui/bsi_media.h"
+#include "ui/cover_scale.h"
 #include "ui/np_extra.h"
 #include "ui/ui.h"
 #include "ui/seg.h"
@@ -92,16 +93,14 @@ static const char *idle_words(const lay_el_t *e, char *b, int cap)
     return b;
 }
 
-enum { RECENT_SIZE = BSI_RECENT_SIZE, COVER_SOURCE_SIZE = 56 };
+enum { RECENT_SIZE = BSI_RECENT_SIZE };
 
 static void recent_cover_band(const display_band_t *b)
 {
     for (int y = b->ya; y <= b->yb; y++) {
         uint16_t *d = b->band + (y - b->band_y) * DISPLAY_W;
-        const uint16_t *s = g_np_cover + (y - b->y0) * COVER_SOURCE_SIZE / RECENT_SIZE * COVER_SOURCE_SIZE;
-
         for (int x = b->cx0; x <= b->cx1; x++) {
-            uint16_t p = s[(x - b->x0) * COVER_SOURCE_SIZE / RECENT_SIZE];
+            uint16_t p = cover_thumbnail(g_np_cover, x - b->x0, y - b->y0, RECENT_SIZE);
             d[x] = (g_bsi_style.flags & BSI_COLOR_RECENT) ? p : display_gray(p);
         }
     }

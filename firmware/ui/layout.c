@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "ui.h"
+#include "cover_scale.h"
 #include "bsi_media.h"
 #include "frame.h"
 #include "layout.h"
@@ -502,34 +503,52 @@ static const uint16_t k_hues[8] = {     /* the monogram tile's hues (ui/screens.
 
 static struct { int16_t x, y, s; uint8_t tint, hi; uint16_t pal[32]; } C;   /* the cover being drawn */
 
-/* The cover to C.s, nearest: C.hi reads cover112.rgb's rows from the file as each band is drawn (no
- * picture in RAM, as the album grid's covers: ui/nav.c), else g_np_cover (56 x 56). A row the file
- * won't give falls back to the 56 x 56 one, or grey without it. */
+/* Read each 112px row once per band, keeping only the two neighbours. On
+ * failure use the 56px thumbnail for the rest of the band, or grey without it. */
 static void cover_band(const display_band_t *b)
 {
-    uint16_t row[112];
+    uint16_t rows[2][112], xmap[DISPLAY_W];
     fs_file_t *f = C.hi ? fs_open_ref(&g_np_cover_hi) : NULL;
-    long at = -1;                          /* the file's row in row[]; < -1: its position is unknown */
+    int at = -1, mapped = 0;
 
     for (int y = b->ya; y <= b->yb; y++) {
-        const uint16_t *src = g_np_cover + (y - C.y) * 56 / C.s * 56;
+        const uint16_t *top, *bottom;
         uint16_t *dst = b->band + (y - b->band_y) * DISPLAY_W;
-        int w = 56, ok = g_np.cover & 1;
+        int qy, w;
 
-        if (C.hi) {
-            long sy = (long)(y - C.y) * 112 / C.s;
-
-            if (sy != at) {
-                if (f && (sy == at + 1 || fs_seek(f, sy * 224) >= 0) && fs_read(f, row, 224) == 224)
-                    at = sy;
-                else
-                    at = -2;
+        if (f) {
+            qy = cover_coord(y - C.y, 112, C.s);
+            int first = qy >> 5, last = (qy + 31) >> 5;
+            for (int sy = first; sy <= last; sy++) {
+                if (sy <= at)
+                    continue;
+                /* The 112px plane ends both a standalone cover and a BSA2 record. */
+                long offset = (long)g_np_cover_hi.size - 112 * 224 + sy * 224;
+                if (((at < 0 || sy != at + 1) && fs_seek(f, offset) != offset) ||
+                    fs_read(f, rows[sy & 1], 224) != 224) {
+                    fs_close(f);
+                    f = NULL;
+                    break;
+                }
+                at = sy;
             }
-            if (at == sy)
-                src = row, w = 112, ok = 1;
+            top = rows[first & 1];
+            bottom = rows[last & 1];
+        }
+        if (!f) {
+            qy = cover_coord(y - C.y, 56, C.s);
+            top = g_np_cover + (qy >> 5) * 56;
+            bottom = g_np_cover + ((qy + 31) >> 5) * 56;
+        }
+        w = f ? 112 : 56;
+        if (w != C.s && w != mapped) {
+            for (int x = b->cx0; x <= b->cx1; x++)
+                xmap[x] = (uint16_t)cover_coord(x - C.x, w, C.s);
+            mapped = w;
         }
         for (int x = b->cx0; x <= b->cx1; x++) {
-            uint16_t p = ok ? src[(x - C.x) * w / C.s] : 0x2104;
+            uint16_t p = !f && !(g_np.cover & 1) ? 0x2104 : w == C.s ? top[x - C.x] :
+                         cover_bilinear(top, bottom, xmap[x], qy);
 
             if (C.tint) {
                 unsigned l = ((p >> 11) * 8u * 77u + ((p >> 5) & 63u) * 4u * 150u + (p & 31u) * 8u * 29u) >> 8;

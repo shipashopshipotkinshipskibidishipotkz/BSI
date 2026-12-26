@@ -34,6 +34,7 @@
 #include "services/queue.h"
 #include "services/lib.h"
 #include "ui/np_extra.h"
+#include "ui/cover_scale.h"
 #include "ui/layout.h"
 #include "player.h"
 #include "services/ovl.h"              /* OVL_TEXT: functions in overlays */
@@ -1039,11 +1040,10 @@ static void np_poll(void)
 static void cover_band(const display_band_t *b)          /* s_cover at 2x over the tile */
 {
     for (int y = b->ya; y <= b->yb; y++) {
-        const uint16_t *src = s_cover + (y - ART_Y) / 2 * COVER_W;
         uint16_t *dst = b->band + (y - b->band_y) * DISPLAY_W;
 
         for (int x = b->cx0; x <= b->cx1; x++) {
-            uint16_t p = src[(x - ART_X) / 2];
+            uint16_t p = cover_thumbnail(s_cover, x - ART_X, y - ART_Y, ART_S);
 
             dst[x] = b->arg ? display_gray(p) : p;
         }

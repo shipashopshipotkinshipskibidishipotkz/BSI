@@ -28,7 +28,7 @@ static struct {
     uint8_t buf[1024];
     int bad;
 } in;
-enum { DECODING, METADATA, START_IMAGE };
+enum { DECODING, METADATA, START_IMAGE, VERIFY_HD };
 
 /* time_us is independent of the 10 ms scheduler tick. Check between coded
  * units too, since a flat picture can expand from very little input. */
@@ -248,25 +248,29 @@ typedef struct {
     uint8_t count[16], *symbols;
     unsigned n;
 } huff_t;
-typedef struct { uint8_t id, q, dc, ac, sx, sy; int pred; } component_t;
+/* The preceding accepted predictor is bounded by +/-2048 and the largest
+ * DC difference is +/-2047. Keep this field narrow to pay for filter state. */
+typedef struct { uint8_t id, q, dc, ac, sx, sy; int16_t pred; } component_t;
 typedef struct {
     huff_t h[4];
     uint8_t dc_symbols[2][16], ac_symbols[2][256];
     uint8_t short_ac[2][32];
     component_t c[3];
-    uint8_t q[4][64], have, dc_shift;
+    uint8_t q[4][64], have, dc_shift, filter;
+    uint32_t canary;
     unsigned w, hgt, sx, sy, nc, interval, bits, left;
     int16_t block[12][16];
     unsigned count, rst, x, y, dx, dy, k, decoded;
 } jpeg_t;
 
 typedef struct {
-    uint16_t count[16], sym[288];
+    uint16_t count[16], *sym;
 } tree_t;
 
 typedef struct {
     uint32_t canary;
     tree_t lit, dist;
+    uint16_t symbols[288], distances[32], sum[COVER_W][3];
     unsigned avail, bits, left, written, a, b;
     unsigned width, height, channels, line, x, y, dy;
     unsigned blocks, final, kind, remaining, back;
@@ -347,8 +351,14 @@ static int block(component_t *c, int16_t *d)
         d[0] = (int16_t)dc;
         return 1;
     }
-    memset(d, 0, 16 * sizeof *d);
+    if (jpg.filter == 1) {
+        d[1] = d[4] = d[5] = 0;
+    } else if (!jpg.filter) {
+        memset(d, 0, 16 * sizeof *d);
+    }
     d[0] = (int16_t)dc;
+    /* A mask of 5 addresses just the low 2x2 corner in a 4-column block. */
+    unsigned mask = jpg.filter == 2 ? 0 : jpg.filter ? 5 : 15;
     for (unsigned k = 1; k < 64; k++) {
         const huff_t *ac = &jpg.h[c->ac];
         /* Look up short codes only in buffered bits. Never prefetch a restart marker. */
@@ -366,7 +376,7 @@ static int block(component_t *c, int16_t *d)
         n = rs & 15;
         if (k >= 64 || n > 10 || (!n && rs != 240))
             return 0;
-        if (k < sizeof zig && zig[k] < 16) {
+        if (k < sizeof zig && !(zig[k] & ~mask)) {
             int v = extend(n) * jpg.q[c->q][k];
             if (v < -4096 || v > 4096)
                 return 0;
@@ -388,14 +398,20 @@ static int sample(int b, unsigned x, unsigned y)
         {64,-18,-84,50},{64,-50,-35,89},{64,-75,35,18},{64,-89,84,-75}
     };
     const int16_t *d = jpg.block[b];
-    if (jpg.dc_shift)
+    if (jpg.dc_shift || jpg.filter == 2)
         return (d[0] + 4) >> 3;
+    if (jpg.filter) {
+        /* A reduced IDCT retains the four low frequencies when several
+         * source pixels contribute to each sub-sample. */
+        int u = basis[x & 7][1], v = basis[y & 7][1];
+        return (d[0]*4096 + (d[1]*u + d[4]*v)*64 + d[5]*u*v + 16384) >> 15;
+    }
+    const int8_t *u = basis[x & 7], *v = basis[y & 7];
     int sum = 0;
     for (int j = 0; j < 4; j++) {
-        int row = 0;
-        for (int i = 0; i < 4; i++)
-            row += basis[x & 7][i] * d[j * 4 + i];
-        sum += row * basis[y & 7][j];
+        int row = 64*d[0] + u[1]*d[1] + u[2]*d[2] + u[3]*d[3];
+        sum += row * v[j];
+        d += 4;
     }
     return (sum + 16384) >> 15;
 }
@@ -404,12 +420,13 @@ static unsigned clip(int x) { return x < 0 ? 0 : x > 255 ? 255 : (unsigned)x; }
 static int chroma(unsigned i, unsigned x, unsigned y)
 {
     const component_t *c = &jpg.c[i];
-    x = x * c->sx / jpg.sx;
-    y = y * c->sy / jpg.sy;
+    /* frame() accepts only 1:1 or 1:2 sampling on each axis. */
+    x >>= c->sx != jpg.sx;
+    y >>= c->sy != jpg.sy;
     return sample(i * 4 + y / 8 * c->sx + x / 8, x, y);
 }
 
-static uint16_t pixel(unsigned x, unsigned y)
+static uint32_t pixel(unsigned x, unsigned y)
 {
     int l = 128 + sample((y / 8) * jpg.sx + x / 8, x, y);
     int cb = 0, cr = 0;
@@ -420,9 +437,29 @@ static uint16_t pixel(unsigned x, unsigned y)
     unsigned r = clip(l + ((359 * cr) >> 8));
     unsigned g = clip(l - ((88 * cb + 183 * cr) >> 8));
     unsigned b = clip(l + ((454 * cb) >> 8));
-    return (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3));
+    return r << 20 | g << 10 | b;
 }
 
+/* Interleaved MCU order visits the top-left sub-sample first, bottom-right
+ * last, even when the four samples straddle an MCU boundary. Keep independent
+ * 10-bit sums in the same transient scratch that the PNG path borrows.
+ * Quantize to RGB565 once, after averaging the full-precision samples. */
+static void jpeg_output(unsigned x, unsigned y, uint32_t v)
+{
+    if (jpg.filter) {
+        unsigned index = y / 2 * COVER_W + x / 2;
+        if ((x | y) & 1)
+            v += g_scratch[index];
+        if (!(x & y & 1)) {
+            g_scratch[index] = v;
+            return;
+        }
+        v = (v + 0x200802u) >> 2;
+        x /= 2;
+        y /= 2;
+    }
+    store_pixel(x, y, (uint16_t)(((v >> 12) & 0xf800) | ((v >> 7) & 0x7e0) | ((v >> 3) & 31)));
+}
 
 static unsigned marker(void)
 {
@@ -441,7 +478,9 @@ static int scan(void)
     unsigned mw = 8 * jpg.sx, mh = 8 * jpg.sy;
     unsigned side = jpg.w < jpg.hgt ? jpg.w : jpg.hgt;
     unsigned left = (jpg.w - side) / 2, top = (jpg.hgt - side) / 2;
-    unsigned stride = tile ? 2 : 1;
+    unsigned scale = jpg.filter ? 2 : 1, width = scale * COVER_W;
+    if (jpg.filter && jpg.canary != g_scratch[SCRATCH_WORDS - 1])
+        return 0;
     unsigned samples = 0;
     while (jpg.y < jpg.hgt) {
         if (in.bad)
@@ -464,20 +503,24 @@ static int scan(void)
             jpg.decoded = 1;
             jpg.k = jpg.dy;
         }
-        while (jpg.dx < COVER_W) {
-            unsigned x = left + (2 * jpg.dx + 1) * side / (2 * COVER_W);
+        while (jpg.dx < width) {
+            unsigned x = left + (2 * jpg.dx + 1) * side / (2 * width);
             if (x >= jpg.x + mw)
                 break;
-            while (jpg.k < COVER_W) {
-                unsigned y = top + (2 * jpg.k + 1) * side / (2 * COVER_W);
+            while (jpg.k < width) {
+                unsigned y = top + (2 * jpg.k + 1) * side / (2 * width);
                 if (y >= jpg.y + mh)
                     break;
-                store_pixel(jpg.dx, jpg.k, pixel(x - jpg.x, y - jpg.y));
-                jpg.k += stride;
+                jpeg_output(jpg.dx, jpg.k, pixel(x - jpg.x, y - jpg.y));
+                jpg.k++;
+                if (tile && (jpg.k & scale))
+                    jpg.k += scale;
                 if (!(++samples & 15u) && due())
                     return -1;
             }
-            jpg.dx += stride;
+            jpg.dx++;
+            if (tile && (jpg.dx & scale))
+                jpg.dx += scale;
             jpg.k = jpg.dy;
         }
         jpg.decoded = 0;
@@ -485,8 +528,11 @@ static int scan(void)
         if (jpg.x >= jpg.w) {
             jpg.x = jpg.dx = 0;
             jpg.y += mh;
-            while (jpg.dy < COVER_W && top + (2 * jpg.dy + 1) * side / (2 * COVER_W) < jpg.y)
-                jpg.dy += stride;
+            while (jpg.dy < width && top + (2 * jpg.dy + 1) * side / (2 * width) < jpg.y) {
+                jpg.dy++;
+                if (tile && (jpg.dy & scale))
+                    jpg.dy += scale;
+            }
         }
     }
     unsigned next = marker();
@@ -503,6 +549,9 @@ static int frame(void)
     jpg.nc = byte_in();
     if (!jpg.w || !jpg.hgt || jpg.hgt > 2048 || jpg.w > 2048 || (jpg.nc != 1 && jpg.nc != 3))
         return 0;
+    unsigned side = jpg.w < jpg.hgt ? jpg.w : jpg.hgt;
+    jpg.filter = side >= 16*COVER_W ? 2 : side >= 4*COVER_W ? 1 : 0;
+    jpg.canary = g_scratch[SCRATCH_WORDS - 1];
     for (unsigned i = 0; i < jpg.nc; i++) {
         jpg.c[i].id = byte_in();
         unsigned sub = byte_in();
@@ -765,9 +814,12 @@ static unsigned paeth(int a, int b, int c)
     return x <= y && x <= z ? a : y <= z ? b : c;
 }
 
-static unsigned coord(unsigned i, unsigned size, unsigned side)
+static unsigned coord(unsigned i, unsigned size, unsigned side, unsigned span)
 {
-    return (size - side) / 2 + (2 * i + 1) * side / (2 * COVER_W);
+    /* Round the first contributing pixel to the nearest centre, also
+     * when the footprint spans an even number of source samples. */
+    return (size - side) / 2 + ((2 * i + 1) * side + !(span & 1) * COVER_W) /
+           (2 * COVER_W) - span / 2;
 }
 
 static int emit(png_t *p, unsigned value)
@@ -796,19 +848,51 @@ static int emit(png_t *p, unsigned value)
     PNG_ROW[j] = (uint8_t)value;
     if (p->x++ == p->width * n) {
         unsigned side = p->width < p->height ? p->width : p->height;
-        while (p->dy < COVER_W && coord(p->dy, p->height, side) == p->y) {
-            for (unsigned x = 0; x < COVER_W; x++) {
-                uint8_t *q = PNG_ROW + coord(x, p->width, side) * n;
-                if (p->palette) {
-                    if (*q >= p->palette)
-                        return 0;
-                    q = PNG_PALETTE + 3 * *q;
+        /* Average a centred square instead of picking one source pixel.
+         * Keep only one row of sums. A bounded aperture also keeps work
+         * between scheduler checks small on large, highly compressed PNGs. */
+        unsigned span = side < COVER_W ? 1 : side > 8 * COVER_W ? 8 : side / COVER_W;
+        unsigned area = span * span;
+        while (p->dy < COVER_W) {
+            unsigned row = p->y - coord(p->dy, p->height, side, span);
+            if (row >= span)
+                break;
+            for (unsigned x = 0; x < COVER_W; x += tile ? 2 : 1) {
+                uint8_t *q = PNG_ROW + coord(x, p->width, side, span) * n;
+                if (span == 1 && !p->palette) {
+                    unsigned r = q[0], g = n <= 2 ? r : q[1], blue = n <= 2 ? r : q[2];
+                    store_pixel(x, p->dy, (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (blue >> 3)));
+                    continue;
                 }
-                unsigned r = q[0], gray = n <= 2 && !p->palette;
-                unsigned g = gray ? r : q[1], blue = gray ? r : q[2];
-                store_pixel(x, p->dy, (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (blue >> 3)));
+                unsigned r = p->sum[x][0], g = p->sum[x][1], blue = p->sum[x][2];
+                for (unsigned i = 0; i < span; i++, q += n) {
+                    if (p->palette) {
+                        if (*q >= p->palette)
+                            return 0;
+                        uint8_t *color = PNG_PALETTE + 3 * *q;
+                        r += color[0];
+                        g += color[1];
+                        blue += color[2];
+                    } else {
+                        r += q[0];
+                        g += n <= 2 ? q[0] : q[1];
+                        blue += n <= 2 ? q[0] : q[2];
+                    }
+                }
+                if (row + 1 == span) {
+                    r = (r + area/2) / area;
+                    g = (g + area/2) / area;
+                    blue = (blue + area/2) / area;
+                    store_pixel(x, p->dy, (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (blue >> 3)));
+                    r = g = blue = 0;
+                }
+                p->sum[x][0] = (uint16_t)r;
+                p->sum[x][1] = (uint16_t)g;
+                p->sum[x][2] = (uint16_t)blue;
             }
-            p->dy++;
+            if (row + 1 < span)
+                break;
+            p->dy += tile ? 2 : 1;
         }
         p->y++;
         p->x = 0;
@@ -880,6 +964,8 @@ static int png(void)
 {
     png_t *p = &work.png;
     memset(p, 0, sizeof *p);
+    p->lit.sym = p->symbols;
+    p->dist.sym = p->distances;
     p->a = 1;
     if (size32() != 0x89504e47 || size32() != 0x0d0a1a0a || size32() != 13 ||
         size32() != FOUR('I','H','D','R'))
@@ -945,9 +1031,116 @@ static uint32_t checksum(uint32_t h, const void *data, unsigned n)
     return h;
 }
 
+/* Studio builds ART2 offline. It has a 56px fallback plus an aligned 112px
+ * image read by display band, never a second full-size resident buffer. */
+#define HD_MAGIC 0x32415342u
+#define HD_BYTES (112u * 112u * 2u)
+#define HD_START 6656u
+static const char *const hd_root[] = { "/Internal/GILB/ART2", "/SD/GILB/ART2" };
+
+static unsigned hd_volumes(void)
+{
+    static unsigned checked, ready;
+    static uint32_t generation;
+    unsigned mounted = g_lib.mounted[0] | (g_lib.mounted[1] << 1);
+    if (checked != mounted || generation != g_lib.changed) {
+        checked = mounted;
+        generation = g_lib.changed;
+        ready = 0;
+        for (int i = 0; i < 2; i++)
+            if ((mounted & (1u << i)) && fs_exists(hd_root[i]))
+                ready |= 1u << i;
+    }
+    return ready;
+}
+
+typedef struct { char name[8]; fs_ref_t ref; } hd_entry_t;
+static int find_hd(void *context, const char *name, const fs_ref_t *r)
+{
+    hd_entry_t *e = context;
+    if (r->size != HD_START + HD_BYTES || (r->flags & FS_REF_DIR) || strcasecmp(e->name, name))
+        return 0;
+    e->ref = *r;
+    return 1;
+}
+
+static void cached_small(void)
+{
+    if (!tile)
+        memcpy(s_cover, g_scratch, sizeof s_cover);
+    else {
+        const uint8_t *raw = (const uint8_t *)g_scratch;
+        for (unsigned y = 0; y < COVER_W; y += 2)
+            for (unsigned x = 0; x < COVER_W; x += 2) {
+                unsigned j = 2 * (y * COVER_W + x);
+                store_pixel(x, y, (uint16_t)(raw[j] | raw[j + 1] << 8));
+            }
+    }
+}
+
+static int lookup_hd(unsigned slot, uint32_t hash)
+{
+    unsigned volumes = hd_volumes();
+    for (unsigned i = 0; i < 2; i++) {
+        unsigned v = (in.track.vol & 1u) ^ i;
+        if (!(volumes & (1u << v)))
+            continue;
+        hd_entry_t e = { 0 };
+        char path[32];
+        snprintf(path, sizeof path, "%s/%02X", hd_root[v], slot >> 5);
+        snprintf(e.name, sizeof e.name, "%02X.BIN", slot & 31);
+        if (fs_scan(path, find_hd, &e) < 0 || !e.ref.size)
+            continue;
+        fs_file_t *f = fs_open_ref(&e.ref);
+        if (!f)
+            continue;
+        art_header_t h;
+        uint32_t sum;
+        if (fs_read(f, &h, sizeof h) != sizeof h || h.magic != HD_MAGIC ||
+            h.length != key.length || memcmp(h.sample, key.sample, sizeof h.sample) ||
+            h.bytes != sizeof s_cover || fs_read(f, g_scratch, sizeof s_cover) != sizeof s_cover ||
+            checksum(hash, g_scratch, sizeof s_cover) != h.sum) {
+            fs_close(f);
+            continue;
+        }
+        cached_small();
+        if (tile || fs_read(f, &sum, sizeof sum) != sizeof sum || fs_seek(f, HD_START) != HD_START) {
+            fs_close(f);
+            return 1;
+        }
+        /* Reuse the cooperative reader. A switch of track/card or a busy
+         * decoder cancels it just like a regular embedded picture. */
+        fs_close(g_art_file);
+        g_art_file = f;
+        g_np_cover_hi = e.ref;
+        in.phase = VERIFY_HD;
+        in.pos = 0;
+        in.base = hash;
+        in.end = sum;
+        return -1;
+    }
+    return 0;
+}
+
+static int verify_hd(void)
+{
+    unsigned n = HD_BYTES - in.pos;
+    if (n > 4096) n = 4096;
+    if (fs_read(g_art_file, g_scratch, n) == (long)n) {
+        in.base = checksum(in.base, g_scratch, n);
+        in.pos += n;
+        if (in.pos < HD_BYTES)
+            return -1;
+        if (in.base == in.end)
+            return 3;
+    }
+    g_np_cover_hi.size = 0;
+    return 1;
+}
+
 static int cache_lookup(const picture_t *pic)
 {
-    if (!g_lib.mounted[1] || !pic->len)
+    if (!pic->len)
         return 0;
     unsigned n = pic->len < 256 ? pic->len : 256;
     key.magic = ART_MAGIC;
@@ -965,6 +1158,9 @@ static int cache_lookup(const picture_t *pic)
     const unsigned id_len = offsetof(art_header_t, bytes);
     uint32_t hash = checksum(2166136261u, &key, id_len);
     unsigned slot = (hash ^ (hash >> 16)) & 1023;
+    int hd = lookup_hd(slot, hash);
+    if (hd || !g_lib.mounted[1])
+        return hd;
     bucket = slot >> 5;
     snprintf(destination, sizeof destination, ART_DIR "/%02X/%02X.BIN", bucket, slot & 31);
     fs_file_t *f = fs_open_read(destination);
@@ -982,18 +1178,10 @@ static int cache_lookup(const picture_t *pic)
                (h.bytes == sizeof s_cover || (tile && h.bytes == sizeof tile->pixels)) &&
                size == (long)(sizeof h + h.bytes) && fs_read(f, g_scratch, h.bytes) == (long)h.bytes &&
                checksum(hash, g_scratch, h.bytes) == h.sum) {
-        if (!tile)
-            memcpy(s_cover, g_scratch, sizeof s_cover);
-        else if (h.bytes == sizeof tile->pixels)
+        if (tile && h.bytes == sizeof tile->pixels)
             memcpy(tile->pixels, g_scratch, h.bytes);
-        else {
-            const uint8_t *raw = (const uint8_t *)g_scratch;
-            for (unsigned y = 0; y < COVER_W; y += 2)
-                for (unsigned x = 0; x < COVER_W; x += 2) {
-                    unsigned j = 2 * (y * COVER_W + x);
-                    store_pixel(x, y, (uint16_t)(raw[j] | raw[j + 1] << 8));
-                }
-        }
+        else
+            cached_small();
         ok = 1;
     }
     fs_close(f);
@@ -1080,15 +1268,17 @@ static int start_decode(const picture_t *pic)
         return 0;
     /* Cache samples move the file cursor to the end of the image. Keep a
      * bookmark for the return trip, especially after a multi-MB data chunk. */
-    if (g_lib.mounted[1]) {
+    int cache = g_lib.mounted[1] || hd_volumes();
+    if (cache) {
         if (pic->pos > SEEK_STEP &&
             (fs_seek(g_art_file, pic->pos) != (long)pic->pos || fs_mark(g_art_file)))
             return 0;
-        if (cache_lookup(pic))
-            return 1;
+        int hit = cache_lookup(pic);
+        if (hit)
+            return hit;
     }
     in.png = kind == 0x89;
-    if (g_lib.mounted[1] || due()) {
+    if (cache || due()) {
         in.phase = START_IMAGE;
         return -1;
     }
@@ -1133,6 +1323,8 @@ static int embedded(const fs_ref_t *t, grid_art_t *target)
         result = begin(t);
     else if (++in.steps >= MAX_STEPS)
         result = 0;
+    else if (in.phase == VERIFY_HD)
+        result = verify_hd();
     else if (in.phase == METADATA) {
         picture_t pic = { 0 };
         result = chunks(&work.chunks, &pic) < 0 ? -1 : start_decode(&pic);
@@ -1197,7 +1389,8 @@ int cover_load(const fs_ref_t *t)
     fs_file_t *f;
     int got = 0;
 
-    g_np_cover_hi.size = 0;
+    if (!g_art_file || in.phase != VERIFY_HD)
+        g_np_cover_hi.size = 0;
     int art = g_cfg.embedded_art ? embedded(t, NULL) : 0;
     if (art)
         return art;

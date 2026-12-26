@@ -1,4 +1,4 @@
-"""Embedded front covers and the firmware's microSD thumbnail format (BSA1)."""
+"""Embedded front covers, compact ART1 thumbnails and dual-resolution ART2 records."""
 from io import BytesIO
 import os
 from pathlib import Path
@@ -13,6 +13,7 @@ from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4, MP4Cover
 from mutagen.wave import WAVE
 from PIL import Image, ImageOps
+from studio_image import compose, pack_rgb565
 
 FORMATS = {'.mp3': MP3, '.flac': FLAC, '.m4a': MP4, '.wav': WAVE, '.aif': AIFF, '.aiff': AIFF}
 
@@ -45,9 +46,19 @@ def square(source, side):
         return out
 
 
+FRONT_SIZE = 560
+HD_START = 6656
+
+
 def jpeg(source):
+    """Keep chroma detail on cover lettering, even after JPEG conversion."""
+    if isinstance(source, Image.Image):
+        im = source.convert('RGB') if source.size == (FRONT_SIZE, FRONT_SIZE) else compose(source,(FRONT_SIZE,)*2)
+    else:
+        with Image.open(source) as image:
+            im = compose(image,(FRONT_SIZE,)*2)
     stream = BytesIO()
-    square(source, 336).save(stream, 'JPEG', quality=92, progressive=False, optimize=True)
+    im.save(stream, 'JPEG', quality=95, subsampling=0, progressive=False, optimize=True)
     return stream.getvalue()
 
 
@@ -56,7 +67,8 @@ def set_front(track, data):
         other = [p for p in track.pictures if p.type != 3]
         pic = Picture()
         pic.type, pic.mime, pic.data = 3, 'image/jpeg', data
-        pic.width = pic.height = 336
+        with Image.open(BytesIO(data)) as front:
+            pic.width, pic.height = front.size
         pic.depth = 24
         track.clear_pictures()
         track.add_picture(pic)
@@ -105,8 +117,7 @@ def checksum(data, h=2166136261):
     return h
 
 
-def cache_item(data):
-    """Match firmware/services/cover.c cache_lookup and cover_save exactly."""
+def _address(data, hd):
     if not 4 <= len(data) <= 2**21 or data[:2] not in (b'\xff\xd8', b'\x89P'):
         raise ValueError('Для кэша нужна обложка JPEG или PNG до 2 МиБ.')
     span = max(0, len(data) - 256)
@@ -114,14 +125,30 @@ def cache_item(data):
     key = struct.pack('<4s4I', b'BSA1', len(data), *samples)
     h = checksum(key)
     slot = (h ^ (h >> 16)) & 1023
-    name = Path('GILB', 'ART1', f'{slot >> 5:02X}', f'{slot & 31:02X}.BIN')
+    name = Path('GILB', 'ART2' if hd else 'ART1', f'{slot >> 5:02X}', f'{slot & 31:02X}.BIN')
+    return name,key,h
+
+
+def cache_item(data, hd=False):
+    """Match firmware/services/cover.c cache_lookup and cover_save exactly."""
+    name,key,h = _address(data,hd)
+    if hd:
+        # The key hash is identical to ART1. Each plane is independently
+        # checksummed so a bad large picture cannot take down Home or Grid.
+        with Image.open(BytesIO(data)) as source:
+            front = compose(source,(112,112),sharpness=28)
+        small = pack_rgb565(front.resize((56,56), Image.Resampling.LANCZOS))
+        large = pack_rgb565(front)
+        prefix = (b'BSA2' + key[4:] + struct.pack('<II',len(small),checksum(small,h)) +
+                  small + struct.pack('<I',checksum(large,h)))
+        return name, prefix.ljust(HD_START,b'\0') + large
     rgb = square(BytesIO(data), 56)
     pixels = struct.pack('<3136H', *((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
                                      for r, g, b in rgb.getdata()))
     return name, key + struct.pack('<II', len(pixels), checksum(pixels, h)) + pixels
 
 
-def prepare_cache(paths, root, stop, progress):
+def prepare_cache(paths, root, stop, progress, hd=False, verify=None):
     seen = {}
     counts = dict(saved=0, duplicate=0, collision=0, missing=0, error=0)
     first_error = ''
@@ -134,31 +161,39 @@ def prepare_cache(paths, root, stop, progress):
             if not data:
                 counts['missing'] += 1
                 continue
-            name, blob = cache_item(data)
+            # Detect shared album art before doing any image decoding or resizing.
+            name, key, _ = _address(data,hd)
             if name in seen:
-                counts['duplicate' if seen[name] == blob[:20] else 'collision'] += 1
+                counts['duplicate' if seen[name] == key else 'collision'] += 1
                 continue
+            _, blob = cache_item(data,hd)
+            if stop.is_set():
+                break
+            if verify:
+                verify()
             target = root / name
             if not target.resolve().is_relative_to(root.resolve()):
                 raise ValueError('Кэш выходит за пределы выбранной папки.')
             target.parent.mkdir(parents=True, exist_ok=True)
             if target.exists():
                 with target.open('rb') as current:
-                    if current.read(4) != b'BSA1':
+                    if current.read(4) != blob[:4]:
                         raise ValueError('Посторонний файл в каталоге кэша.')
-                    if current.read(6300) == blob[4:]:
-                        seen[name] = blob[:20]
+                    if current.read(len(blob)) == blob[4:]:
+                        seen[name] = key
                         counts['duplicate'] += 1
                         continue
             with NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
                 temp = Path(tmp.name)
             try:
                 temp.write_bytes(blob)
+                if verify:
+                    verify()
                 temp.replace(target)
             finally:
                 temp.unlink(missing_ok=True)
             counts['saved'] += 1
-            seen[name] = blob[:20]
+            seen[name] = key
         except Exception as exc:
             counts['error'] += 1
             if not first_error:

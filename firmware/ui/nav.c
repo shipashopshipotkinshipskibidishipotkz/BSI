@@ -15,6 +15,7 @@
 #include "nav.h"
 #include "gothic_tabs.h"
 #include "bsi_media.h"
+#include "cover_scale.h"
 #include "ui.h"
 #include "np_extra.h"
 #include "drivers/display.h"
@@ -648,22 +649,32 @@ OVL_TEXT(viz) static void grid_cover(const display_band_t *b)
     int embedded = tile->state == GRID_READY;
     fs_file_t *f = embedded ? NULL : fs_open_ref(&g_grid_cover[b->arg & 3u]);
     long got = 0;
+    int start = 0;
 
+    /* Reuse the disk scratch for the RGB565 rows required by this band.
+     * Expand each RGB332 source pixel only once before interpolation. */
+    if (embedded) {
+        start = cover_coord(b->ya - b->y0, GRID_SIDE, 56) >> 5;
+        int end = (cover_coord(b->yb - b->y0, GRID_SIDE, 56) + 31) >> 5;
+        for (int i = 0; i < (end - start + 1) * GRID_SIDE; i++) {
+            unsigned v = tile->pixels[start * GRID_SIDE + i];
+            rows[i] = (uint16_t)(((v >> 5) * 31 / 7) << 11 | ((v >> 2) & 7) * 9 << 5 | (v & 3) * 31 / 3);
+        }
+    }
     if (f && n <= 16 && fs_seek(f, (long)(b->ya - b->y0) * 112) >= 0)
         got = fs_read(f, rows, (unsigned long)n * 112u);
     if (f)
         fs_close(f);
     for (int y = b->ya; y <= b->yb; y++) {
         uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
-        const uint16_t *src = rows + (y - b->ya) * 56;
+        int qy = cover_coord(y - b->y0, GRID_SIDE, 56);
+        const uint16_t *src = rows + (embedded ? ((qy >> 5) - start) * GRID_SIDE : (y - b->ya) * 56);
+        const uint16_t *next = src + (embedded && (qy & 31) ? GRID_SIDE : 0);
 
         for (int x = b->cx0; x <= b->cx1; x++) {
-            uint16_t p = got == (long)n * 112 ? src[x - b->x0] : 0x2104;
+            uint16_t p = embedded ? cover_bilinear(src, next, cover_coord(x - b->x0, GRID_SIDE, 56), qy) :
+                         got == (long)n * 112 ? src[x - b->x0] : 0x2104;
 
-            if (embedded) {
-                unsigned v = tile->pixels[(y - b->y0) / 2 * GRID_SIDE + (x - b->x0) / 2];
-                p = (uint16_t)(((v >> 5) * 31 / 7) << 11 | ((v >> 2) & 7) * 9 << 5 | (v & 3) * 31 / 3);
-            }
             if (s_gtint)
                 p = s_gpal[((p >> 11) * 8u * 77u + ((p >> 5) & 63u) * 4u * 150u + (p & 31u) * 8u * 29u) >> 11];
             row[x] = p;

@@ -16,7 +16,12 @@ python3 - <<'PY'
 from PIL import Image
 import random
 rng = random.Random(4242)
-Image.frombytes('RGB', (1200,1200), rng.randbytes(3*1200*1200)).save('front.jpg', quality=80)
+im = Image.frombytes('RGB', (1200,1200), rng.randbytes(3*1200*1200))
+# A filtered white-noise field tends to grey. Keep the entropy load and
+# measure the rendered dynamic range on a real gradient through its centre.
+ramp = Image.linear_gradient('L').rotate(90).resize((1200,180))
+im.paste(ramp, (0,510))
+im.save('front.jpg', quality=80)
 PY
 metaflac --import-picture-from=front.jpg music/Album/01.flac
 sh "$root/sim/mkimage.sh" card sd.img 128

@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 from zlib import error as ZlibError
 
-from media import SLOTS
+from media import SLOTS, frame_size
 from studio_theme import (ANIMATIONS, CONFIG, DISPLAY, MOTION, STYLE, THEME, LAYOUT, LOOK,
                           FONTS, PHOTO, LIMITS, Profile, merge, read_text, replace_bytes)
 
@@ -34,14 +34,13 @@ def encode_bsm(slot, frames, native=False):
 
 
 def decode_bsm(slot, data):
-    index, _, (w, h), _, limit = SLOTS[slot]
-    if (len(data) < 8 or data[:5] != b'BSM1'+bytes([index]) or not 1 <= data[5] <= limit
-            or data[6] > int(slot == 'character') or data[7]):
+    index = SLOTS[slot][0]
+    if len(data) < 8 or data[:5] != b'BSM1'+bytes([index]) or data[7]:
         raise ValueError('Некорректный заголовок ' + MEDIA[slot])
-    stride = 4232 if data[6] else w*h//2
+    stride = frame_size(slot,data[6],data[5])
     if len(data) != 8 + data[5]*stride:
         raise ValueError('Некорректная длина ' + MEDIA[slot])
-    return [data[i:i+stride] for i in range(8, len(data), stride)], bool(data[6])
+    return [data[i:i+stride] for i in range(8, len(data), stride)], data[6]
 
 
 def _name(value):

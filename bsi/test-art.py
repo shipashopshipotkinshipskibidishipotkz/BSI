@@ -6,7 +6,7 @@ import struct
 import subprocess as sp
 from tempfile import TemporaryDirectory
 
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageStat, ImageDraw
 
 def check(*args):
     sp.run(args, check=True)
@@ -109,12 +109,29 @@ with TemporaryDirectory() as tmp:
         for _ in range(4):
             buf[rng.randrange(min(700, len(buf)))] ^= rng.randrange(256)
         fixture(f'mut-{i}', tag(frame(buf)))
+    # Diagonals and thin concentric rings expose aliasing that a gradient cannot.
+    detail = Image.new('RGB',(336,336),'#1e2544')
+    pen = ImageDraw.Draw(detail)
+    for x in range(-336,336,11):
+        pen.line((x,0,x+336,335),fill='#fdf2d2',width=4)
+    for radius in range(125,2,-9):
+        pen.ellipse((168-radius,168-radius,168+radius,168+radius),fill='#903442',outline='#cef5ef',width=4)
+    for fmt in ('PNG','JPEG'):
+        stream = BytesIO()
+        # Isolate resampling from the decoder's bounded DEFLATE window.
+        detail.save(stream,fmt,quality=95,subsampling=0,compress_level=0)
+        fixture('fine-'+fmt,tag(frame(stream.getvalue())),Image.open(stream).convert('RGB'))
     raw = sp.check_output([d/'cover', *(d/name for name, _ in expected), *d.glob('bad-*'), *d.glob('mut-*')], timeout=30)
     assert len(raw) == len(expected)*6272
     for i, (name, ref) in enumerate(expected):
         colors = struct.unpack_from('<3136H', raw, i*6272)
         out = Image.new('RGB', (56, 56))
         out.putdata([((c >> 11)*8, ((c >> 5) & 63)*4, (c & 31)*8) for c in colors])
+        if name.startswith('fine-'):
+            err = ImageStat.Stat(ImageChops.difference(out,ref.resize(out.size,Image.Resampling.LANCZOS))).mean
+            print(name,'mean absolute channel errors',*[round(x,2) for x in err])
+            assert max(err) < 19, (name,err)
+            continue
         err = ImageStat.Stat(ImageChops.difference(out, ref.resize(out.size))).mean
         assert max(err) < 8, (name, err)
     print(f'{len(expected)} thumbnail comparisons, malformed files and 180 mutations OK')

@@ -1,10 +1,11 @@
-"""Convert BSI photos and GIFs into bounded 4-bit grayscale streams."""
+"""Bounded BSM1 streams. Native RGB565 stills and legacy grayscale animations."""
 import argparse
 from pathlib import Path
 import struct
 from tempfile import NamedTemporaryFile
 
-from PIL import Image, ImageEnhance, ImageOps, ImageSequence
+from PIL import Image, ImageOps, ImageSequence
+from studio_image import compose, pack_gray
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,34 +14,36 @@ SLOTS = {
     'home': (1, 'HOME.BSM', (160, 85), 200, 120),
     'character': (2, 'CHAR.BSM', (46, 46), 125, 120),
 }
+RGB_STILL = 2
+STILL_SIZES = {'splash': (320,170), 'character': (92,92)}
 
 
-def raster(source, name, size, *, brightness=None, center=(0.5, 0.5), contain=False):
-    source = ImageOps.exif_transpose(source).convert('RGBA')
-    if contain:
-        layer = ImageOps.contain(source, size, Image.Resampling.LANCZOS)
-        image = Image.new('RGBA', size, (12, 12, 12, 255))
-        image.alpha_composite(layer, tuple(round((s - l) * c) for s, l, c in zip(size, layer.size, center)))
-    elif name == 'character' and size == (92, 92):
-        # Native BSI character slot, centre square of the supplied animation.
-        layer = ImageOps.fit(source, size, Image.Resampling.LANCZOS, centering=center)
-        image = Image.new('RGBA', size, (12, 12, 12, 255))
-        image.alpha_composite(layer)
-    elif name == 'character':
-        # Preserve the edges and proportions of pixel art.
+def frame_size(name, mode, count):
+    _, _, (w,h), _, limit = SLOTS[name]
+    if 1 <= count <= limit:
+        if not mode:
+            return w*h//2
+        if mode == 1 and name == 'character':
+            return 92*46
+        if mode == RGB_STILL and count == 1 and name in STILL_SIZES:
+            w,h = STILL_SIZES[name]
+            return w*h*2
+    raise ValueError('Неверный формат или число кадров BSM.')
+
+
+def raster(source, name, size, *, brightness=None, center=(0.5, 0.5), contain=False,
+           dither=False, **adjustments):
+    if name == 'character' and size == (46, 46) and not contain:
+        # Legacy CLI-only pixel art. Studio always uses the native 92px slot.
+        source = ImageOps.exif_transpose(source).convert('RGBA')
         layer = ImageOps.contain(source, size, Image.Resampling.NEAREST)
         image = Image.new('RGBA', size, (12, 12, 12, 255))
         image.alpha_composite(layer, ((size[0] - layer.width) // 2, (size[1] - layer.height) // 2))
-    else:
-        image = Image.new('RGBA', size, (12, 12, 12, 255))
-        image.alpha_composite(ImageOps.fit(source, size, Image.Resampling.LANCZOS, centering=center))
-    image = image.convert('L')
+        source = image
     if brightness is None:
         brightness = 0.35 if name == 'home' else 1
-    if brightness != 1:
-        image = ImageEnhance.Brightness(image).enhance(brightness)
-    gray = image.tobytes()
-    return bytes((a >> 4) << 4 | (b >> 4) for a, b in zip(gray[::2], gray[1::2]))
+    image = compose(source,size,brightness=brightness,center=center,contain=contain,**adjustments)
+    return pack_gray(image,dither)
 
 
 def read_frames(source, name, native=False, **options):
@@ -52,17 +55,16 @@ def read_frames(source, name, native=False, **options):
     with Image.open(source) as image:
         frames = []
         elapsed = 0
-        last_frame = None
         for frame in ImageSequence.Iterator(image):
             elapsed += max(20, frame.info.get('duration') or period)
             end = min(limit, (elapsed + period // 2) // period) if getattr(image, 'is_animated', False) else 1
-            last_frame = frame.copy()
+            # Keep the first frame visible in both the crop dialog and a frozen GIF.
+            if not frames:
+                end = max(1,end)
             if end > len(frames):
-                frames.extend([raster(last_frame, name, size, **options)] * (end - len(frames)))
+                frames.extend([raster(frame, name, size, **options)] * (end - len(frames)))
             if len(frames) >= limit or elapsed >= limit * period:
                 break
-        if not frames:
-            frames.append(raster(last_frame, name, size, **options))
     return frames
 
 
@@ -73,12 +75,9 @@ def convert(source, name, output, native=False):
 
 def write_frames(name, output, frames, native=False):
     """Write native, already shaded 4-bit frames or converted photos."""
-    slot, filename, (w, h), period, limit = SLOTS[name]
-    if native:
-        if name != 'character':
-            raise ValueError(name)
-        w = h = 92
-    if not 1 <= len(frames) <= limit or any(len(f) != w*h//2 for f in frames):
+    slot, filename, _, period, _ = SLOTS[name]
+    stride = frame_size(name,native,len(frames))
+    if any(len(f) != stride for f in frames):
         raise ValueError(f'Invalid frame data for {name}')
     target = output / filename
     tmp = None

@@ -2,25 +2,19 @@
 from pathlib import Path
 from datetime import datetime
 import shutil
-from PIL import Image, ImageOps, ImageEnhance
-from media import SLOTS, read_frames, write_frames
+from PIL import Image
+from media import SLOTS, RGB_STILL, STILL_SIZES, frame_size, read_frames, write_frames
+from studio_image import PANEL, compose, pack_rgb565
 
 
-def color_photo(path, light, x, y, fit):
+def color_photo(path, light, x, y, fit, dither=True, **adjustments):
     with Image.open(path) as source:
-        im = ImageOps.exif_transpose(source).convert('RGBA')
-    base = Image.new('RGBA', (320, 170), '#0C0C0C')
-    if fit:
-        layer = ImageOps.contain(im, base.size, Image.Resampling.LANCZOS)
-        base.alpha_composite(layer, (round((320-layer.width)*x/100), round((170-layer.height)*y/100)))
-    else:
-        base.alpha_composite(ImageOps.fit(im, base.size, Image.Resampling.LANCZOS, centering=(x/100, y/100)))
-    rgb = ImageEnhance.Brightness(base.convert('RGB')).enhance(light/100)
-    return bytes(c for r,g,b in rgb.getdata() for c in ((g & 28)<<3 | b>>3, (r & 248) | g>>5))
+        rgb = compose(source,PANEL,brightness=light/100,center=(x/100, y/100),contain=fit,**adjustments)
+        return pack_rgb565(rgb,dither)
 
 
-def load_media(path, name, light, x, y, fit, color=False):
-    slot, _, size, _, limit = SLOTS[name]
+def load_media(path, name, light, x, y, fit, color=False, **adjustments):
+    slot = SLOTS[name][0]
     native = name == 'character'
     if color and name == 'home':
         if path.suffix.lower() == '.rgb':
@@ -29,18 +23,23 @@ def load_media(path, name, light, x, y, fit, color=False):
             if len(data) != 108800:
                 raise ValueError('Нужен файл RGB565LE размером 320 × 170.')
         else:
-            data = color_photo(path, light, x, y, fit)
+            data = color_photo(path, light, x, y, fit, **adjustments)
         return [data], False
     if path.suffix.lower() != '.bsm':
+        if color and name in STILL_SIZES:
+            dither = adjustments.pop('dither', True)
+            with Image.open(path) as src:
+                im = compose(src, STILL_SIZES[name], brightness=light/100,
+                             center=(x/100,y/100), contain=fit, **adjustments)
+            return [pack_rgb565(im,dither)],RGB_STILL
         return read_frames(path, name, native, brightness=light/100,
-                           center=(x/100, y/100), contain=fit), native
+                           center=(x/100, y/100), contain=fit, **adjustments), native
     with path.open('rb') as stream:
         header = stream.read(8)
-        if (len(header) != 8 or header[:5] != b'BSM1' + bytes([slot])
-                or not 1 <= header[5] <= limit or header[6] > int(native) or header[7]):
+        if len(header) != 8 or header[:5] != b'BSM1' + bytes([slot]) or header[7]:
             raise ValueError('Проверьте формат BSM и выбранную вкладку.')
-        native = bool(header[6])
-        stride = 92*46 if native else size[0]*size[1]//2
+        native = header[6]
+        stride = frame_size(name,native,header[5])
         data = stream.read(header[5]*stride+1)
         if len(data) != header[5]*stride:
             raise ValueError('Размер BSM не совпадает с заголовком.')
@@ -60,6 +59,8 @@ def save_media(folder, name, frames, native):
 
 
 def unpack(data, name, native):
+    if native == RGB_STILL:
+        return Image.frombytes('RGB', STILL_SIZES[name], data, 'raw', 'BGR;16')
     if name == 'home' and len(data) == 108800:
         return Image.frombytes('RGB', (320, 170), data, 'raw', 'BGR;16')
     size = (92, 92) if native else SLOTS[name][2]

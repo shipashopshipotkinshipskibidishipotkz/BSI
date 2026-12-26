@@ -1,4 +1,4 @@
-/* BSM1: four-bit grayscale. Byte 6 = 1 selects a native 92px character. */
+/* BSM1 byte 6: 0 = half-size gray, 1 = native gray, 2 = single RGB565 photo. */
 #include <stdint.h>
 #include <string.h>
 
@@ -17,7 +17,7 @@ static const char *const paths[] = {
     "/Internal/BSI/SPLASH.BSM", "/Internal/BSI/HOME.BSM", "/Internal/BSI/CHAR.BSM",
 };
 static uint8_t counts[3], frames[3];
-static uint8_t native_char;
+static uint8_t format[3];
 static uint8_t failed;
 static uint32_t last;
 static int8_t previous = -1;
@@ -44,14 +44,13 @@ static int height(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE 
 static unsigned frame_bytes(int slot)
 {
     unsigned size = (unsigned)(pitch(slot) * height(slot) / 2);
-    return slot == BSI_CHARACTER && native_char ? size * 4 : size;
+    return format[slot] == 2 ? size * 16 : format[slot] ? size * 4 : size;
 }
 
 void bsi_media_scan(void)
 {
     scan_style();
     failed = 0;
-    native_char = 0;
     for (int slot = BSI_SPLASH; slot <= BSI_CHARACTER; slot++) {
         uint8_t h[MEDIA_HEADER];
         fs_file_t *f = fs_open_read(paths[slot]);
@@ -62,9 +61,9 @@ void bsi_media_scan(void)
 
             if (fs_read(f, h, sizeof h) == sizeof h && !memcmp(h, "BSM1", 4) &&
                 h[4] == slot && h[5] && h[5] <= MAX_FRAMES && !h[7] &&
-                (!h[6] || (slot == BSI_CHARACTER && h[6] == 1))) {
-                if (slot == BSI_CHARACTER)
-                    native_char = h[6];
+                (!h[6] || (slot == BSI_CHARACTER && h[6] == 1) ||
+                 (slot != BSI_HOME && h[6] == 2 && h[5] == 1))) {
+                format[slot] = h[6];
                 if (bytes == (long)(MEDIA_HEADER + h[5] * frame_bytes(slot)))
                     counts[slot] = h[5];
             }
@@ -86,11 +85,27 @@ static void media_band(const display_band_t *b)
     uint8_t data[(DISPLAY_BAND_ROWS / 2 + 1) * PANEL_PITCH];
     _Static_assert(sizeof data >= DISPLAY_BAND_ROWS * BSI_CHARACTER_SIZE / 2, "native character band");
     int slot = b->arg & 3u;
-    unsigned shift = (slot == BSI_CHARACTER && native_char) ? 0 : 1;
+    unsigned shift = !format[slot];
     int row_bytes = (pitch(slot) * 2) >> shift;
     int first = (b->ya - b->y0) >> shift, rows = ((b->yb - b->y0) >> shift) - first + 1;
     long length = rows * row_bytes, offset = (long)(MEDIA_HEADER + (b->arg >> 2) * frame_bytes(slot)) + first * row_bytes;
     fs_file_t *f = counts[slot] ? fs_open_read(paths[slot]) : NULL;
+    if (f && format[slot] == 2) {
+        /* Stream just the visible part of each row directly into the band.
+         * No decompression or full-size framebuffer for a static picture. */
+        long n = (long)(b->cx1 - b->cx0 + 1) * 2;
+        for (int y = b->ya; y <= b->yb; y++) {
+            long pos = MEDIA_HEADER + ((y - b->y0) * pitch(slot) * 4 + b->cx0 - b->x0) * 2;
+            uint16_t *dst = b->band + (y - b->band_y) * DISPLAY_W + b->cx0;
+            if (fs_seek(f, pos) != pos || fs_read(f, dst, (unsigned long)n) != n) {
+                failed |= (uint8_t)(1u << slot);
+                counts[slot] = 0;
+                break;
+            }
+        }
+        fs_close(f);
+        return;
+    }
     int ok = f && fs_seek(f, offset) == offset && fs_read(f, data, (unsigned long)length) == length;
 
     if (f)

@@ -18,6 +18,10 @@ import random
 rng = random.Random(4242)
 for size, ext in [(1500, 'jpg'), (600, 'png')]:
     image = Image.frombytes('RGB', (size, size), rng.randbytes(3*size*size))
+    # High-entropy background plus a resolvable ramp. Correct filtering
+    # removes noise, which by itself cannot certify a decoded picture.
+    ramp = Image.linear_gradient('L').rotate(90).resize((size,size//6))
+    image.paste(ramp, (0,5*size//12))
     image.save('front.' + ext, quality=80)
 PY
 cat >keys <<'KEYS'
@@ -74,7 +78,7 @@ for name in ('pending', 'done'):
     im = Image.open(name+'.bmp')
     im.save(out/f'art-{mode}-{name}.png')
     box = im.crop((28, 50, 105, 120))
-    # Noise thumbnails use most of the 32-tone Gothic palette.
+    # The centre ramp spans most of the 32-tone Gothic palette.
     colors = len(set(box.getdata()))
     print(mode, name, colors, 'colors')
     assert (colors > 12) == (mode in ('jpg','png') and name == 'done'), (mode, name, colors)

@@ -69,3 +69,38 @@ from PIL import Image
 assert 29 < Image.open('fallback.bmp').convert('RGB').getpixel((6,60))[0] < 40
 print('Invalid style falls back to original HOME.BSM')
 PY
+# Feed a saved Studio template with full-size RGB565 stills to the simulator.
+export PYTHONPATH="$root/bsi"
+python3 - <<'PY'
+from pathlib import Path
+from PIL import Image
+from studio_image import pack_rgb565
+from studio_template import Template, encode_bsm
+from media import RGB_STILL
+p=Path('music')
+(p/'BSI/STYLE.BIN').unlink()  # discard the invalid-coordinate fixture above
+t=Template.from_player(p)
+t.profile.style.flags=1|8|16
+for key,side in [('splash',(320,170)), ('character',(92,92))]:
+    im=Image.new('RGB',side)
+    im.putdata([(255,0,0) if x%2==0 else (0,255,255) for y in range(side[1]) for x in range(side[0])])
+    t.media[key]=encode_bsm(key,[pack_rgb565(im)],RGB_STILL)
+t.save(Path('test.bsitpl'))
+for key,data in Template.load(Path('test.bsitpl')).files(p).items():
+    (p/key).write_bytes(data)
+PY
+sed '/^audio start/i shot player.bmp' keys >color.keys
+sh "$root/sim/mkimage.sh" music color.img 128
+SDL_AUDIODRIVER=dummy timeout 25 "$root/build/sim/rechord_sim" --headless --script color.keys color.img >"$out/still.log" 2>&1
+python3 - "$out" <<'PY'
+from pathlib import Path
+from PIL import Image
+import sys
+for file, box in [('splash.bmp',(0,0,320,170)),('player.bmp',(22,42,114,134))]:
+    im=Image.open(file).convert('RGB').crop(box)
+    for i,(r,g,b) in enumerate(im.getdata()):
+        assert (r<8 and g>245 and b>245) if i%2 else (r>245 and g<8 and b<8), (file,i,r,g,b)
+audio=[l.split() for l in (Path(sys.argv[1])/'still.log').read_text().splitlines() if '[sim] audio ' in l]
+assert len(audio)==2 and all(s[-2:]==['0','0'] for s in audio) and int(audio[1][5])>int(audio[0][5])
+print('All 320x170 boot and 92x92 player pixels preserved at 1px alternating colors, audio OK')
+PY
