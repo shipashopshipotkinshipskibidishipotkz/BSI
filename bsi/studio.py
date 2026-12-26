@@ -1,398 +1,659 @@
-"""Offline Windows editor for BSI Gothic media."""
+"""BSI Studio. One portable template, one live view and an explicit install."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from copy import deepcopy
 from pathlib import Path
-import shutil
+import os
 import sys
-import tkinter as tk
-from tkinter import filedialog, messagebox
 
-from PIL import Image, ImageDraw, ImageFont, ImageTk, ImageOps, ImageEnhance
+from PIL import Image
+from PyQt6.QtCore import Qt, QTimer, QSize, QLibraryInfo, QTranslator
+from PyQt6.QtGui import QIcon, QShortcut, QKeySequence
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QMessageBox, QInputDialog, QFileDialog,
+                             QSizePolicy, QDialog, QVBoxLayout)
 
-from media import SLOTS, read_frames, write_frames
-from nocturne import storkyrkan
-from studio_art import ArtTab
-from studio_panels import Editor, TAB_NAMES
-from studio_preview import render
-from studio_theme import PHOTO, STYLE, Style, install
+from studio_device import detect_devices, verify_device
+from studio_template import Template, Store, EXTENSION
+from studio_theme import SECTIONS
+from studio_media import load_media, unpack, save_media, SLOTS
+from studio_scene import IMAGES, starter, scene, slot_for, interval, can_show_gif
+from studio_ui import (STYLE, GREEN, MUTED, Canvas, label, icon, pixmap, row, line, panel,
+                       button, choice, scroll)
+from studio_panels import Panels, PRESETS, palette_values, MOTION
+from studio_layers import LayerEditor
+from studio_art import music_page
 
-BG, PANEL, FG, DIM, GREEN = '#101314', '#1b2022', '#f1f5f4', '#b0babb', '#b8f58f'
-NAMES = dict(splash='Заставка', home='Главная', character='Персонаж')
-ASSETS = Path(__file__).resolve().parent / 'docs/images'
-if not ASSETS.exists():
-    ASSETS = ASSETS.parent.parent.parent / 'docs/images'
-HINT = {
-    'splash': 'Логотип можно скрыть в «Экран и шрифты». Длительность до 2,8 с.',
-    'home': 'В теме Gothic часы и меню накладываются поверх фона.',
-    'character': 'Во время воспроизведения обложка трека имеет приоритет.',
-}
-
-
-def color_photo(path, light, x, y, fit):
-    with Image.open(path) as source:
-        im = ImageOps.exif_transpose(source).convert('RGBA')
-    base = Image.new('RGBA', (320, 170), '#0C0C0C')
-    if fit:
-        layer = ImageOps.contain(im, base.size, Image.Resampling.LANCZOS)
-        base.alpha_composite(layer, (round((320-layer.width)*x/100), round((170-layer.height)*y/100)))
-    else:
-        base.alpha_composite(ImageOps.fit(im, base.size, Image.Resampling.LANCZOS, centering=(x/100, y/100)))
-    rgb = ImageEnhance.Brightness(base.convert('RGB')).enhance(light/100)
-    return bytes(c for r,g,b in rgb.getdata() for c in ((g & 28)<<3 | b>>3, (r & 248) | g>>5))
+PAGES = dict(templates='Шаблоны', home='Главная', player='Плеер', boot='Заставка',
+             palette='Палитра', layers='Слои', type='Шрифты', controls='Экран и USB', music='Музыка')
+SCREENS = {**SECTIONS, 'boot':'Заставка'}
+LINKS = dict(home='idle', player='np', boot='boot', music='np')
+TILES = dict(idle='Главная', np='Плеер', list='Медиатека', boot='Заставка')
 
 
-def load_media(path, name, light, x, y, fit, color=False):
-    slot, _, size, _, limit = SLOTS[name]
-    native = name == 'character'
-    if color and name == 'home':
-        if path.suffix.lower() == '.rgb':
-            with path.open('rb') as f:
-                data = f.read(108801)
-            if len(data) != 108800:
-                raise ValueError('Нужен файл RGB565LE размером 320 × 170.')
-        else:
-            data = color_photo(path, light, x, y, fit)
-        return [data], False
-    if path.suffix.lower() != '.bsm':
-        return read_frames(path, name, native, brightness=light/100,
-                           center=(x/100, y/100), contain=fit), native
-    with path.open('rb') as stream:
-        header = stream.read(8)
-        if (len(header) != 8 or header[:5] != b'BSM1' + bytes([slot])
-                or not 1 <= header[5] <= limit or header[6] > int(native) or header[7]):
-            raise ValueError('Проверьте формат BSM и выбранную вкладку.')
-        native = bool(header[6])
-        stride = 92*46 if native else size[0]*size[1]//2
-        data = stream.read(header[5]*stride+1)
-        if len(data) != header[5]*stride:
-            raise ValueError('Размер BSM не совпадает с заголовком.')
-        return [data[i:i+stride] for i in range(0, len(data), stride)], native
-
-
-def save_media(folder, name, frames, native):
-    folder = folder if folder.name.upper() == 'BSI' else folder / 'BSI'
-    folder.mkdir(exist_ok=True)
-    file = folder / SLOTS[name][1]
-    backup = None
-    if file.exists():
-        backup = folder / (file.stem + datetime.now().strftime('-%Y%m%d-%H%M%S-%f.bak'))
-        shutil.copyfile(file, backup)
-    write_frames(name, folder, frames, native)
-    return file, backup
-
-
-def unpack(data, name, native):
-    if name == 'home' and len(data) == 108800:
-        return Image.frombytes('RGB', (320, 170), data, 'raw', 'BGR;16')
-    size = (92, 92) if native else SLOTS[name][2]
-    raw = bytes(v*17 for b in data for v in (b >> 4, b & 15))
-    return Image.frombytes('L', size, raw)
-
-
-def label(parent, text, size=10, color=FG, bold=False):
-    return tk.Label(parent, text=text, bg=parent['bg'], fg=color,
-                    font=('Segoe UI', -size*4//3, 'bold' if bold else 'normal'))
-
-
-def button(parent, text, action, primary=False):
-    return tk.Button(parent, text=text, command=action, relief='flat', bd=0, cursor='hand2',
-                     font=('Segoe UI', -14, 'bold'), padx=15, pady=9,
-                     bg=GREEN if primary else '#303739', fg=BG if primary else FG,
-                     activebackground='#dcffca', activeforeground=BG)
-
-
-class Studio:
-    def __init__(self, root):
-        self.root = root
-        root.title('BSI Studio   /   Echo Mini')
-        root.configure(bg=BG, padx=24, pady=20)
-        self.pool = ThreadPoolExecutor(1)
-        self.pending = self.job = None
-        self.sources, self.settings = {}, {}
-        self.name = None
+class Studio(QMainWindow, Panels, LayerEditor):
+    def __init__(self, detect=True, store=None):
+        super().__init__()
+        self.setWindowIcon(icon('logo', GREEN, 48))
+        self.setStyleSheet(STYLE)
+        self.setMinimumSize(1000, 546)
+        available = self.screen().availableGeometry()
+        self.resize(min(1270,available.width()-24),min(798,available.height()-50))
+        self.store = store or Store()
+        self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='Studio')
+        self.device = None
+        self.devices = []
+        self.autoload = True
+        self.job = self.scan = None
+        self.template = starter()
+        self.saved = None
+        self.dirty = False
+        self.undo_stack, self.redo_stack = [], []
+        self.page, self.section, self.index = 'home', 'idle', 0
+        self.frame = 0
         self.playing = True
-        self.demo = storkyrkan(0).point(lambda v: min(255, v*17))
-        with Image.open(ASSETS/'bsi-player.png') as im:
-            self.player = im.crop((22, 42, 114, 134)).convert('RGB')
-        self.color = tk.BooleanVar(value=False)
-        top = tk.Frame(root, bg=BG)
-        top.pack(fill='x', pady=(0, 20))
-        label(top, 'BSI', 20, GREEN, True).pack(side='left')
-        label(top, ' Studio', 20, FG, True).pack(side='left')
-        label(top, 'ECHO MINI   /   GOTHIC', 10, DIM, True).pack(side='right')
-        tabs = tk.Frame(root, bg=BG)
-        tabs.pack(fill='x', pady=(0, 14))
-        self.tabs = {}
-        for key, title in {**NAMES, **TAB_NAMES, 'art': 'Обложки'}.items():
-            b = button(tabs, title, lambda k=key: self.switch(k))
-            b.pack(side='left', padx=(0, 6))
-            self.tabs[key] = b
-        self.area = tk.Frame(root, bg=BG, width=972, height=490)
-        self.area.pack()
-        self.area.pack_propagate(False)
-        self.editor = Editor(self.area, self.demo, self.player, self.import_images)
-        self.art = ArtTab(self.area, self.preview_art)
-        body = self.body = tk.Frame(self.area, bg=BG)
-        body.pack()
-        left = tk.Frame(body, bg=PANEL, padx=16, pady=16)
-        left.pack(side='left', fill='y')
-        right = tk.Frame(body, bg=PANEL, width=286, height=490)
-        right.pack(side='left', padx=(14, 0), fill='y')
-        right.pack_propagate(False)
-        self.screen = tk.Label(left, bg='black', bd=0)
-        self.screen.pack()
-        controls = tk.Frame(left, bg=PANEL)
-        controls.pack(fill='x', pady=(14, 6))
-        self.play = button(controls, 'Пауза', self.toggle)
-        self.play.pack(side='left')
-        self.counter = label(controls, '', 10, DIM)
-        self.counter.pack(side='left', padx=12)
-        self.overlay = tk.BooleanVar(value=True)
-        self.check(controls, 'Макет интерфейса', self.overlay, self.draw).pack(side='right')
-        self.hint = label(left, '', 11)
-        self.hint.pack(anchor='w', pady=(5, 0))
-        self.info = label(left, '', 10, DIM)
-        self.info.pack(anchor='w', pady=(1, 0))
-        self.file = label(right, '', 11, FG, True)
-        self.file.pack(pady=(18, 8))
-        button(right, 'Открыть файл…', self.choose).pack(fill='x', padx=18)
-        label(right, 'GIF   PNG   JPG   WEBP   BSM', 9, DIM).pack(pady=(6, 13))
-        self.sliders = []
-        for title, maximum in [('Яркость, %', 200), ('По горизонтали, %', 100), ('По вертикали, %', 100)]:
-            s = tk.Scale(right, label=title, from_=0, to=maximum, orient='horizontal',
-                         bg=PANEL, fg=FG, troughcolor=BG, activebackground=GREEN,
-                         highlightthickness=0, bd=0, sliderrelief='flat', sliderlength=16,
-                         width=10, font=('Segoe UI', -13), command=self.schedule)
-            s.pack(fill='x', padx=18, pady=3)
-            self.sliders.append(s)
-        self.fit = tk.BooleanVar()
-        self.pad = self.check(right, 'Вместить целиком', self.fit, self.schedule)
-        self.pad.pack(anchor='w', padx=15, pady=8)
-        self.color_toggle = self.check(right, 'Цветное фото 320 × 170', self.color, self.schedule)
-        self.save = button(right, 'Сохранить…', self.export, True)
-        self.save.pack(side='bottom', fill='x', padx=18, pady=18)
-        self.footer = label(root, '', 10, DIM)
-        self.footer.pack(anchor='w', pady=(14, 0))
-        self.switch('splash')
-        self.tick()
-        root.resizable(False, False)
+        self.with_art = True
+        self.bounds = []
+        self.font_size = 13
+        with Image.open(IMAGES/'studio-play.png') as im:
+            self.album = im.convert('RGB').crop((22,42,114,134))
+        self.track_art = None
+        self.build()
+        self.clock = QTimer(self)
+        self.clock.timeout.connect(self.tick)
+        self.thumbnails = QTimer(self)
+        self.thumbnails.setSingleShot(True)
+        self.thumbnails.timeout.connect(self.draw_tiles)
+        self.notice = QTimer(self)
+        self.notice.setSingleShot(True)
+        self.notice.timeout.connect(lambda: self.hint.setText(self.tip()))
+        self.worker = QTimer(self)
+        self.worker.timeout.connect(self.poll)
+        self.worker.start(70)
+        self.scanner = QTimer(self)
+        self.scanner.timeout.connect(self.find_devices)
+        self.navigate('home')
+        self.draw_tiles()
+        self.device_status()
+        if detect:
+            self.scanner.start(2300)
+            self.find_devices()
+        for keys, fn in [('Ctrl+S', self.save), ('Ctrl+Shift+S', self.save_as),
+                         ('Ctrl+Z', self.undo), ('Ctrl+Y', self.redo), ('Ctrl+O', self.import_template)]:
+            shortcut = QShortcut(QKeySequence(keys), self.centralWidget())
+            shortcut.activated.connect(fn)
 
-    def check(self, parent, title, var, action):
-        return tk.Checkbutton(parent, text=title, variable=var, command=action, bg=PANEL,
-                              fg=FG, selectcolor=BG, activebackground=PANEL,
-                              activeforeground=GREEN, font=('Segoe UI', -14))
+    @property
+    def profile(self):
+        return self.template.profile
 
-    def preview_art(self, image):
-        self.player = self.editor.art = image
-        if self.name in TAB_NAMES:
-            self.editor.draw()
+    def build(self):
+        base, box = panel(True, gap=0)
+        self.setCentralWidget(base)
+        rail, nav = panel(style='rail', padding=(11,16,11,14), gap=3)
+        sidebar = scroll(rail)
+        sidebar.setFixedWidth(193)
+        box.addWidget(sidebar)
+        logo = label('')
+        logo.setPixmap(icon('logo',GREEN,29).pixmap(29,29))
+        nav.addWidget(row(5,logo,label('BSI Studio','name'),None,gap=5))
+        self.nav = {}
+        for key,title in PAGES.items():
+            caption = dict(templates='БИБЛИОТЕКА', home='ЭКРАНЫ', palette='ОФОРМЛЕНИЕ',
+                           controls='ИНСТРУМЕНТЫ').get(key)
+            if caption:
+                nav.addSpacing(9)
+                nav.addWidget(row(10,label(caption,'cap'),None,gap=1))
+            b = button('  '+title, lambda k=key: self.navigate(k), key, 'nav')
+            b.setCheckable(True)
+            self.nav[key] = b
+            nav.addWidget(b)
+        nav.addStretch()
+        device, info = panel(style='box',padding=12,gap=6)
+        device.setMinimumHeight(108)
+        self.status = label('','green')
+        self.capacity = label('', 'sub', True)
+        info.addWidget(self.status)
+        info.addWidget(self.capacity)
+        self.connect_button = button('Подключение', self.device_dialog, 'device')
+        info.addWidget(self.connect_button)
+        nav.addWidget(device)
+        area, col = panel(gap=0)
+        box.addWidget(area,1)
+        header, actions = panel(True, 'header', gap=7, padding=(22,14,20,14))
+        col.addWidget(header)
+        namebox, namecol = panel(gap=0)
+        self.name = label('', 'h')
+        self.name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.state = label('', 'sub')
+        namecol.addWidget(self.name)
+        namecol.addWidget(self.state)
+        actions.addWidget(namebox,1)
+        actions.addWidget(button('',self.rename,'edit','flat','Изменить название'))
+        actions.addSpacing(12)
+        self.back = button('',self.undo,'undo','flat','Отменить • Ctrl+Z')
+        self.forward = button('',self.redo,'redo','flat','Повторить • Ctrl+Y')
+        actions.addWidget(self.back)
+        actions.addWidget(self.forward)
+        actions.addWidget(button('Сохранить', self.save,'save',tip='Сохранить в библиотеку • Ctrl+S'))
+        self.apply_button = button('Установить на плеер',self.install,'upload','primary')
+        actions.addWidget(self.apply_button)
+        content, middle = panel(True,gap=0)
+        col.addWidget(content,1)
+        preview, live = panel(gap=13,padding=(22,19,22,18))
+        middle.addWidget(preview,1)
+        self.screen_choice = choice(SCREENS,'idle',self.pick_screen)
+        self.screen_choice.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.screen_choice.setFixedWidth(152)
+        self.art_choice = choice({True:'С обложкой',False:'Без обложки'},True,self.preview_art)
+        self.art_choice.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.art_choice.setFixedWidth(150)
+        self.run = button('',self.pause,'pause',tip='Пауза предпросмотра')
+        live.addWidget(row(self.screen_choice,None,self.art_choice,self.run))
+        self.canvas = Canvas()
+        self.canvas.pointer.connect(self.pointer)
+        self.canvas.dropped.connect(self.drop_media)
+        live.addWidget(self.canvas,1)
+        self.frame_text = label('','value')
+        live.addWidget(row(label('320 × 170  px','sub'),None,self.frame_text))
+        self.filmstrip, gallery = panel(gap=12)
+        gallery.addWidget(line())
+        gallery.addWidget(label('ЭКРАНЫ ШАБЛОНА','cap'))
+        strip, tiles = panel(True,gap=10)
+        self.tiles = {}
+        for key,title in TILES.items():
+            t, item = panel(gap=5)
+            b = button('',lambda k=key:self.pick_screen(k),style='tile',tip=title)
+            b.setCheckable(True)
+            b.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            b.setFixedHeight(79)
+            caption = label(title,'sub')
+            caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            item.addWidget(b)
+            item.addWidget(caption)
+            tiles.addWidget(t,1)
+            self.tiles[key] = b
+        gallery.addWidget(strip)
+        live.addWidget(self.filmstrip)
+        self.hint = label('','sub',True)
+        self.hint.setMinimumHeight(36)
+        live.addWidget(self.hint)
+        tools, right = panel(style='tools',gap=0)
+        tools.setFixedWidth(363)
+        middle.addWidget(tools)
+        self.heading = label('','title')
+        right.addWidget(row(16,self.heading,None))
+        self.heading.setFixedHeight(65)
+        self.inspector = scroll(panel()[0])
+        right.addWidget(self.inspector,1)
 
-    def values(self):
-        return (*(s.get() for s in self.sliders), self.fit.get())
-
-    def import_images(self, folder):
-        self.sources.clear()
-        self.settings.clear()
-        self.editor.demo = self.demo
-        self.color.set(False)
-        for name, (_, filename, *_rest) in SLOTS.items():
-            path = folder / 'BSI' / filename
-            if name == 'home' and self.editor.profile.style.flags & 8 and (folder / PHOTO).exists():
-                path = folder / PHOTO
-                self.color.set(True)
-            if path.exists():
-                self.sources[name] = path
-                if name == 'home':
-                    frames, native = load_media(path, name, 100, 50, 50, False, self.color.get())
-                    self.editor.demo = unpack(frames[0], name, native)
-
-    def switch(self, name):
-        if self.name in NAMES:
-            self.settings[self.name] = self.values()
-        if self.pending:
-            self.root.after_cancel(self.pending)
-            self.pending = None
-        if self.job:
-            self.job.cancel()
-            self.job = None
-        self.name = name
-        for key, tab in self.tabs.items():
-            tab.configure(bg=GREEN if key == name else '#303739', fg=BG if key == name else FG)
-        for page in (self.editor, self.body, self.art):
-            page.pack_forget()
-        if name in TAB_NAMES:
-            self.editor.pack()
-            self.editor.show(name)
-            self.footer.configure(text='Оформление объединяет палитру, макет, экран и шрифты. Изображения и обложки сохраняются отдельно.')
-            return
-        if name == 'art':
-            self.art.pack()
-            self.footer.configure(text='Исходные треки сохраняются. Для записи обложки выберите новое имя файла.')
-            return
-        self.body.pack()
-        self.color_toggle.pack_forget()
-        if name == 'home':
-            self.color_toggle.pack(anchor='w', padx=15)
-        self.footer.configure(text='Выберите корень внутренней памяти или папку на ПК. Перед заменой Studio сохраняет резервную копию.')
-        values = self.settings.get(name, (35 if name == 'home' else 100, 50, 50, False))
-        for s, value in zip(self.sliders, values):
-            s.configure(state='normal')
-            s.set(value)
-        self.fit.set(values[-1])
-        self.hint.configure(text=HINT[name])
-        self.save.configure(text='Сохранить ' + SLOTS[name][1] + '…')
-        self.schedule()
-
-    def choose(self):
-        formats = '*.gif *.png *.jpg *.jpeg *.webp *.bmp *.bsm' + (' *.rgb' if self.name == 'home' else '')
-        path = filedialog.askopenfilename(filetypes=[('Изображения и BSI', formats)])
-        if path:
-            self.sources[self.name] = Path(path)
-            if self.name == 'home' and Path(path).suffix.lower() in ('.rgb', '.bsm'):
-                self.color.set(Path(path).suffix.lower() == '.rgb')
-            self.schedule()
-
-    def schedule(self, *_):
-        if self.name not in NAMES:
-            return
-        if self.pending:
-            self.root.after_cancel(self.pending)
-        if self.job:
-            self.job.cancel()
-            self.job = None
-        self.frames = []
-        self.index = 0
-        self.save.configure(state='disabled')
-        self.play.configure(state='disabled')
-        path = self.sources.get(self.name)
-        fixed = path and path.suffix.lower() in ('.bsm', '.rgb')
-        self.color_toggle.configure(state='disabled' if fixed else 'normal')
-        if self.name == 'home':
-            self.save.configure(text='Сохранить Gothic.RGB…' if self.color.get() else 'Сохранить HOME.BSM…')
-            self.hint.configure(text='Цветной фон использует первый кадр. Требуется новая версия BSI.' if self.color.get() else HINT[self.name])
-        for widget in [*self.sliders, self.pad]:
-            widget.configure(state='normal' if path and not fixed else 'disabled')
-        self.file.configure(text=path.name if path and len(path.name)<28 else '…'+path.name[-25:] if path else 'Пример оформления')
-        self.info.configure(text='Обработка…' if path else 'Откройте файл для замены изображения.')
+    def sync(self):
+        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3')
+        self.name.setText(self.template.name)
+        self.name.setToolTip(self.template.name)
+        self.state.setText('Есть изменения' if self.dirty else 'В библиотеке' if self.saved else 'Шаблон')
+        self.back.setEnabled(bool(self.undo_stack))
+        self.forward.setEnabled(bool(self.redo_stack))
         self.draw()
-        self.pending = self.root.after(180, self.start) if path else None
+        self.thumbnails.start(100)
 
-    def start(self):
-        self.pending = None
-        self.job = self.pool.submit(load_media, self.sources[self.name], self.name, *self.values(), self.color.get())
-        self.poll(self.job)
-
-    def poll(self, job):
-        if job is not self.job:
-            return
-        if not job.done():
-            self.root.after(40, self.poll, job)
-            return
-        self.job = None
+    def change(self, fn, refresh=False):
+        before = deepcopy(self.template)
         try:
-            self.frames, self.native = job.result()
+            fn()
         except Exception as exc:
-            self.info.configure(text='Не удалось открыть файл. Выберите другой.')
-            messagebox.showerror('Ошибка чтения', str(exc))
+            self.template = before
+            self.rebuild()
+            self.error(exc)
             return
-        _, _, size, _, limit = SLOTS[self.name]
-        w, h = (92, 92) if self.native else size
-        n = len(self.frames)
-        note = '  ·  достигнут лимит кадров' if n == limit else ''
-        self.info.configure(text=f'{w} × {h}   ·   16 оттенков   ·   {self.interval()} мс/кадр   ·   {(8+n*len(self.frames[0]))/1024:.1f} КБ{note}')
-        if self.name == 'home':
-            self.editor.demo = unpack(self.frames[0], self.name, self.native)
-            if self.color.get():
-                self.info.configure(text='320 × 170   ·   RGB565   ·   106,25 КБ')
-        self.save.configure(state='normal')
-        self.play.configure(state='normal' if n > 1 else 'disabled')
-        self.draw()
+        self.autoload = False
+        self.undo_stack.append(before)
+        del self.undo_stack[:-35]
+        self.redo_stack.clear()
+        self.dirty = True
+        if refresh:
+            self.rebuild()
+        self.sync()
 
-    def toggle(self):
+    def history(self, source, dest):
+        if source:
+            dest.append(self.template)
+            self.template = source.pop()
+            self.dirty = True
+            self.rebuild()
+            self.sync()
+
+    def undo(self):
+        self.history(self.undo_stack,self.redo_stack)
+
+    def redo(self):
+        self.history(self.redo_stack,self.undo_stack)
+
+    def tip(self):
+        if self.page == 'layers':
+            return 'Выберите слой на экране и перетащите его мышью.'
+        if self.section in ('idle','np','boot'):
+            return 'Перетащите сюда фото или GIF, чтобы добавить в шаблон.'
+        return 'Откройте «Слои», чтобы изменить расположение элементов.'
+
+    def note(self, text):
+        self.hint.setText(text)
+        self.notice.start(5000)
+
+    def navigate(self, page):
+        self.page = page
+        if page in LINKS:
+            self.select_screen(LINKS[page])
+        elif page == 'layers' and self.section not in self.profile.layout.screens:
+            self.select_screen(next(iter(self.profile.layout.screens)))
+        else:
+            self.select_screen(self.section)
+
+    def pick_screen(self, key):
+        if self.page in ('home','player','boot') or key == 'boot' and self.page == 'layers':
+            self.page = {'idle':'home','np':'player','boot':'boot'}.get(key,'layers')
+        self.select_screen(key)
+
+    def select_screen(self, key):
+        if self.page == 'layers' and key not in self.profile.layout.screens:
+            self.note('Этот экран отсутствует в текущем макете.')
+            key = next(iter(self.profile.layout.screens))
+        self.section, self.index, self.frame = key, 0, 0
+        self.screen_choice.setCurrentIndex(list(SCREENS).index(key))
+        self.art_choice.setVisible(key in ('np','idle'))
+        for k,b in self.nav.items():
+            b.setChecked(k == self.page)
+            b.setIcon(icon(k, GREEN if k == self.page else MUTED))
+        for k,b in self.tiles.items():
+            b.setChecked(k == key)
+        self.hint.setText(self.tip())
+        self.rebuild(reset=True)
+        self.sync()
+
+    def rebuild(self, reset=False):
+        self.heading.setText(PAGES[self.page])
+        bar = self.inspector.verticalScrollBar()
+        offset = 0 if reset else bar.value()
+        page, box = panel(padding=(21,2,21,24),gap=12)
+        if self.page == 'music':
+            box.addWidget(music_page(self))
+        else:
+            getattr(self, self.page+'_page')(box)
+        box.addStretch()
+        old = self.inspector.takeWidget()
+        old.deleteLater()
+        self.inspector.setWidget(page)
+        bar.setValue(offset)
+
+    def music_preview(self, image):
+        self.track_art = image
+        self.preview_art(image is not None)
+
+    def preview_art(self, active):
+        self.with_art = active
+        self.art_choice.setCurrentIndex(0 if active else 1)
+        self.frame = 0
+        self.sync()
+
+    def art(self):
+        return (self.track_art or self.album) if self.with_art else None
+
+    def pause(self):
         self.playing = not self.playing
-        self.play.configure(text='Пауза' if self.playing else 'Пуск')
+        self.run.setIcon(icon('pause' if self.playing else 'play'))
+        self.run.setToolTip('Пауза предпросмотра' if self.playing else 'Продолжить предпросмотр')
+        self.draw()
 
     def tick(self):
-        if self.name not in NAMES:
-            self.root.after(200, self.tick)
+        if self.isMinimized() or not self.isVisible():
             return
-        if self.playing and len(self.frames)>1:
-            self.index = (self.index+1) % len(self.frames)
-            self.draw()
-        self.root.after(self.interval(), self.tick)
-
-    def interval(self):
-        speed = self.editor.profile.settings.get('anim_speed', 'normal')
-        timing = {'slow': (100, 300, 190), 'normal': (100, 200, 125), 'fast': (100, 150, 90)}
-        return timing[speed][SLOTS[self.name][0]]
+        self.frame += 1
+        self.draw()
 
     def draw(self):
-        im = unpack(self.frames[self.index], self.name, self.native) if self.frames else self.demo
-        self.counter.configure(text=f'Кадр {self.index+1} / {len(self.frames)}' if self.frames else 'Демо')
-        if self.overlay.get() and self.name in ('home', 'character'):
-            section = 'idle' if self.name == 'home' else 'np'
-            base, _ = render(self.editor.profile, section, im, self.player if section == 'idle' else im)
-        elif self.name == 'character':
-            base = Image.new('L', (320, 170))
-            base.paste(im.resize((92, 92), Image.Resampling.NEAREST), (114, 39))
+        slot = slot_for(self.profile,self.section,self.with_art)
+        data = self.template.media.get(slot)
+        count = data[5] if data and slot in SLOTS else 1
+        period = interval(self.profile,slot) if count > 1 else 0
+        self.run.setEnabled(bool(period))
+        if self.playing and period:
+            if not self.clock.isActive() or period != self.clock.interval():
+                self.clock.start(period)
         else:
-            base = im.resize((320, 170), Image.Resampling.NEAREST)
-            d = ImageDraw.Draw(base)
-            if self.overlay.get() and self.name == 'splash' and not self.editor.profile.style.flags & 1:
-                d.rectangle((103, 60, 216, 109), fill=8, outline=205)
-                d.text((160, 84), 'BSI', 255, font=ImageFont.truetype('segoeuib.ttf', 28), anchor='mm')
-        self.photo = ImageTk.PhotoImage(base.resize((640, 340), Image.Resampling.NEAREST))
-        self.screen.configure(image=self.photo)
+            self.clock.stop()
+        index = (self.frame % count) if period else 0
+        name = {'photo':'Фото','character':'GIF','home':'Фон','splash':'Заставка'}.get(slot, '')
+        if slot and not data:
+            name = 'Медиа плеера'
+        elif not slot and self.section == 'np':
+            name = 'Обложка трека' if self.with_art else 'Нет обложки'
+        if count > 1:
+            name += f'   {index+1} / {count}'
+        self.frame_text.setText(name)
+        selected = self.active if self.page == 'layers' else None
+        im,self.bounds = scene(self.template,self.section,self.art(),index,selected)
+        self.canvas.screen = pixmap(im)
+        self.canvas.update()
 
-    def export(self):
-        folder = filedialog.askdirectory(title='Корень внутренней памяти, папка BSI или папка на ПК')
-        if folder and self.frames:
-            try:
-                if self.name == 'home':
-                    root = Path(folder)
-                    if root.name.upper() == 'BSI':
-                        root = root.parent
-                    style = Style.load(root)
-                    style.flags = style.flags | 8 if self.color.get() else style.flags & ~8
-                    data = {STYLE: style.encode()}
-                    if self.color.get():
-                        data[PHOTO] = self.frames[0]
-                    else:
-                        data['BSI/HOME.BSM'] = b'BSM1' + bytes([1, len(self.frames), 0, 0]) + b''.join(self.frames)
-                    count, backup = install(root, data)
-                    p = self.editor.profile
-                    p.style.flags = (p.style.flags & ~8) | (style.flags & 8)
-                    messagebox.showinfo('Готово', f'Изменено файлов — {count}.\n{root}' +
-                                        (f'\nКопия — {backup}' if backup else ''))
-                    return
-                file, backup = save_media(Path(folder), self.name, self.frames, self.native)
-            except (OSError, ValueError) as exc:
-                messagebox.showerror('Ошибка записи', str(exc))
+    def draw_tiles(self):
+        for key,b in self.tiles.items():
+            im,_ = scene(self.template,key,self.art())
+            size = max(68,min(120,b.width()-13))
+            b.setIcon(QIcon(pixmap(im.resize((size,round(size*17/32)),Image.Resampling.LANCZOS))))
+            b.setIconSize(QSize(size,round(size*17/32)))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, 'thumbnails'):
+            self.filmstrip.setVisible(event.size().height() >= 640)
+            self.thumbnails.start(100)
+
+
+    def confirm(self, title, body):
+        dlg = QMessageBox(self)
+        dlg.setWindowTitle('BSI Studio')
+        dlg.setTextFormat(Qt.TextFormat.PlainText)
+        dlg.setText(title)
+        dlg.setInformativeText(body)
+        yes = dlg.addButton('Продолжить', QMessageBox.ButtonRole.AcceptRole)
+        no = dlg.addButton('Отмена', QMessageBox.ButtonRole.RejectRole)
+        dlg.setDefaultButton(no)
+        dlg.exec()
+        return dlg.clickedButton() is yes
+
+    def error(self, exc):
+        QMessageBox.warning(self, 'BSI Studio', str(exc) or 'Не удалось выполнить операцию.')
+
+    def can_replace(self):
+        return not self.dirty or self.confirm('Открыть другой шаблон?', 'Несохранённые изменения будут потеряны.')
+
+    def load(self, template, saved=None):
+        self.autoload = False
+        self.template, self.saved, self.dirty = template, saved, False
+        self.undo_stack.clear()
+        self.redo_stack.clear()
+        self.navigate('home')
+        self.note('Шаблон открыт · '+template.name)
+
+    def open_template(self, name=None):
+        if self.can_replace():
+            self.work('Открываю шаблон…',lambda: self.store.load(name) if name else starter(),
+                      lambda result: self.load(result, name))
+
+    def new_template(self, style):
+        if not self.can_replace():
+            return
+        t = starter()
+        if style != 'Лунная ночь':
+            t.name = style
+            t.profile.colors.update(palette_values(PRESETS[style]))
+            t.profile.settings.update(clock='24')
+            t.profile.style.flags |= 16 if style == 'Хвоя' else 32
+            for item in t.profile.layout.screens['np']:
+                if item.kind == 'cover':
+                    item.attrs.pop('tint',None)
+        self.load(t)
+
+    def input_name(self, copy=False):
+        name,ok = QInputDialog.getText(self,'BSI Studio','Название шаблона',
+                                       text=self.template.name+(' — копия' if copy else ''))
+        return name.strip() if ok else ''
+
+    def rename(self):
+        name = self.input_name()
+        if name and name != self.template.name:
+            self.change(lambda: setattr(self.template,'name',name))
+
+    def save_as(self):
+        name = self.input_name(True)
+        if name:
+            self.save(name)
+
+    def save(self, name=None):
+        name = name or self.template.name
+        if name != self.saved and name.casefold() in {n.casefold() for n in self.store.names()}:
+            if not self.confirm('Заменить шаблон в библиотеке?',name):
                 return
-            messagebox.showinfo('Готово', f'Сохранено в {file}' + (f'\nКопия прежнего файла — {backup.name}' if backup else ''))
+        t = deepcopy(self.template)
+        t.name = name
+        def done(path):
+            self.template.name = self.saved = name
+            self.dirty = self.autoload = False
+            self.sync()
+            if self.page == 'templates':
+                self.rebuild()
+            self.note('Сохранено в библиотеке · '+name)
+        self.work('Сохраняю шаблон…',lambda: self.store.save(t),done)
+
+    def delete(self, name):
+        if self.confirm('Удалить из библиотеки?', name):
+            try:
+                self.store.delete(name)
+                if self.saved == name:
+                    self.saved = None
+                    self.dirty = True
+                self.sync()
+                self.rebuild()
+            except OSError as exc:
+                self.error(exc)
+
+    def import_template(self):
+        file,_ = QFileDialog.getOpenFileName(self,'Открыть шаблон','','BSI Studio (*'+EXTENSION+')')
+        if file and self.can_replace():
+            self.work('Загружаю шаблон…',lambda: Template.load(file),self.load)
+
+    def export_template(self):
+        file,_ = QFileDialog.getSaveFileName(self,'Экспорт шаблона',self.template.name+EXTENSION,
+                                             'BSI Studio (*'+EXTENSION+')')
+        if file:
+            self.work('Упаковываю шаблон…',lambda: self.template.save(file),
+                      lambda _:self.note('Готово · '+Path(file).name))
+
+    def templates_page(self, box):
+        add = box.addWidget
+        add(label('Новый шаблон','h'))
+        styles = choice({'Лунная ночь':'Лунная ночь · авто','Север':'Север · обложка трека',
+                         'Хвоя':'Хвоя · GIF вместо обложки'},'Лунная ночь', lambda _:None)
+        add(row(styles,button('Создать',lambda:self.new_template(styles.currentData()),'plus')))
+        add(row(button('Сохранить копию',self.save_as,'copy'),button('С плеера',self.read_player,'device')))
+        add(row(button('Импорт',self.import_template,'download'),button('Экспорт',self.export_template,'upload')))
+        add(label('Файл .bsitpl хранит весь шаблон вместе с изображениями и шрифтами.', 'sub',True))
+        add(line())
+        add(label('Мои шаблоны','h'))
+        names = self.store.names()
+        if not names:
+            add(label('Нажмите «Сохранить», чтобы добавить первый шаблон в библиотеку.','sub',True))
+        for name in names:
+            b = button(name, lambda n=name:self.open_template(n),'templates')
+            b.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            b.setToolTip(name)
+            add(row(b,button('',lambda n=name:self.delete(n),'trash','flat','Удалить шаблон')))
+        add(line())
+        restore = button('Восстановить на плеере',self.restore,'undo')
+        restore.setEnabled(bool(self.device and self.store.has_backup(self.device)))
+        add(restore)
+        add(label('Studio сохраняет предыдущие настройки на этом ПК перед каждой установкой.','sub', True))
+
+    def work(self, message, fn, done, auto=False):
+        if self.job:
+            return
+        self.job = self.pool.submit(fn), done, auto
+        self.notice.stop()
+        self.hint.setText(message)
+        self.centralWidget().setEnabled(False)
+
+    def poll(self):
+        if self.job:
+            future, done, auto = self.job
+            if future.done():
+                self.job = None
+                self.centralWidget().setEnabled(True)
+                self.hint.setText(self.tip())
+                try:
+                    done(future.result())
+                except Exception as exc:
+                    if auto:
+                        self.note('Оформление не считано · '+str(exc))
+                    else:
+                        self.error(exc)
+            return
+        if self.scan and self.scan.done() and not QApplication.activeModalWidget():
+            future,self.scan = self.scan,None
+            try:
+                self.set_devices(future.result())
+            except Exception as exc:
+                self.note('Не удалось проверить подключение · '+str(exc))
+
+    def find_devices(self):
+        if not self.scan and not self.job:
+            self.scan = self.pool.submit(detect_devices)
+
+    def set_devices(self, devices, selected=None):
+        old = self.device
+        self.devices = devices
+        keep = next((d for d in devices if old and d.identity == old.identity),None)
+        self.device = selected or keep or (devices[0] if len(devices)==1 else None)
+        self.device_status()
+        if old and self.device and old.identity == self.device.identity:
+            return
+        if self.page == 'templates':
+            self.rebuild()
+        if self.device:
+            if self.autoload and not self.dirty:
+                self.read_player(True)
+            else:
+                self.note('Плеер подключён. Текущий шаблон остался открыт.')
+        elif old:
+            self.note('Плеер отключён. Можно продолжать редактирование.')
+
+    def device_status(self):
+        d = self.device
+        self.status.setText('●  Echo Mini' if d else 'Выберите плеер' if self.devices else '○  Автономно')
+        self.status.setStyleSheet('color:'+ (GREEN if d else MUTED))
+        self.capacity.setText(f'{d.root.drive}   ·   {d.free//1048576} МБ свободно' if d
+                              else f'Найдено устройств · {len(self.devices)}' if self.devices
+                              else 'Ожидание USB-диска')
+        self.connect_button.setText('Устройство' if d else 'Подключение')
+        self.apply_button.setEnabled(d is not None)
+        self.apply_button.setToolTip('Установить оформление' if d else 'Подключите плеер в режиме USB disk')
+
+    def device_dialog(self):
+        dlg = QDialog(self)
+        dlg.setWindowTitle('Подключение плеера')
+        dlg.setFixedWidth(422)
+        box = QVBoxLayout(dlg)
+        box.setContentsMargins(22,22,22,22)
+        box.setSpacing(14)
+        add = box.addWidget
+        add(label('Echo Mini','title'))
+        if not self.devices:
+            add(label('Подключите плеер кабелем с передачей данных. В меню USB выберите «USB disk». '
+                      'Studio распознаёт внутренний диск BSI автоматически.','',True))
+        for d in self.devices:
+            def select(device=d):
+                dlg.accept()
+                self.set_devices(self.devices,device)
+            add(button(f'{d.model}   ·   {d.root.drive}   ·   {d.size//1048576} МБ',select,'device'))
+        if self.device:
+            add(label('Внутренняя память · '+self.device.label,'sub'))
+            add(button('Считать текущий шаблон',lambda:(dlg.accept(),self.read_player()),'download'))
+            if self.store.has_backup(self.device):
+                add(button('Восстановить предыдущий',lambda:(dlg.accept(),self.restore()),'undo'))
+        add(button('Обновить',lambda:(dlg.accept(),self.find_devices()),'refresh'))
+        dlg.exec()
+        dlg.deleteLater()
+
+    def read_player(self, auto=False):
+        if not self.device:
+            self.device_dialog()
+            return
+        if not auto and not self.can_replace():
+            return
+        d = self.device
+        self.autoload = False
+        def read():
+            t = Template.from_player(verify_device(d).mount)
+            verify_device(d)
+            return t
+        self.work('Считываю оформление плеера…',read,self.load,auto)
+
+    def install(self):
+        d = self.device
+        if not d:
+            return
+        flags = self.profile.style.flags
+        if flags & 16 and (not can_show_gif(self.profile) or 'character' not in self.template.media):
+            self.error('Выберите GIF в разделе «Плеер» и включите видимую обложку 92 × 92.')
+            return
+        if flags & 8 and 'photo' not in self.template.media:
+            self.error('Добавьте цветное фото или выберите анимированный фон на главной.')
+            return
+        text = f'«{self.template.name}»  →  {d.model} ({d.root.drive})\n\n'
+        text += 'Главная — ' + ('цветное фото' if flags & 8 else 'фон Gothic') + '\n'
+        text += 'Плеер — ' + MOTION[flags & 48] + '\n\n'
+        text += 'Studio сохранит резервную копию на ПК, затем запишет оформление и выбранные настройки. '
+        text += 'Музыка и прошивка останутся без изменений.'
+        if flags & 48:
+            text += '\n\nДля выбранного режима обложек нужна прошивка BSI 1.3.1-dev или новее.'
+        if self.confirm('Установить шаблон?',text):
+            t = deepcopy(self.template)
+            self.autoload = False
+            self.work('Устанавливаю шаблон. Не отключайте плеер…',
+                      lambda:self.store.install(t,d,verify_device), self.finished)
+
+    def restore(self):
+        d = self.device
+        if d and self.confirm('Восстановить оформление?',f'На {d.root.drive} вернётся предыдущая версия. '
+                              'Открытый шаблон останется в редакторе.'):
+            self.work('Восстанавливаю оформление. Не отключайте плеер…',
+                      lambda:self.store.restore(d,verify_device), self.finished)
+
+    def finished(self, count):
+        if self.scanner.isActive():
+            self.find_devices()
+        if self.page == 'templates':
+            self.rebuild()
+        QMessageBox.information(self,'BSI Studio',
+            f'Изменено файлов · {count}.\nБезопасно извлеките накопитель и перезапустите плеер.'
+            if count else 'Оформление уже совпадает. Запись не требовалась.')
+
+    def closeEvent(self, event):
+        if self.job or (self.dirty and not self.confirm('Закрыть Studio?', 'Несохранённые изменения будут потеряны.')):
+            event.ignore()
+            return
+        self.scanner.stop()
+        self.worker.stop()
+        self.pool.shutdown(wait=False,cancel_futures=True)
+        event.accept()
+
+
+def self_test(win):
+    from studio_tracks import cache_item, jpeg
+    from studio_font import validate_font, heading_font
+    for page in PAGES:
+        win.navigate(page)
+        QApplication.processEvents()
+    win.navigate('layers')
+    for section in SECTIONS:
+        win.select_screen(section)
+        QApplication.processEvents()
+    validate_font(heading_font(Path(os.environ['WINDIR'])/'Fonts/segoeui.ttf',13),'GOTHIC.BIN')
+    if len(cache_item(jpeg(IMAGES/'studio-play.png'))[1]) != 6300:
+        raise RuntimeError('Invalid thumbnail')
+    win.close()
 
 
 if __name__ == '__main__':
-    root = tk.Tk()
-    if '--self-test' in sys.argv:
-        # Exercise resources and dynamically imported font tables in the frozen build.
-        import os
-        from studio_font import heading_font, validate_font
-        from studio_tracks import cache_item, jpeg
-        root.withdraw()
-        app = Studio(root)
-        for tab in app.tabs:
-            app.switch(tab)
-            root.update()
-        app.switch('layout')
-        for index in range(len(app.editor.sections)):
-            app.editor.select_screen(index)
-            root.update()
-        font = Path(os.environ['WINDIR']) / 'Fonts/segoeui.ttf'
-        validate_font(heading_font(font, 13), 'GOTHIC.BIN')
-        if len(cache_item(jpeg(ASSETS/'bsi-player.png'))[1]) != 6300:
-            raise RuntimeError('Invalid thumbnail')
-        root.destroy()
+    check = '--self-test' in sys.argv
+    if check:
+        os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+    app = QApplication(sys.argv)
+    app.setStyle('Fusion')
+    app.setApplicationName('BSI Studio')
+    localize = QTranslator(app)
+    if localize.load('qtbase_ru', QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(localize)
+    win = Studio(detect=not check)
+    if check:
+        self_test(win)
     else:
-        Studio(root)
-        root.mainloop()
+        win.show()
+        sys.exit(app.exec())

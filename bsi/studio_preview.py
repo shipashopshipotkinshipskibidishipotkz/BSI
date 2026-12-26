@@ -1,5 +1,6 @@
 """Approximate Gothic mock-up for the editor. Coordinates match the 320 × 170 panel."""
 from functools import lru_cache
+import struct
 
 from PIL import Image, ImageDraw, ImageFont, ImageColor
 
@@ -20,6 +21,26 @@ def face(name):
                               SIZES.get(name, 13))
 
 
+@lru_cache(maxsize=3)
+def bitmap_font(data):
+    """Decode a validated GOTHIC.BIN, including fonts reloaded from a template."""
+    count, stride = struct.unpack_from('<II', data, 8)
+    result = {}
+    for i in range(count):
+        low, high, pos = struct.unpack_from('<III', data, 16+12*i)
+        for ch in range(low, high+1):
+            step, w, h, dx, dy = struct.unpack_from('<BBBbb', data, pos)
+            if step:
+                mask = None
+                if w and h:
+                    rows = data[pos+8:pos+8+h*2]
+                    raw = bytes(b for a,b in zip(rows[::2], rows[1::2]) for b in (b,a))
+                    mask = Image.frombytes('1', (16,h), raw).crop((0,0,w,h))
+                result[chr(ch)] = (step, dx, dy, mask)
+            pos += stride
+    return result
+
+
 def render(profile, section, backdrop, art, selected=None):
     """Render a representative state with visible bounds for drag selection."""
     colors = dict(profile.colors, tone=profile.colors['accent'], panel=profile.colors['surface'])
@@ -31,6 +52,8 @@ def render(profile, section, backdrop, art, selected=None):
     select_rect = None
 
     def gradient(y, h, role, x=0, w=320):
+        if role not in colors:
+            role = 'sel_bg'
         ramp = Image.new('RGB', (1, 2), colors[role])
         ramp.putpixel((0, 1), ImageColor.getrgb(colors.get(role+'2', colors[role])))
         canvas.paste(ramp.resize((w, h)), (x, y))
@@ -39,6 +62,22 @@ def render(profile, section, backdrop, art, selected=None):
         font = profile.heading if key == 'gothic' and profile.heading else face(key)
         if not text or w < 1:
             return
+        if key == 'gothic' and 'GOTHIC.BIN' in profile.fonts:
+            glyphs = bitmap_font(profile.fonts['GOTHIC.BIN'])
+            if all(ch in glyphs for ch in text):
+                length = 0
+                for i, ch in enumerate(text):
+                    if length + glyphs[ch][0] > w:
+                        text = text[:i]
+                        break
+                    length += glyphs[ch][0]
+                x += {'r': w-length, 'c': (w-length)//2}.get(align, 0)
+                for ch in text:
+                    step, dx, dy, mask = glyphs[ch]
+                    if mask is not None:
+                        d.bitmap((x+dx,y+dy), mask, fill=color)
+                    x += step
+                return
         x += {'r': w, 'c': w//2}.get(align, 0)
         anchor = {'r': 'rs', 'c': 'ms'}.get(align, 'ls')
         while text and font.getlength(text) > w:
@@ -61,6 +100,8 @@ def render(profile, section, backdrop, art, selected=None):
             if field in ('nolyrics', 'endqueue') and e is not selected:
                 continue
             x, y, w, h = e.rect()
+            if len(e.nums) >= 3 and w <= 0 or len(e.nums) == 4 and h <= 0:
+                continue
             y += offset
             fn = a.get('font', 'b13')
             align = a.get('align', 'l')
@@ -131,14 +172,25 @@ def render(profile, section, backdrop, art, selected=None):
                 if screen in ('spectrum', 'eq'):
                     count = 24 if screen == 'spectrum' else 10
                     for i in range(count):
-                        hh = (7 + i*7 % 15)*h//23
-                        d.rectangle((x+i*w//count, y+h-hh, x+(i+1)*w//count-2, y+h-1), fill=fill)
+                        hh = max(1, (7 + i*7 % 15)*h//23)
+                        start = x+i*w//count
+                        d.rectangle((start, y+h-hh, max(start,x+(i+1)*w//count-2), y+h-1), fill=fill)
                 else:
                     d.rectangle(rect, fill=track)
                     d.rectangle((x, y, x+w*(93 if screen == 'idle' else 41)//100, y+h-1), fill=fill)
             elif k == 'cover':
-                thumb = art if a.get('tint') != 'gray' else art.convert('L')
-                canvas.paste(thumb.resize((w, w), Image.Resampling.NEAREST), (x, y))
+                if art is None:
+                    d.rectangle(rect, fill=color)
+                    words(x, y+w//2+10, w, 'Н', 'd28', colors['background'], 'c')
+                else:
+                    thumb = art
+                    if art.mode != 'L' and a.get('tint') in ('1','gray'):
+                        from PIL import ImageOps
+                        lo, hi = colors['background'], colors['text']
+                        if a.get('tint') == '1':
+                            lo, hi = hi, lo
+                        thumb = ImageOps.colorize(art.convert('L'),lo,hi)
+                    canvas.paste(thumb.resize((w, w), Image.Resampling.NEAREST), (x, y))
             elif k in ('chev', 'mark', 'icon'):
                 if k == 'chev':
                     d.line([(x+2,y), (x+6,y+4), (x+2,y+8)], fill=color)
@@ -166,7 +218,7 @@ def render(profile, section, backdrop, art, selected=None):
             group('list', hh+1+i*rh, i)
     elif section in SECTIONS:
         group(section)
-    if section == 'idle' and not profile.style.flags & 2:
+    if section == 'idle' and art is not None and not profile.style.flags & 2:
         thumb = art if profile.style.flags & 4 else art.convert('L')
         canvas.paste(thumb.resize((32, 32)), (profile.style.x, profile.style.y))
     if section in ('idle', 'np', 'list', 'header'):

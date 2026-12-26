@@ -287,7 +287,8 @@ class Style:
         return style
 
     def encode(self):
-        if not (0 <= self.x <= 288 and 0 <= self.y <= 138 and 0 <= self.flags <= 15):
+        # Bits 4 and 5 are mutually exclusive (prefer GIF / never show GIF).
+        if not (0 <= self.x <= 288 and 0 <= self.y <= 138 and 0 <= self.flags < 48):
             raise ValueError('Проверьте положение миниатюры и параметры STYLE.BIN')
         return struct.pack('<4sHBB', b'BST1', self.x, self.y, self.flags)
 
@@ -300,7 +301,7 @@ class Profile:
         self.fonts = {}
         self.heading = None
         self.style = Style.load(folder) if folder else Style()
-        self.style_mask = 15 if folder and (folder / STYLE).exists() else 0
+        self.style_mask = 63 if folder and (folder / STYLE).exists() else 0
         self.style_coords = {'x', 'y'} if self.style_mask else set()
         self.extra = []
         layout = read_text(ASSETS, LAYOUT)

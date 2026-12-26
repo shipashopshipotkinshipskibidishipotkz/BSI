@@ -1,537 +1,403 @@
-"""Theme, layout and display panels shared by BSI Studio's tabs."""
+"""Studio inspectors. All edits affect the in-memory template until installation."""
 from pathlib import Path
-import tkinter as tk
-from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
+from PIL import Image, ImageOps, ImageEnhance
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import QDialog, QVBoxLayout, QFileDialog, QColorDialog, QGridLayout
 
-from PIL import Image, ImageFont, ImageTk
+from studio_font import validate_font, heading_font
+from studio_frames import Film
+from studio_media import load_media
+from studio_template import encode_bsm
+from studio_theme import DISPLAY, ANIMATIONS, NAMES, Element, FONTS, Profile
+from studio_scene import cover, can_show_gif, samples, frames
+from studio_ui import label, button, row, line, panel, slider, number, choice, Toggle, pixmap
 
-from studio_theme import (DISPLAY, ANIMATIONS, NAMES, SECTIONS, FACES, ROLES, FONTS, CONFIG,
-                          Element, Profile, install, rgb)
-from studio_font import heading_font, validate_font
-from studio_preview import render
-
-BG, PANEL, FG, DIM, GREEN = '#101314', '#1b2022', '#f1f5f4', '#b0babb', '#b8f58f'
-INPUT = '#303739'
-TAB_NAMES = dict(colors='Палитра', layout='Макет', display='Экран и шрифты')
 PRESETS = {
     'Графит': ('#0C0C0C', '#1B1B1B', '#262626', '#F4F4F4', '#EBEBEB', '#414141'),
     'Север': ('#091628', '#132B40', '#193A50', '#F2FAFF', '#84DBFF', '#245071'),
     'Хвоя': ('#0D1812', '#16261A', '#1C3223', '#F4FBE8', '#B8F58F', '#295133'),
     'Вишня': ('#190D14', '#281722', '#371F2A', '#FFF1EF', '#FF91AF', '#692B43'),
 }
-KIND = dict(text='Текст', box='Плашка', select='Выделение', bar='Шкала', frame='Рамка', label='Метка',
-            cover='Обложка', title='Заголовок', part='Индикатор', value='Значение', mark='Значок',
-            icon='Иконка', scroll='Прокрутка', chev='Стрелка', row='Высота строки', height='Высота панели')
+SLOTS_RU = dict(home='Анимированный фон', photo='Цветное фото', character='Фото или GIF', splash='Заставка')
+MOTION = {0:'GIF, если нет обложки', 16:'GIF вместо обложки', 32:'Без GIF'}
+FIELDS = {**DISPLAY, **ANIMATIONS}
 
 
-def label(parent, text, color=DIM, size=13, bold=False):
-    return tk.Label(parent, text=text, fg=color, bg=parent['bg'], justify='left', anchor='w',
-                    font=('Segoe UI', -size, 'bold' if bold else 'normal'))
+def palette_values(values):
+    base,gradient,surface,text,accent,selected = values
+    return dict(background=base,background2=gradient,surface=surface,text=text,accent=accent,
+                sel_bg=selected,header_bg=base,header_bg2=gradient,sel_bg2=gradient,bar_fill=accent)
 
 
-def button(parent, text, action, primary=False):
-    return tk.Button(parent, text=text, command=action, bg=GREEN if primary else INPUT,
-                     fg=BG if primary else FG, activebackground='#dcffca', activeforeground=BG,
-                     relief='flat', bd=0, cursor='hand2', font=('Segoe UI', -13, 'bold'), padx=10, pady=6)
+def switch(name, value, fn):
+    toggle = Toggle(bool(value),fn)
+    toggle.setAccessibleName(name)
+    return row(label(name),None,toggle)
 
 
-def combo(parent, values, index, select, width=15):
-    widget = ttk.Combobox(parent, values=list(values), width=width, state='readonly',
-                          font=('Segoe UI', -13), height=14)
-    widget.current(index)
-    widget.bind('<<ComboboxSelected>>', lambda ev: select(widget.current()))
-    widget.bind('<MouseWheel>', lambda ev: 'break')
-    return widget
+def field(name, widget):
+    caption = label(name)
+    caption.setMinimumWidth(132)
+    widget.setAccessibleName(name)
+    return row(caption,widget)
 
 
-def number(parent, value, low, high, action):
-    v = tk.StringVar(value=str(value))
-    last = value
-    def update(*_):
-        nonlocal last
-        try:
-            n = int(v.get())
-        except ValueError:
-            return
-        if low <= n <= high and n != last:
-            last = n
-            action(n)
-    spin = tk.Spinbox(parent, textvariable=v, from_=low, to=high, width=5,
-                      bg=INPUT, fg=FG, buttonbackground=DIM, relief='flat', bd=3, insertbackground=FG,
-                      font=('Consolas', -14))
-    v.trace_add('write', update)
-    for evt in ('<Return>', '<FocusOut>'):
-        spin.bind(evt, lambda ev: v.set(str(last)))
-    return spin
+class Crop(QDialog):
+    """Edit a small first-frame proxy. Convert the complete source only on acceptance."""
+    def __init__(self, parent, path, slot):
+        super().__init__(parent)
+        self.setWindowTitle(SLOTS_RU[slot])
+        self.setFixedWidth(466)
+        with Image.open(path) as src:
+            if src.width*src.height > 32_000_000:
+                raise ValueError('Выберите изображение до 32 мегапикселей.')
+            self.original = ImageOps.exif_transpose(src).convert('RGBA')
+            self.original.thumbnail((1280,1280))
+            animated = getattr(src,'is_animated',False)
+        self.slot = slot
+        self.fit = False
+        self.values = dict(light=42 if slot == 'home' else 100,x=50,y=50)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(23,21,23,21)
+        box.setSpacing(14)
+        add = box.addWidget
+        add(label('Кадрирование','title'))
+        self.preview = label('')
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        add(self.preview)
+        if animated:
+            add(label('Для фото используется первый кадр.' if slot == 'photo' else
+                      'Показан первый кадр. Параметры применятся ко всей анимации.','sub',True))
+        add(choice({False:'Заполнить экран',True:'Вместить целиком'},False,self.resize_mode))
+        for key,title in [('light','Яркость'),('x','По горизонтали'),('y','По вертикали')]:
+            value = label(str(self.values[key])+'%','value')
+            value.setFixedWidth(40)
+            value.setAlignment(Qt.AlignmentFlag.AlignRight)
+            control = slider(0,200 if key == 'light' else 100,self.values[key],
+                             lambda n,k=key,v=value:self.adjust(k,n,v))
+            add(row(label(title),control,value))
+        add(row(button('Отмена',self.reject),button('В шаблон', self.accept,'plus','primary')))
+        self.refresh()
 
+    def resize_mode(self, value):
+        self.fit = value
+        self.refresh()
 
-def titled(parent, text, y, x=16):
-    label(parent, text, FG, 15, True).place(x=x, y=y)
+    def adjust(self, key, n, value):
+        value.setText(str(n)+'%')
+        self.values[key] = n
+        self.refresh()
 
-
-class Editor(tk.Frame):
-    def __init__(self, parent, demo, art, import_images):
-        super().__init__(parent, bg=BG, width=972, height=490)
-        self.profile = Profile()
-        self.demo = demo
-        self.art = art
-        self.import_images = import_images
-        self.section = 'np'
-        self.tab = 'colors'
-        self.active = None
-        self.drag = None
-        self.options = tk.Frame(self, bg=PANEL)
-        self.options.place(x=686, y=0, width=286, height=490)
-        self.left = tk.Frame(self, bg=PANEL)
-        self.left.place(x=0, y=0, width=672, height=490)
-        self.canvas = tk.Label(self.left, bg=BG, bd=0)
-        self.canvas.bind('<Button-1>', self.press)
-        self.canvas.bind('<B1-Motion>', self.move)
-        self.canvas.bind('<ButtonRelease-1>', self.release)
-        self.screen = None
-        self.style_vars = []
-
-    def show(self, tab):
-        self.tab = tab
-        for child in self.left.winfo_children():
-            if child != self.canvas:
-                child.destroy()
-        self.canvas.place_forget()
-        for child in self.options.winfo_children():
-            child.destroy()
-        self.drag = self.active = None
-        left = self.left
-        button(left, 'Открыть папку…', self.load).place(x=16, y=439)
-        button(left, 'Сбросить тему', self.reset).place(x=168, y=439)
-        button(left, 'Сохранить оформление…', self.export, True).place(x=438, y=439, width=218)
-        if tab == 'display':
-            self.settings()
-            return
-        titles = [SECTIONS[s] for s in SECTIONS if s in self.profile.layout.screens]
-        self.sections = [s for s in SECTIONS if s in self.profile.layout.screens]
-        if self.section not in self.sections:
-            self.section = self.sections[0]
-        self.screen = combo(left, titles, self.sections.index(self.section), self.select_screen)
-        self.screen.place(x=16, y=13, width=177, height=27)
-        note = 'Нажмите на элемент и перетащите его' if tab == 'layout' else 'Макет экрана   /   320 × 170'
-        label(left, note).place(x=206, y=16)
-        if tab == 'layout':
-            actions = tk.Menubutton(left, text='Слои  ▾', bg=INPUT, fg=FG, cursor='hand2',
-                                    font=('Segoe UI', -13, 'bold'))
-            actions.place(x=543, y=13, width=113, height=28)
-            menu = tk.Menu(actions, tearoff=False)
-            actions.configure(menu=menu)
-            for name, operation in [('Добавить текст…', 'text'), ('Добавить рамку', 'frame'),
-                                    ('Добавить плашку', 'box'), ('Дублировать', 'copy'),
-                                    ('Изменить надпись…', 'edit'), ('На слой выше', 'up'),
-                                    ('На слой ниже', 'down'), ('Удалить', 'delete')]:
-                menu.add_command(label=name, command=lambda op=operation: self.layer(op))
-        self.canvas.place(x=16, y=53, width=640, height=340)
-        self.canvas.configure(cursor='fleur' if tab == 'layout' else 'arrow')
-        self.status = label(left, '')
-        self.status.place(x=16, y=401, width=640)
-        if tab == 'colors':
-            self.colors()
+    def refresh(self):
+        size = (92,92) if self.slot == 'character' else (320,170) if self.slot == 'photo' else (160,85)
+        canvas = Image.new('RGBA',size,'#0c0c0c')
+        center = self.values['x']/100, self.values['y']/100
+        if self.fit:
+            layer = ImageOps.contain(self.original,size)
+            canvas.alpha_composite(layer,tuple(round((a-b)*c) for a,b,c in zip(size,layer.size,center)))
         else:
-            self.select_screen(self.sections.index(self.section))
-        self.draw()
+            canvas.alpha_composite(ImageOps.fit(self.original,size,centering=center))
+        im = canvas.convert('RGB' if self.slot == 'photo' else 'L')
+        im = ImageEnhance.Brightness(im).enhance(self.values['light']/100)
+        if self.slot != 'photo':
+            im = im.point([i//16*17 for i in range(256)])
+        self.preview.setPixmap(pixmap(im.resize((230,230) if self.slot == 'character' else (416,221),
+                                                Image.Resampling.NEAREST)))
 
-    def draw(self):
-        if self.tab == 'display':
+
+class Panels:
+    def setting(self, key, title=None):
+        caption, choices = FIELDS[key]
+        active = self.profile.settings.get(key)
+        def select(value):
+            if value is None:
+                self.change(lambda:self.profile.settings.pop(key,None))
+            else:
+                self.change(lambda:self.profile.settings.update({key:value}))
+        return field(title or caption,choice({None:'Как на плеере',**choices},active,select))
+
+    def flag(self, bit, enabled, refresh=False):
+        def set_value():
+            style = self.profile.style
+            style.flags = style.flags | bit if enabled else style.flags & ~bit
+        self.change(set_value,refresh)
+
+    def set_mode(self, mode):
+        def update():
+            self.profile.style.flags = (self.profile.style.flags & ~48) | mode
+            if mode == 16:
+                self.ensure_cover()
+        self.change(update,True)
+
+    def ensure_cover(self):
+        item = cover(self.profile)
+        if item is None:
+            layout = self.profile.layout
+            items = layout.screens.get('np')
+            if not items:
+                raise ValueError('В макете отсутствует экран плеера.')
+            item = Element.parse('cover 22 42 92 noart=solid color=accent pause=1')
+            idx = next(i for i,e in enumerate(layout.lines) if e is items[-1])
+            layout.lines.insert(idx+1,item)
+            items.append(item)
+        item.hidden = False
+        x,y,_ = item.nums
+        item.nums[:] = min(228,x),min(78,y),92
+
+    def apply_media(self, slot, data):
+        def update():
+            self.template.media[slot] = data
+            style = self.profile.style
+            if slot == 'photo':
+                style.flags |= 8
+            elif slot == 'home':
+                style.flags &= ~8
+                self.profile.settings['home'] = 'on'
+            elif slot == 'character':
+                self.ensure_cover()
+                style.flags = (style.flags & ~48) | 16
+                self.profile.settings['character'] = 'on'
+            self.frame = 0
+        self.change(update,True)
+
+    def drop_media(self, file):
+        path = Path(file)
+        if path.suffix.lower() == '.bsitpl':
+            if self.can_replace():
+                from studio_template import Template
+                self.work('Открываю шаблон…',lambda:Template.load(path),self.load)
             return
-        image, self.bounds = render(self.profile, self.section, self.demo, self.art, self.active)
-        self.photo = ImageTk.PhotoImage(image)
-        self.canvas.configure(image=self.photo)
-        note = 'Предпросмотр приблизительный. Цвета плеера округляются до RGB565.'
-        if self.active:
-            note = self.active.line()[:82]
-        self.status.configure(text=note)
-
-    def select_screen(self, index):
-        self.section = self.sections[index]
-        if self.tab == 'layout':
-            self.element(0)
-        self.draw()
-
-    def press(self, event):
-        if self.tab != 'layout':
-            return
-        x, y = event.x//2, event.y//2
-        for (x1, y1, x2, y2), e in reversed(self.bounds):
-            if x1 <= x <= x2 and y1 <= y <= y2:
-                self.element(next(i for i, item in enumerate(self.profile.layout.screens[self.section]) if item is e))
-                if len(e.nums) >= 2:
-                    self.drag = x, y, *e.rect()
-                return
-
-    def move(self, event):
-        if not self.drag:
-            return
-        x, y, left, top, w, h = self.drag
-        self.active.nums[:2] = [min(320-max(w, 1), max(0, left+event.x//2-x)),
-                                min(170-max(h, 1), max(0, top+event.y//2-y))]
-        self.draw()
-
-    def release(self, event):
-        if self.drag:
-            self.drag = None
-            self.element(self.index)
-
-    def layer(self, action):
-        screen, item = self.section, self.active
-        layout = self.profile.layout
-        items = layout.screens[screen]
-        before = items[:]
-        index = self.index
-        def locate(obj):
-            return next(i for i, line in enumerate(layout.lines) if line is obj)
-        if action in ('text', 'edit'):
-            if screen in ('list', 'header') or (action == 'edit' and 'text' not in item.attrs):
-                messagebox.showinfo('Надпись', 'Для надписи выберите статический текст на экране с полем text.')
-                return
-            value = simpledialog.askstring('Надпись', 'Текст на экране', parent=self,
-                                           initialvalue=item.attrs['text'].strip('"') if action == 'edit' else '')
-            if not value:
-                return
-            if '"' in value or not value.isprintable():
-                messagebox.showerror('Надпись', 'Уберите двойные кавычки и управляющие символы.')
-                return
-            new = Element.parse(item.line()) if action == 'edit' else Element.parse('text 20 60 160 font=gothic')
-            new.attrs['text'] = f'"{value}"'
-        elif action in ('box', 'frame'):
-            new = Element.parse(f'{action} 8 4 80 14 color=accent')
-        elif action == 'copy':
-            if item.kind in ('row', 'height', 'title', 'part', 'scroll', 'cover'):
-                messagebox.showinfo('Слои', 'Этот элемент задаётся один раз.')
-                return
-            new = Element.parse(item.line())
-        if action == 'delete':
-            if len(items) == 1 or not messagebox.askyesno('Удалить слой', item.line() + '?'):
-                return
-            items.pop(index)
-            index = min(index, len(items)-1)
-        elif action in ('up', 'down'):
-            dest = index + (1 if action == 'up' else -1)
-            if not 0 <= dest < len(items):
-                return
-            items[index], items[dest] = items[dest], items[index]
-            index = dest
-        elif action == 'edit':
-            items[index] = new
+        if self.section == 'idle':
+            slot = 'home' if path.suffix.lower() in ('.gif','.bsm') else 'photo'
+        elif self.section == 'np':
+            slot = 'character'
+        elif self.section == 'boot':
+            slot = 'splash'
         else:
-            index += 1
-            items.insert(index, new)
-        try:
-            layout.encode()
-        except ValueError as exc:
-            items[:] = before
-            messagebox.showerror('Слои', str(exc))
+            self.note('Для добавления фото откройте главную, плеер или заставку.')
             return
-        # Preserve comments, other sections and the actual drawing order.
-        positions = [locate(e) for e in before]
-        for i, e in zip(positions, items):
-            layout.lines[i] = e
-        if len(items) > len(before):
-            layout.lines.insert(positions[-1]+1, items[-1])
-        elif len(items) < len(before):
-            layout.lines.pop(positions[-1])
-        self.element(index)
+        self.choose_media(slot,path)
 
-    def element(self, index):
-        parent = self.options
-        for widget in parent.winfo_children():
-            widget.destroy()
-        elements = self.profile.layout.screens[self.section]
-        self.index = index
-        self.active = e = elements[index]
-        titles = []
-        for i, item in enumerate(elements, 1):
-            name = item.part or item.attrs.get('field') or item.attrs.get('kind') or item.attrs.get('text', '')
-            titles.append(f'{i:02}   {KIND.get(item.kind, item.kind)}  {name}')
-        titled(parent, 'Элемент', 13)
-        combo(parent, titles, index, self.element).place(x=16, y=44, width=254, height=27)
-        pos = 84
-        if e.kind not in ('row', 'height'):
-            visible = tk.BooleanVar(value=not e.hidden)
-            def toggle():
-                e.hidden = not visible.get()
-                self.draw()
-            tk.Checkbutton(parent, text='Показать', variable=visible, command=toggle, bg=PANEL,
-                           activebackground=PANEL, fg=FG, activeforeground=GREEN, selectcolor=BG,
-                           font=('Segoe UI', -13)).place(x=12, y=pos)
-            pos += 35
-        def put(key, value):
-            if isinstance(key, int):
-                e.nums[key] = value
-            elif value == '—':
-                e.attrs.pop(key, None)
-            else:
-                e.attrs[key] = str(value)
-            self.draw()
-        values = [('X', 0, 0, 319), ('Y', 1, 0, 169), ('Ширина', 2, 1, 320), ('Высота', 3, 1, 170)][:len(e.nums)]
-        if e.kind in ('row', 'height'):
-            lo, hi = (20, 32) if e.kind == 'height' else (18, 42) if self.section == 'list' else (10, 60)
-            values = [('Высота', 0, lo, hi)]
-        if e.kind == 'cover':
-            values[2] = ('Размер', 2, 24, 170)
-        if e.kind == 'title':
-            values = [('X', 'x', 0, 319), ('Y', 'y', 1, 32), ('X иконки', 'ix', 0, 319), ('Y иконки', 'iy', 0, 32)]
-        if e.kind == 'part':
-            values = [('Отступ', 'gap', 0, 64), ('Y', 'y', 1, 32)]
-        for i, (title, key, low, high) in enumerate(values):
-            value = e.nums[key] if isinstance(key, int) else int(e.attrs.get(key, 14 if key == 'y' else 0))
-            x, y = 16+i%2*130, pos+i//2*58
-            label(parent, title).place(x=x, y=y)
-            number(parent, value, low, high, lambda n, k=key: put(k, n)).place(x=x, y=y+22, width=119)
-        pos += 58*((len(values)+1)//2)+6
-        options = []
-        if e.kind not in ('height', 'row'):
-            options.append(('Цвет', 'color', ROLES))
-        if e.kind in ('text', 'title', 'part', 'value', 'label'):
-            options.append(('Шрифт', 'font', FACES))
-        if e.kind == 'text':
-            options.append(('Положение', 'align', ('l', 'c', 'r')))
-            if self.section == 'np' and 'field' in e.attrs:
-                options.append(('Данные', 'field', ('title','artist','album','year','queue','elapsed','remaining',
-                                                      'total','kbps','facts','next','codec','format')))
-        if e.kind == 'cover':
-            options.extend([('Оттенок', 'tint', ('gray', '1')), ('Пауза', 'pause', ('1', '0'))])
-        if e.kind == 'bar':
-            options.append(('Дорожка', 'track', ROLES))
-            if self.section == 'np':
-                options.append(('Стиль', 'style', ('steps', 'line', 'outline')))
-        if e.kind == 'label':
-            options.append(('Жирный', 'bold', FACES))
-        if e.kind in ('value', 'label', 'mark', 'chev', 'title'):
-            options.append(('Выбор', 'on', ROLES))
-        for title, key, choices in options:
-            opts = ('—', *choices)
-            current = e.attrs.get(key, '—')
-            labels = {'l': 'Слева', 'r': 'Справа', 'c': 'Центр', '1': 'Тема', 'gray': 'Моно',
-                      '—': 'Цветная' if key == 'tint' else 'По умолчанию'}
-            if key == 'pause':
-                labels.update({'1': 'Вкл.', '0': 'Выкл.'})
-            label(parent, title).place(x=16, y=pos+3)
-            combo(parent, [labels.get(v, v) for v in opts], opts.index(current) if current in opts else 0,
-                  lambda i, k=key, vs=opts: put(k, vs[i])).place(x=104, y=pos, width=165, height=26)
-            pos += 35
-        if e.kind == 'cover':
-            label(parent, 'Для персонажа нужен размер 92 × 92.').place(x=14, y=pos)
-        button(parent, 'Вернуть исходный экран', self.restore_screen).place(x=16, y=439, width=254)
-        self.draw()
-
-    def restore_screen(self):
-        original = Profile().layout
-        current = self.profile.layout
-        lines = current.lines
-        start = next(i for i, x in enumerate(lines) if isinstance(x, str) and x.startswith('['+self.section+']'))
-        end = next((i for i in range(start+1, len(lines)) if isinstance(lines[i], str)
-                    and lines[i].startswith('[')), len(lines))
-        current.screens[self.section] = original.screens[self.section]
-        lines[start+1:end] = [*current.screens[self.section], '']
-        self.element(0)
-
-    def colors(self):
-        parent = self.options
-        titled(parent, 'Цвета Gothic', 13)
-        for i, (name, values) in enumerate(PRESETS.items()):
-            def preset(v=values):
-                for key, val in zip(('background','background2','surface','text','accent','sel_bg'), v):
-                    self.profile.colors[key] = val
-                self.profile.colors['header_bg'] = v[0]
-                self.profile.colors['header_bg2'] = self.profile.colors['sel_bg2'] = v[1]
-                self.draw()
-                self.colors_refresh()
-            button(parent, name, preset).place(x=16+i%2*130, y=45+i//2*36, width=124, height=31)
-        self.list = tk.Listbox(parent, bg=BG, fg=FG, selectbackground=GREEN, selectforeground=BG, bd=0,
-                               highlightthickness=0, activestyle='none', font=('Segoe UI', -13), exportselection=False)
-        self.list.place(x=16, y=125, width=235, height=218)
-        scroll = ttk.Scrollbar(parent, orient='vertical', command=self.list.yview)
-        scroll.place(x=251, y=125, width=18, height=218)
-        self.list.configure(yscrollcommand=scroll.set)
-        self.list.bind('<<ListboxSelect>>', lambda ev: self.select_color())
-        self.list.bind('<Double-Button-1>', lambda ev: self.choose_color())
-        self.swatch = button(parent, 'Выбрать', self.choose_color)
-        self.swatch.place(x=16, y=352, width=108, height=31)
-        self.hex = tk.Entry(parent, bg=INPUT, fg=FG, font=('Consolas', -14), bd=0, insertbackground=FG)
-        self.hex.place(x=131, y=352, width=82, height=31)
-        self.hex.bind('<Return>', lambda ev: self.change_color(self.hex.get()))
-        button(parent, 'OK', lambda: self.change_color(self.hex.get())).place(x=219, y=352, width=50, height=31)
-        label(parent, 'Градиент').place(x=16, y=386)
-        self.gradients = {}
-        for i, (key, title) in enumerate([('background2', 'Фон'), ('header_bg2', 'Заголовок')]):
-            var = tk.BooleanVar(value=key in self.profile.colors)
-            self.gradients[key] = var
-            def toggle(k=key, v=var):
-                if v.get():
-                    self.profile.colors[k] = Profile().colors[k]
-                else:
-                    self.profile.colors.pop(k, None)
-                self.colors_refresh()
-                self.draw()
-            tk.Checkbutton(parent, text=title, variable=var, command=toggle, bg=PANEL, fg=FG,
-                           selectcolor=BG, activebackground=PANEL, activeforeground=GREEN,
-                           font=('Segoe UI', -13)).place(x=12+i*115, y=408)
-        styles = ('flat', 'gradient', 'outline')
-        def style(i):
-            if i == 1:
-                self.profile.colors.setdefault('sel_bg2', self.profile.colors['surface'])
-            self.profile.colors.update(sel_style=styles[i])
-            self.draw()
-        label(parent, 'Выделение').place(x=16, y=451)
-        default = 'gradient' if 'sel_bg2' in self.profile.colors else 'flat'
-        combo(parent, ['Сплошное', 'Градиент', 'Контур'], styles.index(self.profile.colors.get('sel_style', default)),
-              style).place(x=115, y=448, width=154, height=26)
-        self.colors_refresh()
-
-    def colors_refresh(self):
-        for key, var in self.gradients.items():
-            var.set(key in self.profile.colors)
-        i = (self.list.curselection() or [0])[0]
-        self.list.delete(0, 'end')
-        for k, title in NAMES.items():
-            value = self.profile.colors.get(k, self.profile.colors['accent'])
-            self.list.insert('end', '  '+title+'    '+value)
-            self.list.itemconfig('end', bg=value, fg='#101314' if Image.new('RGB',(1,1),value).convert('L').getpixel((0,0)) > 130 else FG)
-        self.list.selection_set(i)
-        self.list.see(i)
-        self.select_color()
-
-    def select_color(self):
-        if not self.list.curselection():
-            return
-        self.key = list(NAMES)[self.list.curselection()[0]]
-        v = self.profile.colors.get(self.key, self.profile.colors['accent'])
-        self.hex.delete(0, 'end')
-        self.hex.insert(0, v)
-        self.swatch.configure(bg=v, fg=self.list.itemcget(self.list.curselection()[0], 'fg'))
-
-    def choose_color(self):
-        value = colorchooser.askcolor(self.profile.colors.get(self.key, '#FFFFFF'))[1]
-        if value:
-            self.change_color(value)
-
-    def change_color(self, value):
-        try:
-            self.profile.colors[self.key] = rgb(value.strip())
-        except ValueError:
-            messagebox.showerror('Цвет', 'Введите цвет вида #B8F58F.')
-            return
-        self.colors_refresh()
-        self.draw()
-
-    def settings(self):
-        left, right = self.left, self.options
-        for x, title, opts in [(16, 'Экран и кнопки', DISPLAY), (345, 'Анимация и обложки', ANIMATIONS)]:
-            titled(left, title, 13, x)
-            for i, (key, (name, choices)) in enumerate(opts.items()):
-                y = 48+36*i
-                label(left, name).place(x=x, y=y+3)
-                keys = [None, *choices]
-                def pick(j, k=key, values=keys):
-                    if j:
-                        self.profile.settings[k] = values[j]
-                    else:
-                        self.profile.settings.pop(k, None)
-                combo(left, ['Не менять', *choices.values()], keys.index(self.profile.settings.get(key)),
-                      pick).place(x=x+147, y=y, width=158, height=26)
-        titled(left, 'Обложка на главной', 266, 345)
-        for i, k in enumerate(('x', 'y')):
-            label(left, k.upper()).place(x=345+i*157, y=302)
-            def change(n, key=k):
-                if n != getattr(self.profile.style, key):
-                    setattr(self.profile.style, key, n)
-                    self.profile.style_coords.add(key)
-            number(left, getattr(self.profile.style, k), 0, (288,138)[i], change).place(x=370+i*157, y=300, width=110)
-        self.style_vars = []
-        for i, title in enumerate(('Скрыть логотип BSI на заставке', 'Скрыть миниатюру на главной',
-                                   'Цветная миниатюра', 'Фон Gothic.RGB вместо HOME.BSM')):
-            bit = 1 << i
-            var = tk.BooleanVar(value=bool(self.profile.style.flags & bit))
-            self.style_vars.append(var)
-            def toggle(b=bit, v=var):
-                self.profile.style.flags = (self.profile.style.flags & ~b) | (b if v.get() else 0)
-                self.profile.style_mask |= b
-            tk.Checkbutton(left, text=title, variable=var, command=toggle, bg=PANEL, fg=FG,
-                           selectcolor=BG, activebackground=PANEL, activeforeground=GREEN,
-                           font=('Segoe UI', -13)).place(x=340, y=329+24*i)
-        label(left, '«Не менять» сохраняет значение на плеере.\nВыбор телефона и параметры миниатюры\nтребуют новой прошивки.').place(x=16, y=378)
-        titled(right, 'Шрифты Gothic', 13)
-        label(right, 'Заголовки • TTF / OTF / BIN\nНужны латиница и кириллица.').place(x=16, y=49)
-        self.font_size = 13
-        label(right, 'Размер, пикс.').place(x=16, y=104)
-        number(right, self.font_size, 9, 16, lambda n: setattr(self, 'font_size', n)).place(x=148, y=101, width=120)
-        for i, name in enumerate(FONTS):
-            y = 145 + i*157
-            if i:
-                label(right, 'Символы и теги • CJK.BIN').place(x=16, y=y-37)
-            button(right, 'Открыть '+name+'…' if i else 'Подготовить заголовки…',
-                   lambda n=name: self.font(n)).place(x=16, y=y, width=252)
-            if name in self.profile.fonts:
-                label(right, f'{name}   ·   {len(self.profile.fonts[name])//1024} КБ', GREEN).place(x=16, y=y+38)
-                def discard(n=name):
-                    self.profile.fonts.pop(n)
-                    if n == 'GOTHIC.BIN':
-                        self.profile.heading = None
-                    self.show('display')
-                button(right, 'Не экспортировать', discard).place(x=16, y=y+64)
-            else:
-                label(right, 'Сохранить шрифт плеера').place(x=16, y=y+38)
-        label(right, 'Размер применяется при открытии\nTTF или OTF. Изменения шрифтов\nвидны после перезагрузки.').place(x=16, y=414)
-
-    def font(self, name):
-        files = '*.bin' if name == 'CJK.BIN' else '*.ttf *.otf *.bin'
-        path = filedialog.askopenfilename(filetypes=[('Шрифт', files)])
+    def choose_media(self, slot, path=None):
         if not path:
-            return
-        try:
-            p = Path(path)
-            face = None
-            if p.suffix.lower() == '.bin':
-                with p.open('rb') as f:
-                    data = validate_font(f.read(8*1024*1024), name)
-            else:
-                data = heading_font(p, self.font_size)
-                face = ImageFont.truetype(path, self.font_size)
-            if name == 'GOTHIC.BIN':
-                self.profile.heading = face
-            self.profile.fonts[name] = data
-            self.show('display')
-        except Exception as exc:
-            messagebox.showerror('Ошибка шрифта', f'{exc}\nВыберите другой шрифт или уменьшите размер.')
-
-    def load(self):
-        path = filedialog.askdirectory(title='Корень плеера или папка с оформлением Gothic')
-        if path:
+            ext = '*.rgb' if slot == 'photo' else '*.bsm'
+            file,_ = QFileDialog.getOpenFileName(self,SLOTS_RU[slot],'',
+                         f'Изображения (*.gif *.jpg *.jpeg *.png *.bmp *.webp {ext})')
+            if not file:
+                return
+            path = Path(file)
+        opts = dict(light=100,x=50,y=50,fit=False)
+        if path.suffix.lower() not in ('.rgb','.bsm'):
             try:
-                profile = Profile(Path(path))
-                profile.layout.encode()
-                self.profile = profile
-                self.import_images(Path(path))
-                self.show(self.tab)
-            except (OSError, ValueError) as exc:
-                messagebox.showerror('Ошибка импорта', str(exc))
+                crop = Crop(self,path,slot)
+            except Exception as exc:
+                self.error(exc)
+                return
+            accepted = crop.exec()
+            crop.deleteLater()
+            if not accepted:
+                return
+            opts.update(crop.values,fit=crop.fit)
+        def convert():
+            items,native = load_media(path,'home' if slot == 'photo' else slot,**opts,color=slot=='photo')
+            return items[0] if slot == 'photo' else encode_bsm(slot,items,native)
+        self.work('Подготавливаю изображение…',convert,lambda data:self.apply_media(slot,data))
 
-    def reset(self):
-        if messagebox.askyesno('Сброс', 'Вернуть базовую палитру и макет Gothic в редакторе?'):
-            self.profile = Profile()
-            self.profile.preserve_existing = False
-            self.show(self.tab)
+    def edit_frames(self, slot):
+        film = Film(self,slot)
+        if film.exec():
+            data = film.encoded()
+            self.frame = 0
+            self.change(lambda:self.template.media.update({slot:data}),True)
+        film.deleteLater()
 
-    def export(self):
-        path = filedialog.askdirectory(title='Выберите корень диска или папку на ПК')
+    def media_box(self, slot):
+        data = self.template.media.get(slot)
+        card, box = panel(style='box',padding=12,gap=10)
+        thumb = label('')
+        thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if data:
+            images = frames(slot,data)
+            w,h = images[0].size
+            thumb.setPixmap(pixmap(images[0].resize((74,74) if w == h else (92,49),Image.Resampling.NEAREST)))
+            summary = f'{w} × {h}  ·  {len(data)/1024:.0f} КБ'
+            desc = 'Цвет RGB565' if slot == 'photo' else f'Кадров · {len(images)}'
+        else:
+            summary, desc = 'Медиа плеера','Без замены'
+        info, col = panel(gap=3)
+        col.addWidget(label(summary))
+        col.addWidget(label(desc,'sub'))
+        box.addWidget(row(thumb,info,None,gap=12))
+        actions = [button('Заменить' if data else 'Добавить',lambda:self.choose_media(slot),'image')]
+        if slot != 'photo':
+            actions.append(button('Пример',lambda:self.apply_media(slot,samples()[slot])))
+            if data:
+                actions.append(button('',lambda:self.edit_frames(slot),'edit',tip='Кадры, обрезка и отражение'))
+        if data:
+            def discard():
+                def remove():
+                    self.template.media.pop(slot,None)
+                    if slot == 'photo':
+                        self.profile.style.flags &= ~8
+                    if slot == 'character' and self.profile.style.flags & 16:
+                        self.profile.style.flags &= ~48
+                self.change(remove,True)
+            actions.append(button('',discard,'trash','flat','Исключить из шаблона. Файл плеера сохранится.'))
+        box.addWidget(row(*actions,gap=6))
+        return card
+
+    def home_page(self, box):
+        add = box.addWidget
+        flags = self.profile.style.flags
+        photo = bool(flags & 8)
+        add(label('Фон главного экрана','h'))
+        add(choice({False:'GIF или чёрно-белое фото', True:'Цветное фото'},photo,lambda v:self.flag(8,v,True)))
+        add(self.media_box('photo' if photo else 'home'))
+        if photo:
+            add(label('Фото сохраняется в полном разрешении экрана 320 × 170.','sub',True))
+        else:
+            add(self.setting('home'))
+            add(self.setting('anim_speed','Скорость'))
+        add(line())
+        add(label('Карточка трека','h'))
+        add(switch('Миниатюра обложки',not flags & 2,lambda on:self.flag(2,not on,True)))
+        if not flags & 2:
+            add(switch('Цветная миниатюра',flags & 4,lambda on:self.flag(4,on)))
+            def coord(key, maximum):
+                return number(0,maximum,getattr(self.profile.style,key),
+                              lambda n:self.change(lambda:setattr(self.profile.style,key,n)))
+            add(row(label('X'),coord('x',288),12,label('Y'),coord('y',138)))
+        add(line())
+        add(self.setting('clock'))
+        add(self.setting('idle','Экран «Главная»'))
+        add(button('Изменить слои',lambda:self.navigate('layers'),'layers'))
+
+    def player_page(self, box):
+        add = box.addWidget
+        mode = self.profile.style.flags & 48
+        add(label('Область обложки','h'))
+        add(choice(MOTION,mode,self.set_mode))
+        if mode:
+            add(label('Режим доступен в BSI 1.3.1-dev и новее.','green',True))
+        if mode != 32:
+            if not can_show_gif(self.profile):
+                add(button('Вернуть область 92 × 92',lambda:self.change(self.ensure_cover,True),'refresh'))
+            add(self.media_box('character'))
+            add(self.setting('character','Движение GIF'))
+            add(self.setting('anim_speed','Скорость'))
+            add(label('Отключение движения оставит первый кадр. «Без GIF» полностью убирает анимацию.','sub',True))
+        add(line())
+        add(label('Обложки треков','h'))
+        add(self.setting('embedded_art','Брать из тегов'))
+        item = cover(self.profile)
+        if item:
+            def attr(key,value):
+                def update():
+                    if value:
+                        item.attrs[key] = value
+                    else:
+                        item.attrs.pop(key,None)
+                self.change(update)
+            add(switch('Цветные обложки',item.attrs.get('tint') != 'gray',
+                       lambda on:attr('tint',None if on else 'gray')))
+            add(switch('Значок паузы',item.attrs.get('pause')=='1',lambda on:attr('pause','1' if on else None)))
+            add(switch('Однотонный фон без фото',item.attrs.get('noart')=='solid',
+                       lambda on:attr('noart','solid' if on else None)))
+        add(self.setting('tags'))
+        add(button('Изменить слои',lambda:self.navigate('layers'),'layers'))
+        add(button('Фото внутри аудиофайлов',lambda:self.navigate('music'),'music'))
+
+    def boot_page(self, box):
+        add = box.addWidget
+        add(label('При включении','h'))
+        add(self.media_box('splash'))
+        add(switch('Логотип BSI',not self.profile.style.flags & 1,lambda on:self.flag(1,not on)))
+        add(label('До 28 кадров по 100 мс. Анимация конвертируется на компьютере в 16 оттенков серого.','sub',True))
+
+    def controls_page(self, box):
+        add = box.addWidget
+        add(label('Дисплей','h'))
+        for key in ('brightness','screen_off','clock','idle','strip'):
+            add(self.setting(key))
+        add(line())
+        add(label('Навигация','h'))
+        for key in ('album_grid','tab_animation','scroll','text_speed','anim_speed'):
+            add(self.setting(key))
+        add(line())
+        add(label('При подключении','h'))
+        add(self.setting('usb','Режим USB'))
+        add(label('Выберите «Спросить», чтобы сохранить быстрый доступ к USB-диску и режиму телефона. '
+                  'Studio видит плеер только в режиме USB-диска.','sub',True))
+
+    def type_page(self, box):
+        add = box.addWidget
+        add(label('Заголовки Gothic','h'))
+        add(field('Размер, px', number(9,16,self.font_size,lambda n:setattr(self,'font_size',n))))
+        add(label('Размер применяется при добавлении TTF или OTF. Для заголовков нужны латиница и кириллица.','sub',True))
+        for key in FONTS:
+            if key == 'CJK.BIN':
+                add(line())
+                add(label('Дополнительные символы','h'))
+                add(label('Используется готовый шрифт CJK.BIN.','sub',True))
+            data = self.profile.fonts.get(key)
+            add(label(f'{key}  ·  {len(data)/1024:.0f} КБ' if data else 'Сохранить шрифт плеера','value'))
+            add(button('Выбрать шрифт',lambda k=key:self.font_file(k),'type'))
+            if data:
+                add(button('Исключить из шаблона',lambda k=key:self.change(lambda:self.profile.fonts.pop(k),True),
+                           'trash','flat'))
+        add(line())
+        add(label('Чтобы назначить шрифт отдельной надписи, выберите её в разделе «Слои».','sub',True))
+
+    def font_file(self, key):
+        ext = '*.bin' if key == 'CJK.BIN' else '*.ttf *.otf *.bin'
+        path,_ = QFileDialog.getOpenFileName(self,'Выберите шрифт','',f'Шрифт ({ext})')
         if not path:
             return
-        folder = Path(path)
-        try:
-            data = self.profile.files(folder)
-            prompt = 'Применить Gothic и записать файлы?\n\n' + '\n'.join(data)
-            if CONFIG in data and not (folder / CONFIG).exists():
-                prompt += '\n\nНовый GILB.TXT содержит только выбранные настройки. Не заменяйте им существующий конфиг.'
-            if not messagebox.askyesno('Сохранить оформление', prompt+'\n\nЗаменяемые файлы сохранятся в BSI-Backups.'):
-                return
-            count, backup = install(folder, data)
-            messagebox.showinfo('Оформление сохранено', f'Изменено файлов — {count}.\n{folder}' +
-                                (f'\nКопия — {backup}' if backup else ''))
-        except (OSError, ValueError) as exc:
-            messagebox.showerror('Ошибка экспорта', str(exc))
+        def convert():
+            p = Path(path)
+            if p.suffix.lower() == '.bin':
+                with p.open('rb') as stream:
+                    return validate_font(stream.read(8*1024*1024+1),key)
+            return validate_font(heading_font(p,self.font_size),key)
+        self.work('Подготавливаю шрифт…',convert,
+                  lambda data:self.change(lambda:self.profile.fonts.update({key:data}),True))
+
+    def apply_palette(self, values):
+        self.change(lambda:self.profile.colors.update(palette_values(values)),True)
+
+    def palette_page(self, box):
+        add = box.addWidget
+        colors = self.profile.colors
+        grid = QGridLayout()
+        for i,(name,values) in enumerate(PRESETS.items()):
+            b = button(name,lambda v=values:self.apply_palette(v))
+            b.setStyleSheet(f'color:{values[4]};background:{values[1]};border:1px solid {values[5]}')
+            grid.addWidget(b,i//2,i%2)
+        box.addLayout(grid)
+        add(label('Выделение и отступы','h'))
+        add(choice(dict(flat='Заливка',gradient='Градиент',outline='Контур'),
+                   colors.get('sel_style','gradient' if 'sel_bg2' in colors else 'flat'),
+                   lambda v:self.change(lambda:colors.update(sel_style=v))))
+        for key,title in [('radius','Скругление'),('spacing','Отступ')]:
+            add(field(title,number(0,64,int(colors.get(key,0)),lambda n,k=key:self.change(lambda:colors.update({k:str(n)})))))
+        add(line())
+        add(label('Цвета интерфейса','h'))
+        for key,name in NAMES.items():
+            value = colors.get(key)
+            swatch = button(value or 'Задать',lambda k=key:self.pick_color(k))
+            swatch.setFixedWidth(99)
+            if value:
+                fg = '#121417' if QColor(value).lightness() > 137 else '#ffffff'
+                swatch.setStyleSheet(f'background:{value};color:{fg};font-family:Consolas')
+            items = [label(name),None,swatch]
+            if key in ('background2','header_bg2','sel_bg2','sel_line') and value:
+                items.append(button('',lambda k=key:self.change(lambda:colors.pop(k),True),'trash','flat','Очистить'))
+            add(row(*items,gap=4))
+        add(button('Стандартные цвета',lambda:self.change(lambda:setattr(self.profile,'colors',Profile().colors),True),'undo'))
+
+    def pick_color(self,key):
+        colors = self.profile.colors
+        result = QColorDialog.getColor(QColor(colors.get(key,'#FFFFFF')),self,NAMES[key])
+        if result.isValid():
+            self.change(lambda:colors.update({key:result.name().upper()}),True)

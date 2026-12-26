@@ -39,7 +39,8 @@ update file. See the README's Credits for who did what.
 
 ## BSI Studio for Windows
 
-The optional editor is built with Python, Tk, Pillow (HPND), fontTools (MIT) and
+The optional Studio 3 editor uses Python, [PyQt6](https://www.riverbankcomputing.com/software/pyqt/)
+(GPL v3), Qt 6, Pillow (HPND), fontTools (MIT) and
 [Mutagen 1.47.0](https://github.com/quodlibet/mutagen/tree/release-1.47.0) (GPL-2.0-or-later).
 The PyInstaller package includes distribution metadata and license notices.
 The editor uses locally installed fonts. Fonts chosen by the user are not bundled in the editor.

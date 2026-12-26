@@ -101,27 +101,46 @@ class ThemeTest(unittest.TestCase):
 
     @unittest.skipUnless(Path('C:/Windows/Fonts/segoeui.ttf').exists(), 'Windows UI')
     def test_layers(self):
-        import tkinter as tk
+        from PyQt6.QtWidgets import QApplication
         from studio import Studio
-        root = tk.Tk()
-        root.withdraw()
-        self.addCleanup(root.destroy)
-        app = Studio(root)
-        app.switch('layout')
-        e = app.editor
-        e.element(9)
+        app = QApplication.instance() or QApplication([])
+        e = Studio(detect=False)
+        e.navigate('layers')
+        e.select_screen('idle')
+        e.element(5)
         original = e.profile.layout.encode()
-        with patch('studio_panels.simpledialog.askstring', return_value='Моя музыка'):
+        with patch('studio_layers.QInputDialog.getText', return_value=('Моя музыка', True)):
             e.layer('text')
             e.layer('up')
             e.layer('down')
             e.layer('copy')
             self.assertEqual(e.profile.layout.encode().count('Моя музыка'.encode()), 2)
-            with patch('studio_panels.messagebox.askyesno', return_value=True):
+            with patch.object(e, 'confirm', return_value=True):
                 e.layer('delete')
-                e.element(10)
+                e.element(6)
                 e.layer('delete')
         self.assertEqual(e.profile.layout.encode(), original)
+        e.select_screen('np')
+        steps = len(e.undo_stack)
+        e.pointer('press', 60, 75)
+        self.assertEqual(e.active.kind, 'cover')
+        self.assertEqual(e.active.nums, [22, 42, 92])
+        e.pointer('move', 66, 75)
+        e.pointer('move', 70, 72)
+        e.pointer('release', 70, 72)
+        self.assertEqual(e.active.nums, [32, 39, 92])
+        self.assertEqual(len(e.undo_stack), steps + 1)
+        e.undo()
+        self.assertEqual(e.profile.layout.encode(), original)
+        e.redo()
+        self.assertEqual(e.active.nums, [32, 39, 92])
+        with patch.object(e, 'confirm', return_value=True):
+            e.restore_screen()
+        self.assertEqual(e.profile.layout.encode(), original)
+        e.dirty = False
+        e.close()
+        e.deleteLater()
+        app.processEvents()
 
     def test_color_photo(self):
         path = self.root / 'цвет.png'
