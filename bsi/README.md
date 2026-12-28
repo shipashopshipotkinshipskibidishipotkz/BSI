@@ -1,6 +1,8 @@
 # BSI Gothic · 1.4.0-rc1
 
-Для сборки текущей ветки под 512 МБ используйте `UPDATE_IMG=MINIV910.IMG`. [Очередь и испытания на плеере](QUEUE.md) · [Диагностика в Studio 3.2](STUDIO-DIAGNOSTICS.md). Ниже приведены ссылки на опубликованные версии.
+Для сборки текущей ветки под 512 МБ используйте `UPDATE_IMG=MINIV910.IMG`. [Очередь и испытания на плеере](QUEUE.md) · [Диагностика в Studio 3.2](STUDIO-DIAGNOSTICS.md).
+
+[Архив 1.4.0-rc1](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/BSI-1.4.0-rc1-512M.zip) · [MINIV910.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/MINIV910.IMG) · [Studio 3.2](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/BSI-Studio.exe) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/SHA256SUMS.txt)
 
 [Скачать прошивку и BSI Studio](../README.md#downloads) · [Установка](../README.md#install) · [Восстановление](RECOVERY-RU.md)
 
