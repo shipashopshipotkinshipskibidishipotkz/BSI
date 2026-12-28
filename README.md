@@ -47,6 +47,22 @@
 
 Для синхронного текста положите `Song.lrc` рядом с `Song.flac`. Анимацию главной, персонажа и прокрутку текста можно отключить по отдельности.
 
+<a id="architecture"></a>
+## Как устроена прошивка
+
+BSI развивает GILB на уровне исходного кода, а не только заменяет графику заводской прошивки. В актуальной ветке Gothic объединены аудиодвижок, интерфейс, хранение медиатеки и редактор оформления для ПК.
+
+| Подсистема | Как работает |
+| --- | --- |
+| [Аудиодвижок](firmware/audio/audio.c) | Ядро A читает аудиофайл в кольцевой буфер, ядро B декодирует звук. DMA передаёт PCM через I²S на ЦАП. Обработка аудио предшествует обновлению интерфейса. |
+| [Интерфейс Gothic](firmware/ui/gothic_tabs.c) | Пять вкладок и диагональный переход из восьми кадров (240 мс в режиме Normal). При нехватке аудиоданных переход завершается без ожидания, чтобы снизить нагрузку на воспроизведение. |
+| [Медиа и анимации](firmware/ui/bsi_media.c) | Ресурсы заставки, фона и персонажа хранятся отдельно от прошивки. BSM1 поддерживает монохромные кадры и цветные статичные изображения для совместимых экранов. Для экономии RAM отрисовка читает только нужные строки изображения. |
+| [Очередь и восстановление](bsi/QUEUE.md) | Короткая очередь хранится в RAM, длинная подгружается из источника частями. Две копии `GILB/QUEUE.BIN` и `GILB/QUEUE2.BIN` с контрольными суммами сохраняют позицию и порядок. При повреждении свежей используется предыдущая исправная. |
+| [Встроенные обложки](bsi/ARTWORK.md) | Изображения извлекаются из тегов с ограничением нагрузки или читаются из кэша. ART2 хранит варианты 56 × 56 и 112 × 112 с отдельными контрольными суммами. При повреждении крупной картинки доступна маленькая. |
+| [BSI Studio](bsi/studio.py) | Приложение Python/PyQt6 редактирует шаблоны, преобразует графику и записывает выбранные ресурсы во внутреннюю память. Перед установкой создаётся резервная копия; музыка и образ прошивки не перезаписываются. |
+
+Образ `MINIV910.IMG` содержит код и модули для 512 МБ в сборке 1.4.0-rc1; пользовательские темы и медиа находятся отдельно в каталогах `BSI/` и `GILB/`. Это позволяет менять оформление без повторной прошивки.
+
 <a id="studio"></a>
 ## Что нового в 1.4.0-rc1
 
@@ -227,6 +243,12 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 - **Mobile DAC** — Disable USB-C earphones. Choose Settings → USB → On cable connect → Ask or Mobile DAC. Unlock your phone and connect a USB data cable. Select Mobile DAC and press PLAY. If the prompt is missing, start Mobile DAC before connecting. Host-selected UAC2 stereo PCM up to 32-bit/96 kHz at Full Speed or 32-bit/192 kHz at High Speed. BACK exits.
 - **Artwork** — Enable Embedded art for MP3, FLAC, M4A, WAV and AIFF. The editor can save a new track copy with a 560 × 560 JPEG without re-encoding audio. Use Music to build 112 × 112 `GILB/ART2` records on internal storage or microSD (31 KiB each). The compatible 56 × 56 `GILB/ART1` option is available for older firmware on microSD. Large images and distant tags can exceed the decode budget. Folder RGB covers remain available.
 - **Recovery** — Keep the [official 4.0.0 archive](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V4.0.0.zip). A working BSI installation can update back to the original 512 MB `MINIV400.IMG`. If it fails to boot, decline formatting and read [emergency recovery](docs/DEBRICK-LINUX.md).
+
+### Implementation overview
+
+BSI is a source-level GILB fork, not just a replacement graphics pack for stock firmware. Core A feeds the audio input ring; core B decodes it, and DMA streams PCM over I²S to the DAC. The Gothic UI has five tabs and a 240 ms transition at normal speed; it skips motion when the audio buffer needs data. Media rendering reads only the needed rows rather than allocating a full image buffer. Long queues are paged in from their source, and two checksummed snapshots protect the saved playback position and order. The ART2 cache holds 56 × 56 and 112 × 112 artwork variants, and Studio is a separate Python/PyQt6 editor that installs resources with backup and restore, without reflashing the device.
+
+See the [source-level overview](#architecture), [queue internals](bsi/QUEUE.md#english) and [artwork details](bsi/ARTWORK.md).
 
 <a id="build"></a>
 ## Сборка и тесты / Build and tests
