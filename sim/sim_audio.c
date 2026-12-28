@@ -27,6 +27,7 @@
 #include "sim.h"
 #include "audio/audio.h"
 #include "audio/audio_shared.h"
+#include "drivers/emmc.h"
 #include "services/fs.h"
 #include "services/config.h"
 #include "services/log.h"
@@ -357,13 +358,21 @@ static int start_next(uint32_t start_ms)
     for (int tries = 0; tries < Q_MAX; tries++) {
         audio_track_t t = { 0 };
         fs_ref_t ref;
-        int kind, pos;
+        int kind, pos, rc = queue_take(&ref, &kind, &pos);
 
-        if (queue_take(&ref, &kind, &pos) != 0)
-            return -3;
+        if (rc)
+            return rc == -2 ? -2 : -3;
+        if (ref.vol == 1 && !sd_read_ready()) {
+            queue_retry(pos);
+            return -2;
+        }
         if (fs_ref_name(&ref, t.name, sizeof t.name) != 0)
             strcpy(t.name, "?");
         if (extract(&ref) != 0) {
+            if (ref.vol == 1 && !sd_read_ready()) {
+                queue_retry(pos);
+                return -2;
+            }
             log_printf("audio: cannot open %s", t.name);
             continue;
         }
@@ -372,6 +381,7 @@ static int start_next(uint32_t start_ms)
             continue;
         }
         t.ref = ref;
+        t.kind = (uint8_t)kind;
         t.index = (uint32_t)pos;
         t.seq = ++s_seq;
         if (start_ms && t.frames && (uint64_t)start_ms * t.rate / 1000u >= t.frames)
@@ -399,8 +409,11 @@ static int start_next(uint32_t start_ms)
 int audio_play(int pos)
 {
     uint32_t ms = s_seek_ms;
+    const fs_ref_t *target = queue_ref(pos);
 
     s_seek_ms = 0;
+    if (!target || (target->vol == 1 && !sd_read_ready()))
+        return -3;
     decoder_stop();
     s_playing = 0;
     pthread_mutex_lock(&s_mx);
@@ -416,6 +429,13 @@ int audio_play(int pos)
     return 0;
 }
 
+/* No look-ahead here, but shuffle can renumber the playing track. */
+void audio_queue_changed(void)
+{
+    if (s_playing)
+        s_track.index = (uint32_t)queue_pos();
+}
+
 void audio_stop(void)
 {
     decoder_stop();
@@ -426,17 +446,18 @@ void audio_stop(void)
 /* The end of a track: the next one the queue hands out, or the end of playing. */
 void audio_poll(void)
 {
-    int done;
+    int done, rc;
 
     if (!s_playing)
         return;
     pthread_mutex_lock(&s_mx);
-    done = s_eof && s_wr == s_rd;
+    done = !s_thr_on || (s_eof && s_wr == s_rd);
     pthread_mutex_unlock(&s_mx);
     if (!done)
         return;
     decoder_stop();
-    if (start_next(0) != 0) {
+    rc = start_next(0);
+    if (rc && rc != -2) {                /* -2: retry at the next poll */
         s_playing = 0;
         memset(&s_track, 0, sizeof s_track);
     }
@@ -452,7 +473,7 @@ int audio_status(audio_status_t *st)
         return 0;
     st->seq = s_track.seq;
     st->track = s_track;
-    queue_heard((int)s_track.index);
+    queue_heard_ref((int)s_track.index, &s_track.ref, s_track.kind);
     pthread_mutex_lock(&s_mx);
     played = s_consumed;
     st->underruns = s_underruns;
@@ -479,6 +500,7 @@ eq_file_t *audio_eq_file(void) { static eq_file_t f; return &f; }   /* (no core 
 int audio_skip(int dir)
 {
     audio_status_t st;
+    const fs_ref_t *target;
     int pos;
 
     audio_status(&st);
@@ -490,7 +512,10 @@ int audio_skip(int dir)
         pos = queue_prev_pos();
     else
         pos = queue_pos();
-    return pos < 0 ? -3 : audio_play(pos);
+    target = queue_ref(pos);
+    if (!target)
+        return -3;
+    return target->vol == 1 && !sd_read_ready() ? 0 : audio_play(pos);
 }
 
 int audio_seekable(uint32_t codec)

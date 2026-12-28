@@ -34,6 +34,8 @@ int m3u_lists(void);                 /* g_lists again: [0] the favourites; the c
 int m3u_open(int k);                 /* list k's entries indexed: their count, or < 0 */
 int m3u_count(void);
 int m3u_entry(int i, m3u_ent_t *e);  /* entry i of the open list */
+uint32_t m3u_stamp(uint8_t *sd);     /* ordered paths, independent of title or list order */
+int m3u_queued(const char *file, uint32_t stamp, int i, m3u_ent_t *e);
 int m3u_has(int k, const char *path);
 int m3u_append(int k, const m3u_ent_t *a, int n);
 int m3u_remove(int k, int i);

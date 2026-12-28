@@ -22,6 +22,7 @@ from studio_panels import Panels, PRESETS, palette_values, MOTION, STILL_MOTION
 from media import RGB_STILL, STILL_SIZES
 from studio_layers import LayerEditor
 from studio_art import music_page
+from studio_diagnostics_ui import Diagnostics
 
 PAGES = dict(templates='Шаблоны', home='Главная', player='Плеер', boot='Заставка',
              palette='Палитра', layers='Слои', type='Шрифты', controls='Экран и USB', music='Музыка')
@@ -109,6 +110,9 @@ class Studio(QMainWindow, Panels, LayerEditor):
             b.setCheckable(True)
             self.nav[key] = b
             nav.addWidget(b)
+        self.diagnostic_button = button('  Диагностика', self.diagnostics, 'diagnostics', 'nav',
+                                        'Открыть журнал ECHOLOG.TXT и проверить события microSD')
+        nav.addWidget(self.diagnostic_button)
         nav.addStretch()
         device, info = panel(style='box',padding=12,gap=6)
         device.setMinimumHeight(108)
@@ -195,7 +199,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         right.addWidget(self.inspector,1)
 
     def sync(self):
-        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.1')
+        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.2')
         self.name.setText(self.template.name)
         self.name.setToolTip(self.template.name)
         self.state.setText('Есть изменения' if self.dirty else 'В библиотеке' if self.saved else 'Шаблон')
@@ -574,6 +578,13 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.apply_button.setEnabled(d is not None)
         self.apply_button.setToolTip('Установить оформление' if d else 'Подключите плеер в режиме USB disk')
 
+    def diagnostics(self):
+        dlg = Diagnostics(self)
+        if self.device:
+            dlg.read_player()
+        dlg.exec()
+        dlg.deleteLater()
+
     def device_dialog(self):
         dlg = QDialog(self)
         dlg.setWindowTitle('Подключение плеера')
@@ -675,6 +686,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
 
 def self_test(win):
     from studio_tracks import cache_item, jpeg
+    from studio_diagnostics import parse_log
     from studio_font import validate_font, heading_font
     for page in PAGES:
         win.navigate(page)
@@ -687,6 +699,13 @@ def self_test(win):
     art = jpeg(IMAGES/'studio-play.png')
     if len(cache_item(art)[1]) != 6300 or len(cache_item(art,hd=True)[1]) != 31744:
         raise RuntimeError('Invalid thumbnail')
+    dlg = Diagnostics(win)
+    dlg.loaded(Path('ECHOLOG.TXT'), parse_log(b'1.000 sd: card in: 193M HC 4b FAT32, serial deadbeef\n'
+                                              b'1.200 sd: write -33, lost 1, try RO\n'
+                                              b'1.210 ui: toast Lists on Internal: SD read-only\n'))
+    if dlg.current.state != 'ro' or 'deadbeef' in dlg.current.report() or dlg.timeline.topLevelItemCount() != 3:
+        raise RuntimeError('Invalid SD diagnostic report')
+    dlg.close()
     win.close()
 
 

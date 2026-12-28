@@ -483,13 +483,14 @@ static void usb_session(void)
     uint32_t rd, wr;
     int r;
 
+    if (s_user)
+        ap_npx_queue(0);                 /* before USB headphones stop the decoder */
     usb_out_off();
 
     if (!s_user) {      /* layout unknown or wrong board: never export LBA 0.. */
         snprintf(s_usb, sizeof s_usb, "no user volume");
         return;
     }
-    ap_npx_queue(0);                     /* (where the music was: before the stop) */
     player_stop();                       /* the PC may rewrite the files we stream */
     ap_lib_volume(0, LIB_EV_SUSPEND);    /* the library's files closed: the computer's now */
     save_state("usb");
@@ -565,7 +566,7 @@ static void usb_session(void)
 }
 
 /* "200M 1.5%": core A clock and its busy share over the last second */
-static const char *cpu_text(void)
+OVL_TEXT(layb) static const char *cpu_text(void)
 {
     static char buf[24];
     unsigned pm = cpu_load_permille();
@@ -1425,9 +1426,9 @@ const char *ap_keys_text(void)
 /* Developer > Diagnostics: the system, then the UI's own numbers (DESIGN 4.7). */
 int ap_diag_count(void) { return 14; }
 
-void ap_diag_row(int i, row_t *r)
+OVL_TEXT(layb) void diag_row(int i, row_t *r)
 {
-    static const char *const l[14] = { "Core A", "Core B", "Battery", "eMMC", "SD card", "USB", "USB diag",
+    static const char *const l[14] OVL_RODATA(layb) = { "Core A", "Core B", "Battery", "eMMC", "SD card", "USB", "USB diag",
                                        "Frames", "Last frame", "Key to pixels", "Display path", "Display ops",
                                        "Keys", "Input" };
     const display_stats_t *d = display_stats();
@@ -1532,20 +1533,23 @@ void ap_ui_loop(void)
     nav_reset(&pg_home);
     /* A card that is in, mounted before the resume looks: what you left may be on it (a tester,
      * 2026-12-04: neither resume found an /SD track or folder, the card mounted ~60 ms after they
-     * looked). The loop's first tick mounted it anyway; its event is still handled there. */
+     * looked). The loop's first tick mounted it anyway; publish its index before the first decoder look-ahead. */
     /* The watchdog on before the resume (as stock, at the boot's end; services/watchdog.c): a resumed
      * hi-res track's queue gates the peripheral clocks for the FLAC point only with it running
      * (services/cpuclk.c cpuclk_prepare). The user's player 2026-12-04: started after, the resumed
      * 24/192 track found I2S0 still on the PLL and the FLAC point was refused for the whole boot.
      * Everything after waits on the tick or the storage, which feed it (5.6 s). */
     watchdog_start();
-    if (s_user && g_cfg.resume != CFG_RESUME_OFF)
+    if (s_user && g_cfg.resume != CFG_RESUME_OFF) {
         (void)sdcard_tick();
+        if (sd_event(NULL) == SD_EV_INSERTED)
+            ap_lib_volume(1, LIB_EV_MOUNTED);
+    }
     if (s_user && g_cfg.resume == CFG_RESUME_FOLDER && g_cfg.idle && !strcmp(T->name, THEME_GOTHIC))
         ap_npx_queue(NP_QUEUE_PREVIEW);
     if (s_user && g_cfg.resume == CFG_RESUME_TRACK &&
         ((s_resume_ms = ap_npx_queue(1)) >= 0 ? (audio_start_at((uint32_t)s_resume_ms), 1)
-                                      : g_cfg.track[0] && player_resume(g_cfg.track) == 0) &&
+                                      : s_resume_ms == -1 && g_cfg.track[0] && player_resume(g_cfg.track) == 0) &&
         player_play() == PLAYER_OK) {
         nav_push(&pg_np, 0);
         log_printf("ui: resumed %s", g_cfg.track);
@@ -1599,6 +1603,16 @@ void ap_ui_loop(void)
         case SD_EV_INSERTED: ap_lib_volume(1, LIB_EV_MOUNTED); break;
         case SD_EV_REMOVED:  ap_lib_volume(1, LIB_EV_GONE); break;
         case SD_EV_CHANGED:  ap_lib_volume(1, LIB_EV_WROTE); break;
+        }
+
+        /* Hosts may leave the card temporarily unavailable after USB.
+         * Do not use any references until the check has completed. */
+        if (queue_check_pending() && (!queue_uses_sd() || sdcard_mounted())) {
+            static uint32_t last_check;
+            if (time_ms() - last_check >= 1000u) {
+                last_check = time_ms();
+                ap_npx_queue(2);
+            }
         }
 
         {                                /* what the cable reading depends on, when it changes */

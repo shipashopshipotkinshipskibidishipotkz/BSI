@@ -91,6 +91,8 @@ fs_file_t *fs_open_ref(const fs_ref_t *r);
 int fs_ref_name(const fs_ref_t *r, char *out, unsigned long n);
 /* The reference still names that file (its entry: same slot, first cluster and size): 0, or < 0. */
 int fs_ref_check(const fs_ref_t *r);
+/* Snapshot slot lookup must distinguish absence (0) from an I/O fault (<0). */
+int fs_snapshot_exists(const char *path);
 
 /* Open a file for reading. NULL on failure. */
 fs_file_t *fs_open_read(const char *path);

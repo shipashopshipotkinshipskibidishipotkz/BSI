@@ -17,6 +17,15 @@ static uint32_t now, reads;
 static int pin = 1, same = 1, init_error, bad_status, bad_read, changed_serial, stops, state;
 static emmc_wq_stats_t stats;
 static int internal_only;
+static uint32_t identity = 19;
+int sd_get_cid(uint32_t cid[4])
+{
+    for (unsigned i = 0; i < 4; i++)
+        cid[i] = identity + i;
+    return 0;
+}
+int emmc_sync(void) { return 0; }
+uint32_t sd_written(void) { return 0; }
 
 uint32_t time_ms(void) { return now; }
 uint64_t time_us(void) { return now * 1000ull; }
@@ -161,6 +170,20 @@ int main(void)
         fs_close(track);
     }
     puts("PASS changed CID, replaced filesystem and failed init invalidate stale handles");
+    insert_again();
+    state = PLAYER_STOPPED;
+    sdcard_usb_begin();
+    init_error = -5;
+    sdcard_usb_end();
+    assert(!sdcard_mounted() && queue_count() == 4);
+    init_error = 0;
+    advance(20);
+    assert(sdcard_mounted() && sd_event(NULL) == SD_EV_INSERTED && queue_count() == 4);
+    sdcard_usb_begin();
+    identity++;
+    sdcard_usb_end();
+    assert(sdcard_mounted() && queue_count() == 0);
+    puts("PASS temporary USB remount failure and replacement with identical FAT serial");
     internal_only = 1;
     insert_again();
     pin = 0;

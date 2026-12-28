@@ -7,7 +7,12 @@ trap '[[ $dir == /tmp/bsi-lib.???????? ]] && rm -rf -- "$dir"' EXIT
 rsync -rt --exclude=.work firmware "$dir/"
 cd "$dir"
 s=firmware/services
-cc -std=c99 -O2 -DLIB_HOST -DTEST_PLAYLIST -Ifirmware -I"$s" -ffunction-sections -Wl,--gc-sections \
+# Link the actual lazy queue reader without pulling the UI's weak callbacks
+# into the host library job. The linker discards unrelated screens.
+cc -std=gnu99 -O2 -Wno-format-truncation -DLIB_HOST -DBOARD=2 -Ifirmware -I"$s" -Ifirmware/player -Ifirmware/drivers \
+    -ffunction-sections -fdata-sections -c firmware/ui/lib_ui.c -o ui.o
+objcopy --keep-global-symbol=lib_ui_entry ui.o
+cc -std=c99 -O2 -DLIB_HOST -DTEST_PLAYLIST -Ifirmware -I"$s" -ffunction-sections -Wl,--gc-sections ui.o \
     "$s"/tests/test_lib.c "$s"/lib_{coll,io,sort,scan,dir,build,idx,fsx,job,m3u,tags}.c \
     "$s"/{fs_target,fs_write_host,fs_write_ext,dirlist,tags}.c firmware/audio/{ape,mp3}_info.c -o libtest
 truncate -s 256M sd.img
@@ -44,6 +49,7 @@ mtype -i sd.img ::/GILB/BSI.M3U8 | cmp GILB/BSI.M3U8 -
 ./libtest sd.img --io-busy 3 index view | tee -a "$out/library.log"
 test "$(grep -c '^stats .*ok=1 tracks=5000 .*io_viol=0 ' "$out/library.log")" = 2
 grep -q '^playlist OK' "$out/library.log"
+grep -q '^queue index OK' "$out/library.log"
 
 # Reuse the FAT image as Internal to check the actual screenshot writer.
 cc -std=c99 -O2 -Ifirmware -I"$s" -ffunction-sections -Wl,--gc-sections \

@@ -45,6 +45,10 @@
 Для синхронного текста положите `Song.lrc` рядом с `Song.flac`. Анимацию главной, персонажа и прокрутку текста можно отключить по отдельности.
 
 <a id="studio"></a>
+## Что изменилось в исходниках
+
+В [BSI 1.4.0-rc1](bsi/QUEUE.md) можно продолжать воспроизведение за пределами 400 песен. Удерживайте MENU на треке, чтобы поставить его следующим или в конец очереди. [Диагностика в Studio 3.2](bsi/STUDIO-DIAGNOSTICS.md) показывает, когда плеер терял связь с картой и как восстановилась очередь. Ссылки на скачивание выше ведут на опубликованные версии.
+
 ## BSI Studio 3.1
 
 [**Скачать для Windows**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.1.0/BSI-Studio.exe) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.1.0/SHA256SUMS.txt) · [Исходный код](bsi/studio.py)
@@ -213,6 +217,7 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 
 **BSI Gothic is an unofficial GILB fork for the 512 MB Echo Mini only.** Check your model, charge the player, back up internal storage and remove the microSD while powered off. Custom firmware can prevent booting.
 
+- **[Source build 1.4.0-rc1](bsi/QUEUE.md#english)** supports long queues and two generations of resume data. Hold MENU on a song for Play next or Add to queue. Studio 3.2 reads the player's diagnostic log.
 - **[Release 1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0)** includes `MINIV902.IMG`, Gothic assets and folder-based covers. Follow the [English installation guide](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/blob/v1.1.0/README.md#english).
 - **[1.3.3-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.3-dev)** fixes false microSD disconnects during track changes and keeps the queue when the same card recovers in read-only mode. Tested in simulation only. [Full ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/BSI-1.3.3-dev-512M.zip) for first install, [MINIV909.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/MINIV909.IMG) for existing Gothic setups. Verify [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/SHA256SUMS.txt). Keep only one update image at the internal drive root. Safely eject, update via Settings → System → Firmware update and leave power on until complete. After first install merge `BSI/` and `GILB/` from the ZIP into internal storage.
 - **[Studio 3.1 for Windows](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.1.0)** — Connect a BSI player in USB disk mode for automatic detection. Create a portable .bsitpl template, drag layers, trim animations, edit fonts and apply it with local backup and restore. The Player can prioritize GIFs, show them only when artwork is missing, or hide them entirely since 1.3.1-dev. Import original photos for full-color 320 × 170 Home and splash images or a 92 × 92 custom Player picture. Color splash and Player stills require 1.3.2-dev or later. The interface is in Russian.
@@ -226,15 +231,19 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 Linux или WSL, GNU Make, Arm GNU Toolchain 13.2, Python 3, Pillow, FFmpeg и GCC. Для симулятора также нужны SDL2, rsync, dosfstools и mtools. Используйте чистую копию ветки и собственный заводской образ.
 
 ```bash
-make -j8 cfw-img BOARD=512m REVERSE_LISTS=1 UPDATE_IMG=MINIV909.IMG STOCK_IMG="/path/to/MINIV400.IMG"
+make -j8 cfw-img BOARD=512m REVERSE_LISTS=1 UPDATE_IMG=MINIV910.IMG STOCK_IMG="/path/to/MINIV400.IMG"
 python3 bsi/check-usb.py build/cfw/rechord_ap.elf
 python3 bsi/test-art.py
 python3 bsi/bench-art.py
 python3 bsi/test-tracks.py  # requires Mutagen
 bash bsi/test-sd-queue.sh
 bash bsi/test-library.sh
-sha256sum build/MINIV909.IMG
+bash bsi/test-queue-save.sh
+bash bsi/test-queue-audio.sh
+sha256sum build/MINIV910.IMG
 ```
+
+Для проверки очереди с 571 треком соберите симулятор командой `make -j8 sim BOARD=512m REVERSE_LISTS=1` и после подготовки ресурсов Gothic запустите `bash bsi/test-queue-library.sh`.
 
 Для проверки кэша и экранов после подготовки ресурсов Gothic запустите `bash bsi/test-hd-art.sh`, `bash bsi/test-sd-art.sh`, `bash bsi/test-mobile.sh`, `bash bsi/test-style.sh` и `bash bsi/test-art-playback.sh`. Нужны также mutagen и metaflac. Снимки появятся в `build/gothic/`.
 

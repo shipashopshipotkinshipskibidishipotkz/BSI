@@ -75,13 +75,13 @@ MEMORY
        0x0304A000, docs/community.md 4.2, and is dead once our code runs). OVL_WIN 14 KiB (its
        largest overlay is under 11 KiB), then OVL_FS, 8 KiB (the file system's writer), then
        the music library's 38 KiB to 0x0304F000, so it never takes a window from the USB DAC or
-       USB-C earphones: OVL_LIB (26 KiB: the job's dispatcher, the views, the lists, the screens)
-       and OVL_LPH (12 KiB at 0x0304C000: the job's walk or its build, by turns; one job phase at a
+       USB-C earphones: OVL_LIB (27 KiB: the job's dispatcher, the views, the lists, the screens)
+       and OVL_LPH (11 KiB at 0x0304C400: the job's walk or its build, by turns; one job phase at a
        time, services/lib_job.c). Code and read-only data only: an overlay's .data and .bss are
        resident. */
     OVL_WIN (rx)  : ORIGIN = 0x03040000, LENGTH = 0x00003800
-    OVL_LIB (rx)  : ORIGIN = 0x03045800, LENGTH = 0x00006800
-    OVL_LPH (rx)  : ORIGIN = 0x0304C000, LENGTH = 0x00003000
+    OVL_LIB (rx)  : ORIGIN = 0x03045800, LENGTH = 0x00006C00
+    OVL_LPH (rx)  : ORIGIN = 0x0304C400, LENGTH = 0x00002C00
 
     /* OVL_FS: the 8 KiB between them: the file-system writer's overlay (fsw) alone, loaded at its
        first use and never evicted, so it runs while any overlay is in OVL_WIN or OVL_LIB
@@ -157,7 +157,7 @@ SECTIONS
             *lyrics.o(.text* .rodata*)
             *rg_read.o(.text* .rodata*)
             *tags_rg.o(.text* .rodata*)
-            /* tagged OVL_TEXT(npx): the queue file, the playing source, fs_ref_check, strncasecmp
+            /* tagged OVL_TEXT(npx): strncasecmp
                (only the lyrics file match calls it) */
             *(.text.ovl_npx .ovl_text_npx .rodata.ovl_npx .rodata.ovl_npx.*)
             . = ALIGN(4);
@@ -260,6 +260,14 @@ SECTIONS
             *(.rodata.ovl_layb .rodata.ovl_layb.*)
             *(.text.ovl_layb .ovl_text_layb)
             *gothic_tabs.o(.text* .rodata*)
+            . = ALIGN(4);
+        }
+        /* Queue snapshots and paging share the phase window, not the USB audio mode. */
+        .ovl_qsave
+        {
+            KEEP(*(.ovl_hdr.qsave))
+            *(.ovl.qsave.*)
+            *(.text.ovl_qsave .ovl_text_qsave .rodata.ovl_qsave .rodata.ovl_qsave.*)
             . = ALIGN(4);
         }
         /* Track artwork, called between the library and display phases only. */
@@ -439,10 +447,13 @@ NOCROSSREFS(.ovl_prg .ovl_lib)
 NOCROSSREFS(.ovl_prg .ovl_fsw)
 NOCROSSREFS_TO(.ovl_art .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
 ASSERT(ovl_hdr_art == ORIGIN(OVL_LPH), "art must start with its header")
+NOCROSSREFS_TO(.ovl_qsave .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+ASSERT(ovl_hdr_qsave == ORIGIN(OVL_LPH), "queue must start with its header")
+ASSERT(SIZEOF(.ovl_qsave) <= LENGTH(OVL_LPH), "queue overlay exceeds phase window")
 ASSERT(SIZEOF(.ovl_art) <= LENGTH(OVL_LPH), "the art overlay is over the phase window")
 ASSERT(ovl_hdr_prg == ORIGIN(OVL_LPH), "prg must start with its header")
 ASSERT(SIZEOF(.ovl_prg) <= LENGTH(OVL_LPH), "the prg overlay is over the phase window")
-ASSERT(ORIGIN(OVL_LPH) >= 0x0304C000 && ORIGIN(OVL_WIN) >= 0x03030000 && ORIGIN(OVL_LIB) + LENGTH(OVL_LIB) <= 0x0304C000,
+ASSERT(ORIGIN(OVL_LPH) >= 0x0304C000 && ORIGIN(OVL_WIN) >= 0x03030000 && ORIGIN(OVL_LIB) + LENGTH(OVL_LIB) <= ORIGIN(OVL_LPH),
        "a program's memory (0x03030000..0x0304C000) must be the input ring and the windows below the phase window")
 __ovl_fs_start = ORIGIN(OVL_FS);
 __ovl_fs_end   = ORIGIN(OVL_FS) + LENGTH(OVL_FS);

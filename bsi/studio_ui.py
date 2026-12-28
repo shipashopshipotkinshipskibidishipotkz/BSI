@@ -19,6 +19,7 @@ ICONS = {
     'layers':'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
     'controls':'M3 5h4m4 0h10 M3 12h10m4 0h4 M3 19h4m4 0h10 M7 3h4v4H7z M13 10h4v4h-4z M7 17h4v4H7z',
     'music':'M9 17V5l12-2v12 M9 9l12-2 M9 17a3 3 0 1 1-3-2h3 M21 15a3 3 0 1 1-3-2h3',
+    'diagnostics':'M2 12h5l3-8 4 16 3-8h5',
     'device':'M3 4h18v16H3z M6 7h12v7H6z M11 17h2',
     'save':'M4 3h13l4 4v14H4z M8 3v6h8V3 M8 21v-8h9v8',
     'upload':'M3 15v5h18v-5 M12 16V3 M6 9l6-6 6 6',

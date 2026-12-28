@@ -29,6 +29,8 @@ int g_nlists;
 static int s_open = -1;              /* the list whose entries are indexed below */
 static uint32_t s_off[M3U_SPARSE];   /* every M3U_EVERY-th entry's first line */
 static uint32_t s_n;
+static uint32_t s_stamp, s_generation;
+static uint8_t s_sd;
 /* the buffers: in the scratch buffer's tail (lib_int.h), used only within a call */
 #define s_rbuf  LT_RBUF
 #define s_rbuf2 LT_RBUF2
@@ -309,25 +311,34 @@ int m3u_open(int k)
 {
     char p[80];
     lr_t r;
+    int len = 0;
     uint32_t at, info = 0xFFFFFFFFu;
 
     s_open = -1;
     s_n = 0;
+    s_stamp = 0;
+    s_sd = 0;
+    s_generation = g_lib.changed;
     if (k < 0 || k >= g_nlists)
         return -1;
     m3u_path(k, p, sizeof p);
     if (lr_open(&r, p, s_rbuf, RBUF) == 0) {
-        while (next_line(&r, s_line, &at) >= 0 && s_n < M3U_MAX) {
+        while (s_n < M3U_MAX && (len = next_line(&r, s_line, &at)) >= 0) {
             if (!strncmp(s_line, "#EXTINF:", 8))
                 info = at;               /* (an entry's block starts at its #EXTINF) */
             if (!is_entry(s_line))
                 continue;
+            s_stamp = lib_crc(s_stamp, s_line, (uint32_t)strlen(s_line) + 1u);
+            if (!strncmp(s_line, "/SD/", 4) || !strncmp(s_line, "file:///SD/", 11))
+                s_sd = 1;
             if (s_n % M3U_EVERY == 0)
                 s_off[s_n / M3U_EVERY] = info != 0xFFFFFFFFu ? info : at;
             info = 0xFFFFFFFFu;
             s_n++;
         }
         lr_close(&r);
+        if (len == -2)
+            return -1;                   /* don't queue or publish a partial list */
     }
     g_lists[k].n = (uint16_t)s_n;        /* (no file yet: an empty list) */
     s_open = k;
@@ -337,6 +348,35 @@ int m3u_open(int k)
 int m3u_count(void)
 {
     return s_open >= 0 ? (int)s_n : 0;
+}
+
+uint32_t m3u_stamp(uint8_t *sd)
+{
+    *sd = s_sd;
+    return s_stamp;
+}
+
+/* A queue must not depend on the browser's current list number or sparse index.
+ * Reopen by file after boot, and restore the list being browsed on return. */
+int m3u_queued(const char *file, uint32_t stamp, int i, m3u_ent_t *e)
+{
+    int old = s_open;
+
+    if (!g_nlists)
+        m3u_lists();
+    for (int k = 0; k < g_nlists; k++) {
+        int rc;
+
+        if (strcmp(file, g_lists[k].file))
+            continue;
+        if (s_open != k || s_generation != g_lib.changed)
+            m3u_open(k);
+        rc = s_open == k && stamp == s_stamp ? m3u_entry(i, e) : -1;
+        if (old >= 0 && old != k)
+            m3u_open(old);
+        return rc;
+    }
+    return -1;
 }
 
 int m3u_entry(int i, m3u_ent_t *e)

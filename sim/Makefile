@@ -76,32 +76,36 @@ BIN := $(OUT)/rechord_sim$(if $(filter 512m,$(BOARD)),,_$(BOARD))
 
 all: $(BIN)
 
+# Rebuild consumers of changed headers (including the generated sources).
+# Otherwise sim_main can read an outdated audio_status_t after an edit.
+-include $(patsubst %.o,%.d,$(FW_OBJS) $(SIM_OBJS) $(GEN_OBJS))
+
 $(BIN): $(FW_OBJS) $(SIM_OBJS) $(GEN_OBJS)
 	$(CC) $(CFLAGS) -o $@ $^ $(SDL_LIBS) -lm -lpthread
 	@echo "built $@ (BOARD=$(BOARD))"
 
-$(OBJ)/fw/%.o: $(FW)/%.c
+$(OBJ)/fw/%.o: $(FW)/%.c Makefile
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(OBJ)/sim/%.o: %.c
+$(OBJ)/sim/%.o: %.c Makefile
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(OBJ)/gen/ap_ovl.c: $(FW)/startup/ap_ovl.c
 	@mkdir -p $(dir $@)
 	sed 's/(uint32_t)__ovl_abi/0u/' $< > $@
 
-$(OBJ)/gen/ap_ovl.o: $(OBJ)/gen/ap_ovl.c
-	$(CC) $(CFLAGS) -I$(FW)/startup -c $< -o $@
+$(OBJ)/gen/ap_ovl.o: $(OBJ)/gen/ap_ovl.c Makefile
+	$(CC) $(CFLAGS) -I$(FW)/startup -MMD -MP -c $< -o $@
 
-$(OBJ)/gen/panel_io_sim.o: $(FW)/drivers/panel_io_sim.c
+$(OBJ)/gen/panel_io_sim.o: $(FW)/drivers/panel_io_sim.c Makefile
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -Dkeys_adc=psim_keys_adc -Dkeys_power=psim_keys_power -Dadc_value=psim_adc_value \
 	    -Dpanel_io_now_us=psim_now_us -Dpanel_io_now_ms=psim_now_ms -Dpanel_io_delay_ms=psim_delay_ms \
 	    -Dboard_power_off=psim_board_power_off -Dbacklight_set=psim_backlight_set \
 	    -Dbacklight_on=psim_backlight_on -Dpanel_io_select=psim_panel_io_select \
-	    -Dpanel_io_poll=psim_panel_io_poll -c $< -o $@
+	    -Dpanel_io_poll=psim_panel_io_poll -MMD -MP -c $< -o $@
 
 clean:
 	rm -rf $(OUT)/fw $(OUT)/sim $(OUT)/gen $(BIN)

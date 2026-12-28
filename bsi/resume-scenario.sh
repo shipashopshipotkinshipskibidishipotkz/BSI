@@ -66,7 +66,7 @@ import struct
 rows = {p[2]: list(map(int,p[3:])) for line in open('resume.log')
         if line.startswith('[sim] position ') for p in [line.split()]}
 magic,n,index,ms = struct.unpack('<4I',open('saved.bin','rb').read(16))
-assert magic == 0x31455551 and n == 2 and index == 1 and ms > 2500, (n,index,ms)
+assert magic == 0x32455551 and n == 2 and index == 1 and ms > 2500, (n,index,ms)
 for label in ('idle','restart','off','off_play','missing','missing_play'):
     assert rows[label][0] == 0, (label,rows[label])
 for label in ('play','later','track'):

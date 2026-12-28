@@ -2,8 +2,8 @@
  * dirlist.h -- one folder, sorted the way people sort: folders first, then files,
  * case ignored, numbers by value ("2" before "10"). Only folders and playable
  * files are kept; macOS "._" files and dot entries are hidden. A folder with more
- * than DL_MAX entries is shown a page of DL_MAX (on-disk order) at a time, each
- * page sorted.
+ * than DL_MAX entries is shown one page at a time in on-disk order, each page
+ * sorted. Long names can fill the name pool before DL_MAX entries fit.
  */
 #ifndef RECHORD_DIRLIST_H
 #define RECHORD_DIRLIST_H
@@ -19,9 +19,11 @@ enum { DL_NONE = 0, DL_FLAC, DL_WAV, DL_AIFF, DL_MP3, DL_M4A, DL_OGG, DL_OPUS, D
        DL_APE, DL_WMA, DL_KINDS };
 int dirlist_kind(const char *name);
 
-/* Load page `page` of the folder at path (or of a folder ref when path is NULL).
- * Returns the entry count (0..DL_MAX), or FS_ERR_*. *more = entries beyond this page. */
-int dirlist_load(const char *path, const fs_ref_t *dir, int page, int *more);
+/* Skip this many visible entries at path (or at dir when path is NULL).
+ * Returns the entry count (0..DL_MAX), or FS_ERR_*. If *more is set, the next
+ * page begins at skip + count, including folders in that count. */
+int dirlist_load(const char *path, const fs_ref_t *dir, int skip, int *more);
+uint32_t dirlist_gen(void);                 /* changes whenever a load replaces the shared listing */
 int dirlist_count(void);
 const char *dirlist_name(int i);
 const fs_ref_t *dirlist_ref(int i);

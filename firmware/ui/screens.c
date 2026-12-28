@@ -51,6 +51,7 @@ void ap_cable_choice(int c);
 const char *ap_keys_text(void);
 int ap_diag_count(void);
 void ap_diag_row(int i, row_t *r);
+void ap_batt_row(int i, row_t *r);
 const char *player_source(void);
 int player_from_lib(void);
 extern const page_t pg_bt;
@@ -396,12 +397,35 @@ static void vols_row(int i, row_t *r)
     }
 }
 
+/* Keep the offset of each open folder across a visit to a child or Now Playing.
+ * The navigation stack holds at most 16 levels (nav.c). */
+static int s_br_skip[16], s_br_n;
+static uint32_t s_br_gen;
+static uint8_t s_br_more;
+#define BR_SKIP s_br_skip[nav_arg() & 15]
+
+static void br_load(int skip)
+{
+    int more, n = dirlist_load(s_path, NULL, skip, &more);
+
+    if (n < 0)
+        log_printf("browser: list '%s' failed (%d)", s_path, n);
+    BR_SKIP = skip;
+    s_br_n = n < 0 ? 0 : n;
+    s_br_more = n > 0 && more;
+    s_br_gen = dirlist_gen();
+}
+
 static int br_find(const char *name)
 {
-    for (int i = 0; i < dirlist_count(); i++)
-        if (!strcmp(dirlist_name(i), name))
-            return i;
-    return -1;
+    for (;;) {
+        for (int i = 0; i < s_br_n; i++)
+            if (!strcmp(dirlist_name(i), name))
+                return i;
+        if (!s_br_more)
+            return -1;
+        br_load(BR_SKIP + s_br_n);
+    }
 }
 
 /* Open the browser at path (a folder on a volume) and cursor: each level pushed with its cursor
@@ -427,8 +451,11 @@ static void browse_to(const char *path, int cursor)
         p = q + 1;
         q = strchr(p, '/');
         cpy(name, sizeof name, p, q ? (int)(q - p) : (int)strlen(p));
-        if ((k = br_find(name)) < 0 || !dirlist_is_dir(k))
+        if ((k = br_find(name)) < 0 || !dirlist_is_dir(k)) {
+            br_load(0);
+            nav_set_cursor(0);
             return;
+        }
         nav_set_cursor(k);
         {
             size_t l = strlen(s_path);
@@ -439,15 +466,22 @@ static void browse_to(const char *path, int cursor)
         }
         nav_push(&pg_br, nav_arg() + 1);
     }
-    if (nav_cursor() == 0 && cursor > 0)
-        nav_set_cursor(cursor);
+    if (nav_cursor() == 0 && cursor > 0) {
+        while (s_br_more && cursor >= BR_SKIP + s_br_n)
+            br_load(BR_SKIP + s_br_n);
+        nav_set_cursor(cursor - BR_SKIP);
+    }
 }
 
 static void vols_enter(int first)
 {
     vols_scan();
-    if (first && g_cfg.browse[0] == '/' && g_cfg.browse[1])
-        browse_to(g_cfg.browse, g_cfg.cursor);   /* Folders reopens where you were */
+    if (first && g_cfg.browse[0] == '/' && g_cfg.browse[1]) {
+        char path[sizeof g_cfg.browse];         /* br_enter updates g_cfg on each push */
+
+        memcpy(path, g_cfg.browse, sizeof path);
+        browse_to(path, g_cfg.cursor);
+    }
 }
 
 /* PLAY on a track or a folder: Now Playing at once, named from the row (DESIGN 4.1: within 100 ms);
@@ -546,25 +580,24 @@ const page_t pg_vols = {
     .count = vols_count, .row = vols_row, .act = vols_act, .enter = vols_enter, .verb = vols_verb,
 };
 
-static int s_br_n;
-
-static void br_load(void)
-{
-    int more, n = dirlist_load(s_path, NULL, 0, &more);
-
-    if (n < 0)
-        log_printf("browser: list '%s' failed (%d)", s_path, n);
-    s_br_n = n < 0 ? 0 : n;
-}
-
-static int br_count(void) { return s_br_n; }
+static int br_count(void) { return s_br_n + (s_br_more || BR_SKIP); }
 
 static void br_row(int i, row_t *r)
 {
     uint32_t clus;
-    int dir = dirlist_is_dir(i);
+    int dir;
 
     r->id = (uint16_t)i;
+    if (i >= s_br_n) {
+        r->icon = ICON_FOLDER;
+        r->flags = R_CHEV;
+        snprintf(r->text, sizeof r->text, s_br_more ? "More files (from %d)" : "Back to the first files",
+                 BR_SKIP + s_br_n + 1);
+        return;
+    }
+    if (s_br_gen != dirlist_gen())
+        return;                            /* br_tick reloads any listing replaced by the queue */
+    dir = dirlist_is_dir(i);
     r->icon = dir ? ICON_FOLDER : ICON_NOTE;
     r->flags = dir ? R_CHEV : 0;
     r->num = (uint16_t)split_name(dirlist_name(i), !dir, r->text, sizeof r->text);
@@ -598,7 +631,7 @@ static void br_enter(int first)
 {
     int k;
 
-    br_load();                            /* (again on return: a play queue reuses the listing) */
+    br_load(first ? 0 : BR_SKIP);
     if ((k = br_playing()) >= 0 && (first || nav_below() != &pg_br))
         nav_set_cursor(k);                /* the library opens at the playing track */
     snprintf(g_cfg.browse, sizeof g_cfg.browse, "%s", s_path);
@@ -612,10 +645,19 @@ static void br_leave(void)
         *s = 0;
 }
 
+static void br_sync(void)
+{
+    if (s_br_gen != dirlist_gen()) {
+        br_load(BR_SKIP);
+        list_reload();
+    }
+}
+
 static void br_tick(void)
 {
+    br_sync();
     if (!strcmp(g_cfg.browse, s_path))
-        g_cfg.cursor = (uint16_t)nav_cursor();
+        g_cfg.cursor = (uint16_t)(BR_SKIP + nav_cursor());
 }
 
 static int br_join(char *out, int cap, const char *name)
@@ -627,7 +669,15 @@ static void br_act(int a, int i)
 {
     char full[300];
 
-    if (i >= s_br_n || br_join(full, sizeof full, dirlist_name(i)))
+    br_sync();
+    if (i >= s_br_n) {
+        if (a == A_OPEN) {
+            br_load(s_br_more ? BR_SKIP + s_br_n : 0);
+            nav_set_cursor(0);             /* also refreshes the visible rows */
+        }
+        return;
+    }
+    if (br_join(full, sizeof full, dirlist_name(i)))
         return;
     if (a == A_OPEN && dirlist_is_dir(i)) {
         if (strlen(full) < sizeof s_path) {
@@ -641,8 +691,8 @@ static void br_act(int a, int i)
     } else if (a == A_OPEN_HOLD) {                     /* the folder from its first track */
         for (int k = 0; k < s_br_n; k++)
             if (!dirlist_is_dir(k)) {
-                br_join(full, sizeof full, dirlist_name(k));
-                play_later(PEND_FILE, full, dirlist_name(k));
+                if (!br_join(full, sizeof full, dirlist_name(k)))
+                    play_later(PEND_FILE, full, dirlist_name(k));
                 break;
             }
     }
@@ -650,8 +700,8 @@ static void br_act(int a, int i)
 
 static const char *br_verb(int i, int hold)
 {
-    if (i >= s_br_n)
-        return "";
+    if (i >= s_br_n || s_br_gen != dirlist_gen())
+        return hold ? "" : "OPEN";
     return hold ? "PLAY ALL" : dirlist_is_dir(i) ? "OPEN" : "PLAY";
 }
 
@@ -800,7 +850,7 @@ static void initials(const char *s, char *o)
     o[n] = 0;
 }
 
-OVL_TEXT(npx) void np_preview(const fs_ref_t *ref, uint32_t ms)
+OVL_TEXT(qsave) void np_preview(const fs_ref_t *ref, uint32_t ms)
 {
     void player_preview_tags(const fs_ref_t *, track_info_t *);
     track_info_t ti;
@@ -1575,7 +1625,13 @@ static void q_enter(int first)
 static void q_act(int a, int i)
 {
     if (a == A_OPEN && i < queue_count()) {
-        log_printf("ui: queue: play %d: %d", i, audio_play(i));
+        int rc = audio_play(i);
+
+        log_printf("ui: queue: play %d: %d", i, rc);
+        if (rc) {
+            nav_toast(ICON_WARN, TOAST_DANGER, "Cannot play (%d)", rc);
+            return;
+        }
         if (nav_find(&pg_np) >= 0)
             nav_pop_to(nav_find(&pg_np) + 1);
         else
@@ -1596,7 +1652,8 @@ const page_t pg_queue = {
 #define VIEW_Y 36
 static uint32_t s_view_sig[VIEW_LINES];
 
-/* The viewer's lines from the layout's [info]: a line's elements, moved down its pitch (row) a line. */
+/* The viewer's lines from the layout's [info]: a line's elements, moved down its pitch (row) a line.
+ * The refresh check and the synchronous draw run on separate passes over the rows. */
 static row_t s_vr;
 
 static const char *view_words(const lay_el_t *e, char *b, int cap)
@@ -1634,7 +1691,6 @@ static void view_tick(void)
 {
     static uint32_t last;
     const page_t *p = nav_top();
-    static row_t r;
     int base = nav_arg() * VIEW_LINES, n = p->count();
 
     if (time_ms() - last < 500u)
@@ -1643,12 +1699,12 @@ static void view_tick(void)
     for (int i = 0; i < VIEW_LINES; i++) {
         uint32_t h = 2166136261u;
 
-        memset(&r, 0, sizeof r);
+        memset(&s_vr, 0, sizeof s_vr);
         if (base + i < n)
-            p->row(base + i, &r);
-        for (const char *s = r.value; *s; s++)
+            p->row(base + i, &s_vr);
+        for (const char *s = s_vr.value; *s; s++)
             h = (h ^ (uint8_t)*s) * 16777619u;
-        for (const char *s = r.text; *s; s++)
+        for (const char *s = s_vr.text; *s; s++)
             h = (h ^ (uint8_t)*s) * 16777619u;
         if (h != s_view_sig[i]) {
             int row, y = view_line_y(&row) + row * i;
@@ -1739,7 +1795,7 @@ VIEWER(about, "About", ICON_INFO, about_count, about_row);
 
 /* Battery (RECHO's Debug > Power page) */
 static int batt_count(void) { return 6; }
-static void batt_row(int i, row_t *r)
+OVL_TEXT(layb) void batt_row(int i, row_t *r)
 {
     const power_battery_t *b = power_battery();
     char v[48];
@@ -1782,7 +1838,7 @@ static void batt_row(int i, row_t *r)
         break;
     }
 }
-VIEWER(batt, "Battery", ICON_CHARGE, batt_count, batt_row);
+VIEWER(batt, "Battery", ICON_CHARGE, batt_count, ap_batt_row);
 
 /* Diagnostics (Developer): ap_ui.c's numbers */
 VIEWER(diag, "Diagnostics", ICON_BUG, ap_diag_count, ap_diag_row);
@@ -1818,7 +1874,11 @@ typedef struct {
 } set_t;
 
 extern const page_t pg_eq;
-static void apply_play(void) { queue_set_mode(g_cfg.play); }
+static void apply_play(void)
+{
+    queue_set_mode(g_cfg.play);
+    audio_queue_changed();
+}
 static void open_eq(void) { nav_push(&pg_eq, 0); }
 void ap_eq(int a, int i);                /* startup/ap_ovl.c */
 static void open_hp(void);
@@ -2512,7 +2572,7 @@ static void rq_act(int a, int i)
     nav_pop();
     if (a == A_OPEN && i == 0) {
         config_defaults();                /* not volume, browse, track or BT (as RECHO) */
-        queue_set_mode(g_cfg.play);
+        apply_play();
         theme_apply();
         power_brightness_changed();
         audio_eq();                       /* (EQ off now, not at the next play) */

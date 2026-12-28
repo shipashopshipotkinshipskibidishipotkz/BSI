@@ -25,6 +25,7 @@
 #include <stdint.h>
 
 #include "services/ovl.h"
+#include "services/queue.h"
 #include "services/log.h"
 #include "drivers/usb_msc.h"
 #include "drivers/usb_out.h"
@@ -72,6 +73,7 @@ const ovl_desc_t ovl_desc[OVL_COUNT] = {
     [OVL_VIZ]    = { "ov_viz", "Spectrum", NULL, 0 },
     [OVL_LAY]    = { "ov_lay", "Layout", NULL, 0 },
     [OVL_LAYB]   = { "ov_layb", "Layout", NULL, 3 },
+    [OVL_QSAVE]  = { "ov_qsave", "Queue", NULL, 3 },
     [OVL_ART]    = { "ov_art", "Artwork", NULL, 3 },
     [OVL_PRG]    = { "ov_prg", "Programs", NULL, 3 },
 };
@@ -422,15 +424,22 @@ typedef struct {
     void (*np)(int what);
     int (*np_fav)(void);
     void (*data_changed)(void);
+    int (*entry)(const queue_source_t *src, int i, fs_ref_t *r, int *kind);
 } lib_api_t;
 
 static const lib_api_t k_lib OVL_API(lib) = {
     lib_boot, lib_step, lib_vol_event, lib_ui_open, lib_ui_home_value, lib_ui_np, lib_ui_np_fav, lib_data_changed,
+    lib_ui_entry,
 };
 OVL_HEADER(lib, OVL_LIB, &k_lib);
 
 #define LIB_CALL(T, dflt, call) ({ const lib_api_t *a_ = ovl_if(OVL_LIB); a_ ? a_->call : (dflt); })
 #define LIB_CALL_V(call) do { const lib_api_t *a_ = ovl_if(OVL_LIB); if (a_) a_->call; } while (0)
+
+int ap_lib_entry(const queue_source_t *src, int i, fs_ref_t *r, int *kind)
+{
+    return LIB_CALL(int, -1, entry(src, i, r, kind));
+}
 
 static void lib_state(void)          /* what the volumes are now, for the library */
 {
@@ -541,8 +550,12 @@ int ap_lib_tags(uint32_t (*rd)(void *, uint32_t, void *, uint32_t), void *u, uin
 void npx_draw(int v);
 void npx_tick(void);
 int npx_splash(void);
-static const npx_api_t k_npx OVL_API(npx) = { npx_draw, npx_tick, npx_splash, rg_read, npx_queue };
+static const npx_api_t k_npx OVL_API(npx) = { npx_draw, npx_tick, npx_splash, rg_read };
 OVL_HEADER(npx, OVL_NPX, &k_npx);
+static const queue_api_t k_qsave OVL_API(qsave) = {
+    .snapshot = npx_queue, .mode = q_mode, .open = q_player, .walk = q_walk, .insert = q_insert,
+};
+OVL_HEADER(qsave, OVL_QSAVE, &k_qsave);
 
 void viz_draw(void), viz_tick(void), nav_grid_draw(void), idle_draw(void);
 typedef struct {
@@ -637,15 +650,62 @@ int ap_lay_load(void)
     return npx_ok() ? GATE(ovl_get, OVL_LAY, lay_api_t, 0, load()) : 0;
 }
 
-/* layb: the built-in layouts' text (ui/layout_text.c), in the phase window: lay reads it while parsing. */
+/* layb: built-in layouts, tabs and infrequently visited screens. These
+ * synchronous handlers share the tabs' phase window so they cannot evict
+ * USB-C audio in the mode window. Only copied row data survives the call. */
 extern const char k_lay_modern[];
+void diag_row(int i, row_t *r), batt_row(int i, row_t *r);
+#ifndef RECHORD_SIM  /* sim_hw.c supplies its own static Bluetooth page. */
+void bt_row(int i, row_t *r), bt_act(int a, int i);
+#endif
 typedef struct {
     const char *modern;
-    void (*tabs)(int operation, int tab);
+    int (*tabs)(int operation, int tab);
     int (*format)(char *text, unsigned long cap);
+    void (*diag)(int i, row_t *r);
+    void (*battery)(int i, row_t *r);
+    void (*bt_row)(int i, row_t *r);
+    void (*bt_act)(int a, int i);
 } layb_api_t;
-static const layb_api_t k_layb OVL_API(layb) = { k_lay_modern, gothic_tabs, config_format };
+static const layb_api_t k_layb OVL_API(layb) = {
+    k_lay_modern, gothic_tabs, config_format, diag_row, batt_row,
+#ifndef RECHORD_SIM
+    bt_row, bt_act,
+#endif
+};
 OVL_HEADER(layb, OVL_LAYB, &k_layb);
+
+void ap_diag_row(int i, row_t *r)
+{
+    const layb_api_t *a = ovl_get(OVL_LAYB);
+    if (a)
+        a->diag(i, r);
+}
+
+void ap_batt_row(int i, row_t *r)
+{
+    const layb_api_t *a = ovl_get(OVL_LAYB);
+    if (a)
+        a->battery(i, r);
+}
+
+#ifndef RECHORD_SIM
+void ap_bt_row(int i, row_t *r)
+{
+    const layb_api_t *a = ovl_get(OVL_LAYB);
+    if (a)
+        a->bt_row(i, r);
+}
+
+void ap_bt_act(int act, int i)
+{
+    const layb_api_t *a = ovl_get(OVL_LAYB);
+    if (a)
+        a->bt_act(act, i);
+    else
+        refused(OVL_LAYB);
+}
+#endif
 
 const char *ap_lay_builtin(void)
 {
@@ -654,14 +714,29 @@ const char *ap_lay_builtin(void)
     return a ? a->modern : NULL;
 }
 
+static void open_tab(int tab)
+{
+    extern const page_t pg_set;
+
+    nav_home();
+    switch (tab) {
+    case GOTHIC_HOME:      g_idle = 1; break;
+    case GOTHIC_PLAYER:    nav_push(&pg_np, 0); break;
+    case GOTHIC_LIBRARY:   ap_lib_open(0); break;
+    case GOTHIC_PLAYLISTS: ap_lib_open(1); break;
+    case GOTHIC_SETTINGS:  nav_push(&pg_set, 0); break;  /* G_ROOT */
+    }
+}
+
 void ap_gothic_tabs(int operation, int tab)
 {
     const layb_api_t *a = ovl_get(OVL_LAYB);
 
-    /* Tabs may enter pages whose own overlays use the independent modes and library windows. */
-    if (a)
-        a->tabs(operation, tab);
-    else
+    if (a) {
+        int requested = a->tabs(operation, tab);
+        if (requested)
+            open_tab(requested);
+    } else
         g_gothic_motion = 0;
 }
 
@@ -785,7 +860,8 @@ void ap_npx_clock(void)
 
 long ap_npx_queue(int op)
 {
-    return npx_ok() ? GATE(ovl_get, OVL_NPX, npx_api_t, -9L, queue(op)) : -9L;
+    const queue_api_t *fn = ovl_get(OVL_QSAVE);
+    return fn ? fn->snapshot(op) : -9L;
 }
 
 void ap_npx_tick(void)

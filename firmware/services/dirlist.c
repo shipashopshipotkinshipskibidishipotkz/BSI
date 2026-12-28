@@ -8,7 +8,7 @@
 #include "dirlist.h"
 
 #define POOL 16384u
-#define NAME_MAX_KEEP 120u                   /* longer names are cut (display only) */
+_Static_assert(FS_NAME_MAX <= POOL, "one full name must fit on an empty page");
 
 typedef struct {
     fs_ref_t ref;
@@ -24,6 +24,7 @@ _Static_assert(sizeof(dl_ent_t) == sizeof(fs_ref_t) + 4, "directory storage budg
 static dl_ent_t s_ent[DL_MAX];
 static char s_pool[POOL];
 static uint32_t s_pool_used;
+static uint32_t s_gen;
 static int s_n, s_skip, s_seen, s_more;
 static int s_root;                           /* listing a volume's root ("/Internal", "/SD") */
 
@@ -107,8 +108,7 @@ static int add(void *u, const char *name, const fs_ref_t *r)
         return 1;
     }
     len = (uint32_t)strlen(name);
-    if (len > NAME_MAX_KEEP)
-        len = NAME_MAX_KEEP;
+    /* Keep the whole name: the browser also uses it to open the file. */
     if (s_pool_used + len + 1u > POOL) {
         s_more = 1;                          /* out of name room: the rest on the next page */
         return 1;
@@ -132,13 +132,14 @@ static int before(int i, int j)              /* folders first, then natural orde
     return dirlist_cmp(s_pool + s_ent[i].name, s_pool + s_ent[j].name) < 0;
 }
 
-int dirlist_load(const char *path, const fs_ref_t *dir, int page, int *more)
+int dirlist_load(const char *path, const fs_ref_t *dir, int skip, int *more)
 {
     int r;
 
     s_n = s_seen = s_more = 0;
     s_pool_used = 0;
-    s_skip = page * DL_MAX;
+    s_gen++;                                 /* a failed scan also invalidates the previous listing */
+    s_skip = skip;
     s_root = path && path[0] == '/' && path[1] && !strchr(path + 1, '/');
     r = path ? fs_scan(path, add, NULL) : fs_scan_ref(dir, add, NULL);
     if (r < 0) {
@@ -159,6 +160,7 @@ int dirlist_load(const char *path, const fs_ref_t *dir, int page, int *more)
     return s_n;
 }
 
+uint32_t dirlist_gen(void) { return s_gen; }
 int dirlist_count(void) { return s_n; }
 const char *dirlist_name(int i) { return s_pool + s_ent[s_ent[i].order].name; }
 const fs_ref_t *dirlist_ref(int i) { return &s_ent[s_ent[i].order].ref; }

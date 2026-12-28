@@ -32,7 +32,6 @@ typedef struct {
     void (*tick)(void);                /* the lyrics redrawn when another line is due */
     int (*splash)(void);               /* the key that skipped the boot splash, or KEY_NONE */
     void (*rg)(const fs_ref_t *ref, int kind, int32_t g[2]);   /* ReplayGain (audio/rg_read.c) */
-    long (*queue)(int op);             /* the saved queue (services/queue.c npx_queue) */
 } npx_api_t;
 long npx_queue(int op);
 enum { NP_QUEUE_PREVIEW = 3, NP_QUEUE_CONTINUE };

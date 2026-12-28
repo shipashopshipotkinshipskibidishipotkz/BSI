@@ -1031,7 +1031,14 @@ int fs_ref_name(const fs_ref_t *r, char *out, unsigned long n)
     return FS_ERR_OPEN;
 }
 
-OVL_TEXT(npx) int fs_ref_check(const fs_ref_t *r)
+OVL_TEXT(qsave) int fs_snapshot_exists(const char *path)
+{
+    s_blk_err = 0;
+    int found = fs_exists(path);
+    return s_blk_err ? io_err() : found;
+}
+
+OVL_TEXT(qsave) int fs_ref_check(const fs_ref_t *r)
 {
     const vol_t *v;
     ent_t dir;
@@ -1045,10 +1052,11 @@ OVL_TEXT(npx) int fs_ref_check(const fs_ref_t *r)
     dir.size = r->psize;
     dir.contig = (r->flags & FS_REF_PCONTIG) != 0;
     cur_init(&d, v, &dir);
+    s_blk_err = 0;
     while (dir_read(&d, &s_ent) == 1)
         if (s_ent.slot == r->slot)
             return s_ent.clus == r->clus && s_ent.size == r->size && !s_ent.is_dir ? 0 : FS_ERR_OPEN;
-    return FS_ERR_OPEN;
+    return s_blk_err ? io_err() : FS_ERR_OPEN;
 }
 
 fs_file_t *fs_open_read(const char *path)

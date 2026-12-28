@@ -15,6 +15,7 @@ typedef struct {
     uint32_t base;                 /* frames before where its stream starts (a seek), 0 */
     fs_ref_t ref;                  /* the file */
     char name[64];
+    uint8_t kind;                  /* DL_* of the file actually handed to the decoder */
 } audio_track_t;
 
 typedef struct {
@@ -28,6 +29,8 @@ typedef struct {
 /* Play the queue (services/queue.h) from play-order position pos on, gapless.
  * 0, or < 0: -1/-2 core B did not start, -3 nothing playable, -4 DAC init failed. */
 int audio_play(int pos);
+/* Invalidate decoder look-ahead after editing the unplayed part of the queue. */
+void audio_queue_changed(void);
 void audio_stop(void);
 /* Developer > HIFI probe: the player stopped, a fresh core-B main image at PLL / div (1, 2, 4, 8). */
 int audio_b_fresh(unsigned div);

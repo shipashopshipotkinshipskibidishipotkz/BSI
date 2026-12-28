@@ -722,10 +722,10 @@ static int open_next(void)
     for (int tries = 0; tries < Q_MAX; tries++) {
         as_track_t t;
         fs_ref_t ref;
-        int kind, pos;
+        int kind, pos, rc = queue_take(&ref, &kind, &pos);
 
-        if (queue_take(&ref, &kind, &pos) != 0)
-            return -1;
+        if (rc)
+            return rc;                       /* -2: refill retries on the next tick */
         if (ref.vol == 1 && !sd_read_ready()) {
             queue_retry(pos);
             return -2;
@@ -826,6 +826,7 @@ static int open_next(void)
             u->kbps = s_kbps;
             u->index = (uint32_t)pos;
             u->ref = ref;
+            u->kind = (uint8_t)kind;
             strncpy(u->name, name, sizeof u->name - 1);
             u->name[sizeof u->name - 1] = 0;
         }
@@ -1503,6 +1504,7 @@ OVL_TEXT(usbdac) void audio_ext_stop(void)
 /* ---- API ---------------------------------------------------------------- */
 
 static int s_replay;                       /* audio_play()'s own halt: the next track's open decides */
+static uint32_t s_replace_after;           /* discard stale look-ahead at this track boundary */
 
 static void halt(void)
 {
@@ -1520,6 +1522,7 @@ static void halt(void)
             delay_us(20);
     }
     s_playing = 0;
+    s_replace_after = 0;
     s_paused = 0;
     s_start_paused = 0;
     if (!s_replay)
@@ -1575,7 +1578,14 @@ OVL_TEXT(dev) int audio_b_fresh(unsigned div)
 int audio_play(int pos)
 {
     const char *image;
+    const fs_ref_t *target = queue_ref(pos);
 
+    /* A tap on Queue, a seek and the skip keys all go through this gate.
+     * Leave the current stream and queue intact during SD contact bounce. */
+    if (!target || (target->vol == 1 && !sd_read_ready())) {
+        s_seek_on = 0;
+        return -3;
+    }
     s_replay = 1;
     halt();
     s_replay = 0;
@@ -1682,11 +1692,59 @@ int audio_seek(uint32_t ms)
         return -2;
     s_seek_ms = ms;
     s_seek_on = 1;
-    paused = s_paused;
+    paused = audio_paused();
     r = audio_play((int)st.track.index);
     s_seek_on = 0;
-    s_start_paused = r == 0 && paused;       /* paused before: paused at the target */
+    if (!r)
+        s_start_paused = paused;             /* paused before: paused at the target */
     return r;
+}
+
+static uint32_t heard_seq(void)
+{
+    if (s_replace_after)
+        return s_replace_after;
+    /* Before core B opens the first track, report that track. */
+    return s_b_up && AS->cur_seq ? AS->cur_seq : (s_seq ? s_seq - (AS->q_wr - 1u) : 0);
+}
+
+void audio_queue_changed(void)
+{
+    audio_status_t st;
+
+    if (!s_playing)
+        return;
+    /* Shuffle can renumber the current track. Publish that position
+     * before audio_status could mark the previous index as heard. */
+    s_tracks[heard_seq() % AS_QUEUE].index = (uint32_t)queue_pos();
+    if (s_replace_after)
+        return;
+    audio_status(&st);
+    if (!st.seq || !st.track.rate || (s_seq == st.seq && !AS->in_closed))
+        return;                              /* the next queue_take sees the edit */
+    if (!audio_seek((uint32_t)((uint64_t)st.frames * 1000u / st.track.rate)))
+        return;
+    /* Vorbis, Opus, APE and WMA cannot seek. Their current input is
+     * already complete. Let it play out, without reading any more of
+     * the old next file or advancing the UI into that file. */
+    if (s_playing)
+        s_replace_after = st.seq;
+}
+
+/* Core B may already be decoding the old successor while up to eight
+ * blocks of the current song are still going to the DAC. Start over
+ * when only the mixed boundary block remains. A rate/codec change or
+ * end of input has an explicit DMA end instead, so let it drain fully. */
+static int edit_ready(void)
+{
+    uint32_t seq = AS->cur_seq;
+    int32_t left = (int32_t)(AS->pcm_wr - AS->pcm_played);
+
+    if (s_paused || s_start_paused)
+        return 0;
+    if (seq && seq != s_replace_after)
+        return left <= (int32_t)(AS->cur_frames / AS_BLOCK_FRAMES) + 1;
+    return AS->done_seq == s_replace_after && left <= (AS->pcm_end ? 0 : 1);
 }
 
 /* Pause: stop the I2S transfer; the DMA then stalls on its handshake and keeps
@@ -1865,7 +1923,14 @@ void audio_poll(void)
         return;
     check_underrun();
     audio_tick();                            /* (also from SysTick: audio_tick) */
-    if (!(emmc_busy() & s_vol_bit))          /* the track's card programs a queued write: a read */
+    if (s_replace_after && edit_ready()) {
+        int pos = queue_mode() == Q_REPEAT_ONE ? queue_pos() : queue_next_pos();
+
+        if (audio_play(pos) && (pos < 0 || !queue_uses_sd() || sd_read_ready()))
+            halt();
+        return;
+    }
+    if (!s_replace_after && !(emmc_busy() & s_vol_bit)) /* the track's card programs a queued write: a read */
         refill();                            /* would wait (the other card's: none) */
     /* start output once B has filled the ring (or the whole stream is shorter), the DAC up */
     if (!s_dma_on && !AS->cmd && !s_dac_phase &&
@@ -1906,6 +1971,8 @@ void audio_poll(void)
      * (QEMU, ReChord eq branch: APE 24/96 extra high at 96 MHz then ALAC 16/44.1, m43's d_rateswitch,
      * hung in 5 of 8 runs: pcm_wr 0x1c4e, pcm_played 0x1c4d, pcm_end 0x1c46, state RATE) */
     if (s_dma_on && !out_running() && (int32_t)(AS->pcm_played - (AS->pcm_end ? AS->pcm_end : AS->pcm_wr)) >= 0) {
+        if (s_replace_after)
+            return;                         /* the queue edit owns this boundary */
         if (AS->state == AS_B_RATE)
             stream_switch();
         else if (AS->state == AS_B_ENDED) {
@@ -1984,8 +2051,7 @@ int audio_output_usb(void)
 
 int audio_status(audio_status_t *st)
 {
-    /* before core B opens the first track, report that track */
-    uint32_t seq = s_b_up && AS->cur_seq ? AS->cur_seq : (s_seq ? s_seq - (uint32_t)(AS->q_wr - 1u) : 0);
+    uint32_t seq = heard_seq();
     const audio_track_t *t = &s_tracks[seq % AS_QUEUE];
 
     memset(st, 0, sizeof *st);
@@ -1993,7 +2059,8 @@ int audio_status(audio_status_t *st)
     st->seq = seq;
     if (s_b_up && seq && t->seq == seq) {
         st->track = *t;
-        queue_heard((int)t->index);
+        if (s_playing)
+            queue_heard_ref((int)t->index, &t->ref, t->kind);
         /* decoded minus what still waits in the ring */
         {
             int32_t blocks = (int32_t)(AS->pcm_wr - AS->pcm_played);   /* two reads: may be off by one */

@@ -7,6 +7,7 @@
 #include "services/bootcrumb.h"
 #include "services/log.h"
 #include "drivers/dac_cs43131.h"
+#include "drivers/emmc.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,7 +25,7 @@ static char s_name[FS_NAME_MAX];
 static tag_info_t s_tags;                    /* of the heard track, when cfg tags=on */
 static uint32_t s_tags_seq, s_tags_clus;     /* (a seek restarts the same file: its tags stay) */
 static int s_open;
-static char s_src[150];                      /* where the queue came from (for resume) */
+static char s_src[160];                      /* where the queue came from (for resume) */
 static int s_tree;
 static uint8_t s_lib;                       /* the queue is the library's (player_open_list) */
 
@@ -36,14 +37,14 @@ void player_note_track(uint32_t clus)
     snprintf(g_cfg.track, sizeof g_cfg.track, "%c:%lu:%s", s_tree ? 't' : 'f', (unsigned long)clus, s_src);
 }
 
-/* The saved queue's source (services/queue.c QUEUE.BIN; both in the npx overlay, firmware_ap.ld). */
-OVL_TEXT(npx) int player_src_get(char *out, unsigned long n)
+/* The saved queue's source (services/queue.c QUEUE.BIN; both in the qsave overlay, firmware_ap.ld). */
+OVL_TEXT(qsave) int player_src_get(char *out, unsigned long n)
 {
     snprintf(out, n, "%s", s_src);
     return s_tree;
 }
 
-OVL_TEXT(npx) void player_src_set(const char *src, int tree)
+OVL_TEXT(qsave) void player_src_set(const char *src, int tree)
 {
     snprintf(s_src, sizeof s_src, "%s", src);
     s_tree = tree;
@@ -59,21 +60,21 @@ int flac_diag_reason;
 int player_init(void) { return PLAYER_OK; }
 
 /* Queue the file's folder (sorted), starting at the file. */
-int player_open(const char *path)
+OVL_TEXT(qsave) static int q_player_open(const char *path)
 {
     const char *slash = strrchr(path, '/');
     char dir[160];
     size_t dl = slash ? (size_t)(slash - path) : 0;
     int n, incomplete;
 
-    if (!slash || dl >= sizeof dir || strlen(slash + 1) >= sizeof s_name)
+    if ((!strncmp(path, "/SD/", 4) && !sd_read_ready()) || !slash || dl >= sizeof dir || strlen(slash + 1) >= sizeof s_name)
         return PLAYER_ERR;
     memcpy(dir, path, dl);
     dir[dl] = 0;
     strcpy(s_name, slash + 1);
     s_open = 0;
-    for (int page = 0, more = 1; more; page++) {     /* find the file's ref */
-        if ((n = dirlist_load(dl ? dir : "/", NULL, page, &more)) < 0)
+    for (int skip = 0, more = 1; more; skip += n) { /* long names can shorten a page */
+        if ((n = dirlist_load(dl ? dir : "/", NULL, skip, &more)) <= 0)
             return PLAYER_ERR;
         for (int i = 0; i < n; i++)
             if (!dirlist_is_dir(i) && !strcmp(dirlist_name(i), s_name)) {
@@ -92,10 +93,12 @@ int player_open(const char *path)
 }
 
 /* Everything under a folder, subfolders included (RECHO: hold play on a folder). */
-int player_open_tree(const char *path)
+OVL_TEXT(qsave) static int q_player_open_tree(const char *path)
 {
     int incomplete;
 
+    if (strlen(path) >= sizeof s_src || (!strncmp(path, "/SD", 3) && !sd_read_ready()))
+        return PLAYER_ERR;
     s_open = 0;
     if (queue_from_tree(path, NULL, &incomplete) != 0 || !queue_count())
         return PLAYER_ERR_EMPTY;
@@ -149,10 +152,11 @@ int player_mode(void) { return queue_mode(); }
 const char *player_source(void) { return s_src; }
 int player_from_lib(void) { return s_lib; }
 
-/* Next play mode; the tracks already handed to core B still play first. */
+/* Keep the current recording while changing play order. */
 int player_cycle_mode(void)
 {
     queue_set_mode((queue_mode() + 1) % Q_MODES);
+    audio_queue_changed();
     g_cfg.play = (uint8_t)queue_mode();
     config_save_later();
     log_printf("ui: play mode %s", queue_mode_name(queue_mode()));
@@ -217,7 +221,7 @@ int player_set_volume(int db)
 }
 
 /* Resume "track": the saved queue, from the saved track. 0, or < 0. */
-int player_resume(const char *track)
+OVL_TEXT(qsave) static int q_player_resume(const char *track)
 {
     unsigned long clus;
     char kind = track[0], *p;
@@ -226,21 +230,40 @@ int player_resume(const char *track)
     if ((kind != 'f' && kind != 't') || track[1] != ':')
         return -1;
     clus = strtoul(track + 2, &p, 10);
-    if (*p++ != ':')
+    if (*p++ != ':' || strlen(p) >= sizeof s_src)
         return -1;
     if (kind == 't' ? queue_from_tree(p, NULL, &incomplete) : queue_from_folder(p, NULL, NULL, &incomplete))
         return -2;
-    for (int i = 0; i < queue_count(); i++)
-        if (queue_ref(i)->clus == clus) {
+    snprintf(s_src, sizeof s_src, "%s", p);
+    for (int i = 0; i < queue_count(); i++) {
+        const fs_ref_t *r = queue_ref(i);
+        if (r && r->clus == clus) {
             queue_seek(i);
             break;
         }
-    snprintf(s_src, sizeof s_src, "%s", p);
+    }
     s_tree = kind == 't';
     s_open = 1;
     s_lib = 0;
     return 0;
 }
+
+OVL_TEXT(qsave) int q_player(int op, const char *path)
+{
+    if (op == 2)
+        return q_player_resume(path);
+    return op == 1 ? q_player_open_tree(path) : q_player_open(path);
+}
+
+static int open_source(int op, const char *path)
+{
+    const queue_api_t *a = ovl_get(OVL_QSAVE);
+    return a ? a->open(op, path) : PLAYER_ERR;
+}
+
+int player_open(const char *path) { return open_source(0, path); }
+int player_open_tree(const char *path) { return open_source(1, path); }
+int player_resume(const char *track) { return open_source(2, track); }
 int player_get_volume(void) { return audio_get_volume_db(); }
 
 static uint32_t tag_read_at(void *u, uint32_t off, void *buf, uint32_t n)
@@ -270,7 +293,7 @@ static void load_tags(const audio_track_t *t)
     fs_close(f);
 }
 
-OVL_TEXT(npx) void player_preview_tags(const fs_ref_t *ref, track_info_t *out)
+OVL_TEXT(qsave) void player_preview_tags(const fs_ref_t *ref, track_info_t *out)
 {
     audio_track_t t = { .ref = *ref };
 

@@ -226,6 +226,13 @@ static uint32_t s_sd_sectors, s_sd_wr;
 static uint32_t s_cid[4];
 static int s_same_card;
 int sd_same_card(void) { return s_same_card; }
+int sd_get_cid(uint32_t out[4])
+{
+    if (!s_sd_sectors || !(s_cid[0] | s_cid[1] | s_cid[2] | s_cid[3]))
+        return -1;
+    memcpy(out, s_cid, sizeof s_cid);
+    return 0;
+}
 static int s_sd_hc, s_sd_4bit, s_cd_ready;
 
 

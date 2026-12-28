@@ -69,6 +69,7 @@ int sd_present(void);
 int sd_read_ready(void);             /* finish the in-flight SD write before committing to a skip */
 int sd_alive(void);                  /* the mounted card answers (CMD13): 0, else -1 (pulled; the pin may not say) */
 int sd_init(void);
+int sd_get_cid(uint32_t out[4]);     /* mounted card identity, 0 on success */
 int sd_same_card(void);              /* after successful init: same CID as the previous card */
 uint32_t sd_sectors(void);           /* 0 = not initialized */
 int sd_is_hc(void);

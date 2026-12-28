@@ -124,6 +124,17 @@ int sd_read_ready(void) { return !s_stats.sd_fail && sd_present(); }
 int sd_alive(void) { return s_sd.fd >= 0 && sd_sectors() ? 0 : -1; }   /* (the image: in while open) */
 static int s_same_card;
 int sd_same_card(void) { return s_same_card; }
+int sd_get_cid(uint32_t out[4])
+{
+    struct stat st;
+    if (!s_sd_init || s_sd.fd < 0 || fstat(s_sd.fd, &st))
+        return -1;
+    out[0] = (uint32_t)st.st_dev;
+    out[1] = (uint32_t)((uint64_t)st.st_dev >> 32);
+    out[2] = (uint32_t)st.st_ino;
+    out[3] = (uint32_t)((uint64_t)st.st_ino >> 32);
+    return 0;
+}
 int sd_init(void)
 {
     static struct stat previous;

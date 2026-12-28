@@ -14,19 +14,10 @@ unsigned char g_gothic_motion;
 static unsigned char s_from, s_to, s_frame;
 static uint32_t s_started;
 
-static void open_tab(int tab)
-{
-    extern const page_t pg_set;
-
-    nav_home();
-    switch (tab) {
-    case GOTHIC_HOME:      g_idle = 1; break;
-    case GOTHIC_PLAYER:    nav_push(&pg_np, 0); break;
-    case GOTHIC_LIBRARY:   ap_lib_open(0); break;
-    case GOTHIC_PLAYLISTS: ap_lib_open(1); break;
-    case GOTHIC_SETTINGS:  nav_push(&pg_set, 0); break;  /* G_ROOT */
-    }
-}
+/* Opening Player may page in a queue from this same SRAM window.
+ * Tell the resident caller which tab to enter after we return. */
+static uint8_t s_requested;
+static void open_tab(int tab) { s_requested = (uint8_t)tab; }
 
 static void finish(void)
 {
@@ -117,18 +108,19 @@ static void draw_tabs(int tab)
     }
 }
 
-void gothic_tabs(int operation, int tab)
+int gothic_tabs(int operation, int tab)
 {
+    s_requested = GOTHIC_NONE;
     if (operation == GOTHIC_DRAW) {
         draw_tabs(tab);
     } else if (operation == GOTHIC_TURN) {
         int from = tab < 0 ? -tab : tab, to = from + (tab < 0 ? -1 : 1);
 
         if (to < GOTHIC_HOME || to > GOTHIC_SETTINGS)
-            return;
+            return s_requested;
         if (!g_cfg.tab_motion || !audio_write_ok()) {
             open_tab(to);
-            return;
+            return s_requested;
         }
         s_from = (unsigned char)from;
         s_to = (unsigned char)to;
@@ -148,4 +140,5 @@ void gothic_tabs(int operation, int tab)
             ui_invalidate_all();
         }
     }
+    return s_requested;
 }

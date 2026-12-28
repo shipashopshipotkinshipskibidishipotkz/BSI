@@ -97,6 +97,57 @@ class StudioTest(unittest.TestCase):
         w.redo()
         self.assertEqual(w.profile.style.flags,32)
 
+    def test_diagnostics_device_and_local_report(self):
+        from studio_diagnostics_ui import Diagnostics
+        w = self.window
+        self.assertIn('BSI Studio 3.2', w.windowTitle())
+        self.assertTrue(w.diagnostic_button.isEnabled())
+        log = self.player/'ECHOLOG.TXT'
+        original = (b'0.100 sd: card in: 193M HC 4b FAT32, serial deadbeef\n'
+                    b'4.010 sd: write -33, lost 1, try RO\n'
+                    b'4.100 ui: toast Lists on Internal: SD read-only\n'
+                    b'0.200 sd: card in: 193M HC 4b FAT32, serial cafebabe\n')
+        log.write_bytes(original)
+        out = self.player.parent/'report.txt'
+        w.autoload = False
+        w.set_devices([self.device])
+        dlg = Diagnostics(w)
+        self.addCleanup(dlg.close)
+        dlg.show()
+        def finish():
+            for _ in range(150):
+                if not dlg.timer.isActive():
+                    return
+                QTest.qWait(20)
+            self.fail('Log reader did not finish')
+        with patch('studio_diagnostics.verify_device', return_value=self.device):
+            dlg.read.click()
+            finish()
+        self.assertEqual(dlg.session.count(), 2)
+        self.assertEqual(dlg.current.state, 'present')
+        dlg.session.setCurrentIndex(1)
+        self.assertEqual(dlg.current.state, 'ro')
+        self.assertIn('отключена', dlg.title.text())
+        dlg.timeline.setCurrentItem(dlg.timeline.topLevelItem(0))
+        self.assertIn('deadbeef', dlg.raw.text())
+        with patch('studio_diagnostics_ui.QFileDialog.getSaveFileName', return_value=(str(out),'TXT')):
+            dlg.export.click()
+        report = out.read_text(encoding='utf-8-sig')
+        self.assertIn('Ошибка записи -33', report)
+        self.assertNotIn('deadbeef', report)
+        self.assertNotIn('cafebabe', report)
+        with patch('studio_diagnostics_ui.QFileDialog.getSaveFileName', return_value=(str(log),'TXT')):
+            dlg.export.click()
+        self.assertIsInstance(self.errors.pop(), ValueError)
+        dlg.list_devices([])
+        self.assertFalse(dlg.read.isEnabled())
+        with patch('studio_diagnostics_ui.QFileDialog.getOpenFileName', return_value=(str(log),'TXT')):
+            dlg.open_file.click()
+            finish()
+        self.assertEqual(dlg.current.state, 'present')
+        self.assertEqual(log.read_bytes(), original)
+        self.assertFalse(w.dirty)
+
     def test_library_install_rollback(self):
         w = self.window
         w.set_mode(16)

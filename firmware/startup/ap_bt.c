@@ -50,10 +50,11 @@ static int s_routed;                    /* the volume is the BT volume now */
 static int s_jack_db, s_bt_db;
 
 extern const page_t pg_bt;
+void ap_bt_row(int i, row_t *r), ap_bt_act(int a, int i); /* resident gates in ap_ovl.c */
 
 static int same_mac(const uint8_t *a, const uint8_t *b) { return !memcmp(a, b, BT_MAC_LEN); }
 
-static void dev_label(char *out, int cap, const uint8_t *mac, const char *name)
+OVL_TEXT(layb) static void dev_label(char *out, int cap, const uint8_t *mac, const char *name)
 {
     char m[18];
 
@@ -101,7 +102,9 @@ const char *bt_state_text(bt_state_t st)
     return st <= BT_CONNECTED ? k[st] : "?";
 }
 
-static void bt_row(int i, row_t *r)
+/* Only the list's synchronous row and click handlers move. The page, its
+ * labels, and everything polled while listening stay resident. */
+OVL_TEXT(layb) void bt_row(int i, row_t *r)
 {
     const bt_row_t *b = &s_rows[i < s_nrows ? i : 0];
     bt_state_t st = bt_state();
@@ -156,7 +159,7 @@ static void bt_row(int i, row_t *r)
     }
 }
 
-static void power_on(void)
+OVL_TEXT(layb) static void power_on(void)
 {
     g_cfg.bt = 1;                       /* stock's toggle: settings +0x34b */
     s_after_on = 1;
@@ -164,7 +167,7 @@ static void power_on(void)
     config_save_later();
 }
 
-static void bt_act(int a, int i)
+OVL_TEXT(layb) void bt_act(int a, int i)
 {
     const bt_row_t *r;
     bt_state_t st = bt_state();
@@ -173,8 +176,9 @@ static void bt_act(int a, int i)
         return;
     r = &s_rows[i];
     {
-        static row_t lr;                /* (the row's own words in the log: "bt: ui: Disconnect") */
+        row_t lr;                       /* the row's own words in the log, on a key press only */
 
+        lr.text[0] = 0;
         bt_row(i, &lr);
         log_printf("bt: ui: %s", r->kind == ROW_SCAN ? "Scan" : lr.text);
     }
@@ -261,7 +265,7 @@ static const keydef_t k_bt[] = {
 
 const page_t pg_bt = {
     .name = "bluetooth", .kind = PK_LIST, .icon = ICON_BT, .live = 1, .keys = k_bt, .title = "Bluetooth",
-    .count = build, .row = bt_row, .act = bt_act, .verb = bt_verb,
+    .count = build, .row = ap_bt_row, .act = ap_bt_act, .verb = bt_verb,
 };
 
 /* ---- glue ---------------------------------------------------------------------- */

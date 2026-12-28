@@ -43,6 +43,8 @@ static void check_playlist_faults(void)
 {
     assert(m3u_lists() == 2);
     s_bad_sector = "#IO-EDIT";
+    assert(m3u_open(1) < 0 && !m3u_count() && s_fault_hits);
+    s_fault_hits = 0;
     assert(m3u_remove(1, 0) < 0 && s_fault_hits);
     s_bad_sector = "#IO-IMPORT";
     s_fault_hits = 0;
@@ -52,18 +54,82 @@ static void check_playlist_faults(void)
     puts("playlist read faults OK");
 }
 
+static void check_index_queue(void)
+{
+    const lib_sec_t *s = g_lib_view[1].tr.sec;
+    queue_source_t p = {.vol = 1, .sec = LS_SONGS, .n = 5000};
+    lib_row_t row;
+    uint8_t buf[600];
+    fs_ref_t r;
+    int kind;
+
+    p.seq = s[LS_ALBTRK].crc + s[p.sec].crc;
+    for (int i = 0; i < 5000; i++) {
+        assert(!idx_row(1, LS_SONGS, (uint32_t)i, &row, buf, sizeof buf));
+        assert(!lib_ui_entry(&p, i, &r, &kind) && r.clus == row.ref.clus && kind == row.kind);
+    }
+    assert(lib_ui_entry(&p, -1, &r, &kind) && lib_ui_entry(&p, 5000, &r, &kind));
+    p.seq++;
+    assert(lib_ui_entry(&p, 400, &r, &kind) == -2); /* changed mapping, never silently substitute a file */
+    p.mode = P_SHUFFLE;
+    p.sec = LS_ALBTRK;
+    p.seq = s[LS_ALBTRK].crc;
+    p.total = p.n;
+    p.off = 419;
+    p.stride = 137;
+    for (int i = 4999; i >= 0; i--) {
+        uint32_t expected = (p.off + (uint32_t)i * p.stride) % p.total;
+        assert(!idx_row(1, LS_ALBTRK, expected, &row, buf, sizeof buf));
+        assert(!lib_ui_entry(&p, i, &r, &kind) && r.clus == row.ref.clus);
+    }
+    p.mode = P_GENRE;
+    p.sec = LS_GENALB;
+    p.seq = s[LS_ALBTRK].crc + s[p.sec].crc;
+    p.gn = idx_rows(1, p.sec);
+    /* Walk all albums then seek backwards across album boundaries. */
+    for (unsigned pass = 0; pass < 2; pass++) {
+        unsigned end = pass ? p.n : 0;
+        for (unsigned j = 0; j < p.gn; j++) {
+            unsigned a = pass ? p.gn - j - 1u : j;
+            assert(!idx_row(1, p.sec, a, &row, buf, sizeof buf));
+            unsigned count = row.b;
+            if (pass)
+                end -= count;
+            assert(!idx_row(1, LS_ALBTRK, row.a, &row, buf, sizeof buf));
+            assert(!lib_ui_entry(&p, (int)end, &r, &kind) && r.clus == row.ref.clus);
+            if (!pass)
+                end += count;
+        }
+        assert(end == (pass ? 0u : p.n));
+    }
+    puts("queue index OK (5000 songs, shuffle, genre, reverse, changed index)");
+}
+
 static void check_playlist(void)
 {
     m3u_ent_t e;
     char expected[80];
+    queue_source_t p = {.vol = 1, .from_list = 1, .n = M3U_MAX};
+    fs_ref_t r;
+    int kind;
+    check_index_queue();
     assert(m3u_lists() == 2);
     assert(m3u_open(1) == M3U_MAX);
+    memcpy(p.file, g_lists[1].file, sizeof p.file);
+    p.seq = m3u_stamp(&p.sd);
     for (int i = 0; i < M3U_MAX; ++i) {
         snprintf(expected, sizeof expected, "/SD/D%02d/T%03d.wav", i / 100, i % 100);
         assert(!m3u_entry(i, &e) && !strcmp(e.path, expected));
     }
     assert(m3u_append(1, &e, 1) == -5);
+    assert(m3u_open(0) == 0);
+    assert(!lib_ui_entry(&p, 2047, &r, &kind) && m3u_count() == 0);
+    assert(!m3u_queued(p.file, p.seq, 400, &e) && !strcmp(e.path, "/SD/D04/T000.wav"));
+    g_nlists = 0; /* a cold start has no browser selection yet */
+    assert(!lib_ui_entry(&p, 571, &r, &kind));
+    assert(m3u_open(1) == M3U_MAX);
     assert(!m3u_move(1, 16, -1));
+    assert(lib_ui_entry(&p, 16, &r, &kind) == -2); /* same count, different play order */
     assert(!m3u_remove(1, 16));
     assert(m3u_open(1) == M3U_MAX - 1);
     assert(!m3u_entry(15, &e) && !strcmp(e.path, "/SD/D00/T016.wav"));

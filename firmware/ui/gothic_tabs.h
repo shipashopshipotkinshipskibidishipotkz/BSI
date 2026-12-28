@@ -7,6 +7,6 @@ enum { GOTHIC_FOOTER_Y = 154 };
 
 extern unsigned char g_gothic_motion;
 void ap_gothic_tabs(int operation, int tab);
-void gothic_tabs(int operation, int tab);
+int gothic_tabs(int operation, int tab);
 
 #endif

@@ -156,29 +156,33 @@ int list_count(void)
     return L.n;
 }
 
+/* One temporary row: the live cursor search finishes before list_reload
+ * fills the cache. Neither pass keeps pointers into this scratch space. */
+static row_t s_row;
+
 /* Row i into cache slot s, fitted: the text before the value, the value at most 150 px. */
 static int fill(int s, int i)
 {
-    static row_t r;                       /* (210 B: not on the stack) */
+    row_t *r = &s_row;
     char t[160], v[48];
     int right, vw = 0, ch;
 
-    memset(&r, 0, sizeof r);
-    r.icon = NO_ICON;
-    nav_top()->row(i, &r);
-    right = r.flags & R_CHEV ? 300 : 310;
+    memset(r, 0, sizeof *r);
+    r->icon = NO_ICON;
+    nav_top()->row(i, r);
+    right = r->flags & R_CHEV ? 300 : 310;
     v[0] = 0;
-    if (r.value[0]) {
-        text_fit(&font_b13, r.value, -1, 150, v, sizeof v);
+    if (r->value[0]) {
+        text_fit(&font_b13, r->value, -1, 150, v, sizeof v);
         vw = text_width(&font_b13, v, -1) + 8;
     }
-    text_fit(r.flags & R_BOLD ? &font_m13 : &font_b13, r.text, -1, right - vw - 24, t, sizeof t);
-    ch = L.c[s].num != r.num || L.c[s].icon != r.icon || L.c[s].flags != r.flags || strcmp(L.c[s].t, t) ||
+    text_fit(r->flags & R_BOLD ? &font_m13 : &font_b13, r->text, -1, right - vw - 24, t, sizeof t);
+    ch = L.c[s].num != r->num || L.c[s].icon != r->icon || L.c[s].flags != r->flags || strcmp(L.c[s].t, t) ||
          strcmp(L.c[s].v, v);
-    L.c[s].id = r.id;
-    L.c[s].num = r.num;
-    L.c[s].icon = r.icon;
-    L.c[s].flags = r.flags;
+    L.c[s].id = r->id;
+    L.c[s].num = r->num;
+    L.c[s].icon = r->icon;
+    L.c[s].flags = r->flags;
     memcpy(L.c[s].t, t, sizeof t);
     memcpy(L.c[s].v, v, sizeof v);
     return ch;
@@ -1201,13 +1205,12 @@ void nav_tick(void)
 
         s_live = now;
         if (n != L.n) {                   /* rows came or went: the cursor stays on its row (by id) */
-            static row_t r;
             int s = e->cur - e->top, id = s >= 0 && s < L.nr && e->cur < L.n ? L.c[s].id : -1;
 
             for (int i = 0; id >= 0 && i < n; i++) {
-                memset(&r, 0, sizeof r);
-                p->row(i, &r);
-                if (r.id == id) {
+                memset(&s_row, 0, sizeof s_row);
+                p->row(i, &s_row);
+                if (s_row.id == id) {
                     e->cur = (int16_t)i;
                     break;
                 }

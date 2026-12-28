@@ -36,6 +36,8 @@
 static uint8_t s_state = 0xFF;       /* debounced: 1 in, 0 out, 0xFF not sampled yet (boot) */
 static uint8_t s_last, s_same, s_mounted, s_ev, s_retry, s_miss, s_protected;
 static uint32_t s_t, s_serial, s_ev_serial, s_wr0;
+static uint32_t s_usb_cid[4], s_usb_serial;
+static uint8_t s_usb_guard;
 static char s_text[28];
 
 /* One slot: an event not read yet is replaced by a newer one (whoever reads them compares serials:
@@ -92,6 +94,15 @@ static void mount(int init)
     r = fs_target_mount_rw(1, "SD", volume_read, s_protected ? NULL : sd_write_async, 0);
     s_mounted = r == 0;
     s_serial = fs_target_serial(1);
+    if (s_mounted && s_usb_guard) {
+        uint32_t cid[4];
+        if (queue_uses_sd() && (s_serial != s_usb_serial || sd_get_cid(cid) ||
+                                memcmp(cid, s_usb_cid, sizeof cid))) {
+            queue_clear();
+            log_printf("queue: SD changed during USB");
+        }
+        s_usb_guard = 0;
+    }
     snprintf(s_text, sizeof s_text, "%uM %s %db %s", (unsigned)(sd_sectors() >> 11), sd_is_hc() ? "HC" : "SC",
              sd_bus_width(), r ? (r == FS_ERR_IO ? "rd err" : "no fs") : fs_target_type(1));
 }
@@ -206,6 +217,13 @@ card_in:
 void sdcard_usb_begin(void)
 {
     if (s_mounted) {
+        if (queue_uses_sd()) {
+            s_usb_serial = s_serial;
+            if (sd_get_cid(s_usb_cid))
+                queue_clear();
+            else
+                s_usb_guard = 1;
+        }
         fs_target_unmount(1);            /* (synced first: the PC sees the card whole) */
         emmc_sync();                     /* (what that flushed, on the card before the PC reads it) */
     }
@@ -218,7 +236,9 @@ void sdcard_usb_end(void)
 
     if (s_state != 1u)
         return;
-    mount(0);                            /* (the PC may have formatted it: mounted if it can be now) */
+    /* Re-identify even a same-serial replacement. If mounting fails
+     * the guard survives until the next successful retry. */
+    mount(s_usb_guard);
     log_printf("sd: USB wrote %u; %s", (unsigned)wrote, s_text);
     if (wrote && s_mounted)
         post(SD_EV_CHANGED);
