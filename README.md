@@ -24,12 +24,13 @@
 | --- | --- | --- |
 | [1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0) | [Полный ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.1.0/BSI-1.1.0-512M.zip) | Gothic, часы, персонаж, обложки из RGB-файлов и USB-ЦАП для ПК |
 | [1.3.3-dev · предварительная](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.3-dev) | [Полный ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/BSI-1.3.3-dev-512M.zip) | Исправления ложных отключений microSD, сохранение очереди при сбоях записи и защита плейлистов M3U |
-| [1.4.0-rc1 · кандидат в релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.4.0-rc1) | [Полный ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/BSI-1.4.0-rc1-512M.zip) | Очереди длиннее 400 треков, Play next, Add to queue и восстановление из двух копий |
+| [1.4.0-rc1 · предыдущая](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.4.0-rc1) | [Полный ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/BSI-1.4.0-rc1-512M.zip) | Очереди длиннее 400 треков, Play next, Add to queue и восстановление из двух копий |
+| [1.4.0-rc2 · кандидат в релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.4.0-rc2) | [Полный ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc2/BSI-1.4.0-rc2-512M.zip) | Сохранение позиции перед USB DAC и Mobile DAC, корректные сообщения в начале и конце очереди |
 | [BSI Studio 3.2 · предварительная](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.4.0-rc1) | [Windows EXE](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/BSI-Studio.exe) | Диагностика microSD и очереди по журналу плеера, обложки, шаблоны, монтаж GIF и установка с откатом |
 
-Для первой установки скачайте полный ZIP и следуйте [инструкции](#install). Для обновления с 1.3.3-dev до 1.4.0-rc1 достаточно [MINIV910.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/MINIV910.IMG). [Сверьте SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/SHA256SUMS.txt) перед копированием. Ваши фотографии и макеты хранятся отдельно.
+Для первой установки скачайте полный ZIP и следуйте [инструкции](#install). Для обновления с 1.3.3-dev или RC1 до 1.4.0-rc2 достаточно [MINIV911.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc2/MINIV911.IMG). [Сверьте SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc2/SHA256SUMS.txt) перед копированием. Ваши фотографии и макеты хранятся отдельно.
 
-**1.4.0-rc1** прошла 286 переключений в симуляторе. На одном Echo Mini 512 МБ проверены установка, запуск с microSD, перенос очереди из 400 треков с сохранением Shuffle и запись позиции перед входом в USB. [Расширенные испытания](bsi/QUEUE.md) продолжаются.
+После обновления с RC1 до RC2 один Echo Mini 512 МБ восстановил полную очередь из 571 трека в Shuffle, начал воспроизведение и сохранил позицию при входе в USB disk. В симуляторе прошли 286 переключений без потери microSD. Там же проверены кнопки на границах очереди и сохранение позиции при переходе из DAC в USB disk. [Подробности и план проверки](bsi/QUEUE.md).
 
 После ошибки записи сообщение `Lists on Internal: SD read-only` означает, что плеер продолжает читать карту, а списки сохраняет во внутренней памяти. [Как работает восстановление](bsi/ARTWORK.md#переключение-треков-с-microsd).
 
@@ -61,10 +62,14 @@ BSI развивает GILB на уровне исходного кода, а н
 | [Встроенные обложки](bsi/ARTWORK.md) | Изображения извлекаются из тегов с ограничением нагрузки или читаются из кэша. ART2 хранит варианты 56 × 56 и 112 × 112 с отдельными контрольными суммами. При повреждении крупной картинки доступна маленькая. |
 | [BSI Studio](bsi/studio.py) | Приложение Python/PyQt6 редактирует шаблоны, преобразует графику и записывает выбранные ресурсы во внутреннюю память. Перед установкой создаётся резервная копия; музыка и образ прошивки не перезаписываются. |
 
-Образ `MINIV910.IMG` содержит код и модули для 512 МБ в сборке 1.4.0-rc1; пользовательские темы и медиа находятся отдельно в каталогах `BSI/` и `GILB/`. Это позволяет менять оформление без повторной прошивки.
+Образ `MINIV911.IMG` содержит код и модули для 512 МБ в сборке 1.4.0-rc2. Пользовательские темы и медиа находятся отдельно в каталогах `BSI/` и `GILB/`. Это позволяет менять оформление без повторной прошивки.
 
 <a id="studio"></a>
-## Что нового в 1.4.0-rc1
+## Что нового в 1.4.0-rc2
+
+При входе в **USB DAC** или **Mobile DAC** плеер сохраняет очередь и время до остановки декодера. После выхода нажмите PLAY, чтобы продолжить трек с поддержкой перемотки. Если следом открыть USB disk без воспроизведения, сохранённое время останется прежним.
+
+Тройное нажатие PLAY в первые три секунды первой песни показывает **Beginning of the queue**. В конце очереди двойное нажатие показывает **End of the queue**. При попытке выйти за границу сохраняется прежнее состояние воспроизведения или паузы.
 
 Чтобы [загрузить в очередь больше 400 песен](bsi/QUEUE.md), после обновления заново выберите трек в All Songs. Удерживайте MENU на песне, чтобы поставить её следующей или в конец очереди. [Диагностика в Studio 3.2](bsi/STUDIO-DIAGNOSTICS.md) показывает, когда плеер терял связь с картой и как восстановилась очередь.
 
@@ -155,21 +160,21 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 
 ![Анимация Стокгольмского собора](docs/images/storkyrkan.gif)
 
-[Скачать HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/HOME.BSM) для плеера или [открыть GIF](docs/images/storkyrkan.gif) в Studio. Сохраните копию своего фона перед заменой.
+[Скачать HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc2/HOME.BSM) для плеера или [открыть GIF](docs/images/storkyrkan.gif) в Studio. Сохраните копию своего фона перед заменой.
 
 <a id="install"></a>
 ## Установка на 512 МБ
 
 Неудачное обновление может помешать загрузке плеера. Зарядите его, сделайте резервную копию внутренней памяти, сохраните [заводской архив FiiO 4.0.0](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V4.0.0.zip) и прочитайте [инструкцию восстановления](bsi/RECOVERY-RU.md). Выключите плеер и извлеките microSD.
 
-1. **Подготовьте образ.** Для 1.4.0-rc1 скачайте [SHA256SUMS.txt](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/SHA256SUMS.txt). Если скачали ZIP, проверьте его хеш и распакуйте архив на компьютере. Сверьте хеш `MINIV910.IMG` перед копированием. Для других версий возьмите файлы и контрольные суммы со страницы соответствующего выпуска. В архиве GitHub Source code готового образа нет.
+1. **Подготовьте образ.** Для 1.4.0-rc2 скачайте [SHA256SUMS.txt](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc2/SHA256SUMS.txt). Если скачали ZIP, проверьте его хеш и распакуйте архив на компьютере. Сверьте хеш `MINIV911.IMG` перед копированием. Для других версий возьмите файлы и контрольные суммы со страницы соответствующего выпуска. В архиве GitHub Source code готового образа нет.
 2. **Скопируйте IMG.** Подключите плеер к компьютеру в режиме **USB disk**. Перенесите старые образы обновления на компьютер. Оставьте в корне внутреннего диска только один файл обновления с исходным именем. Безопасно извлеките диск и отключите кабель.
 3. **Установите прошивку.** Заводская версия может начать обновление автоматически. В BSI откройте **Settings → System → Firmware update**. Проверьте имя, размер **5120 КиБ** и SHA-256. Нажмите **PLAY** для установки или **BACK**, если данные отличаются. Не выключайте плеер и не нажимайте RST во время записи. В BSI дождитесь **Update done (cleanup 0)** и следуйте подсказке о перезапуске.
 4. **Проверьте версию** в **Settings → System → About**. Для возврата стандартного фона в Studio сохраните копию темы, откройте «Главная → GIF или монохром → Пример» и установите шаблон.
 5. **При первой установке Gothic** снова подключите USB disk. Скопируйте папки `BSI/` и `GILB/` из распакованного ZIP выбранной версии в корень внутренней памяти, объединяя их с существующими. Сохраните свой `GILB.TXT`, плейлисты и музыку. После безопасного извлечения применится `GILB/LOOK.TXT`. Если главная не появилась, выберите **Settings → Display → Look → Gothic** и включите **Idle screen**.
 6. Проверьте воспроизведение и USB. Перед возвратом microSD выключите плеер.
 
-Для сверки SHA-256 в PowerShell запустите `Get-FileHash .\MINIV910.IMG -Algorithm SHA256`. Для другой версии или ZIP подставьте имя своего файла.
+Для сверки SHA-256 в PowerShell запустите `Get-FileHash .\MINIV911.IMG -Algorithm SHA256`. Для другой версии или ZIP подставьте имя своего файла.
 
 <a id="recovery"></a>
 ## Возврат на заводскую прошивку
@@ -236,7 +241,9 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 
 **BSI Gothic is an unofficial GILB fork for the 512 MB Echo Mini only.** Check your model, charge the player, back up internal storage and remove the microSD while powered off. Custom firmware can prevent booting.
 
-- **[1.4.0-rc1](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.4.0-rc1)** supports [long queues](bsi/QUEUE.md#english) and two generations of resume data. Select a song in All Songs to queue the full library. Hold MENU on a song for Play next or Add to queue. One 512 MB player successfully booted and restored a 400-song shuffle queue. Extended hardware testing is still pending. [Full ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/BSI-1.4.0-rc1-512M.zip) · [Update image](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/MINIV910.IMG) · [Studio 3.2 for Windows with log diagnostics](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/BSI-Studio.exe) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/SHA256SUMS.txt)
+One 512 MB player updated from RC1 to RC2, restored all 571 songs in Shuffle, started playback and saved its position on entering USB disk. Simulator checks covered 286 track changes without card loss, queue boundaries and resume across DAC and USB disk.
+
+- **[1.4.0-rc2](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.4.0-rc2)** saves the queue and position before USB DAC or Mobile DAC stops playback. Press PLAY after leaving DAC to resume seekable files. Previous at the start of the queue now shows “Beginning of the queue” and keeps the original playback or pause state. [Queue controls and limitations](bsi/QUEUE.md#english) · [Full ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc2/BSI-1.4.0-rc2-512M.zip) · [Update image](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc2/MINIV911.IMG) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc2/SHA256SUMS.txt)
 - **[Release 1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0)** includes `MINIV902.IMG`, Gothic assets and folder-based covers. Follow the [English installation guide](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/blob/v1.1.0/README.md#english).
 - **[1.3.3-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.3-dev)** fixes false microSD disconnects during track changes and keeps the queue when the same card recovers in read-only mode. [Full ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/BSI-1.3.3-dev-512M.zip) for first install, [MINIV909.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/MINIV909.IMG) for existing Gothic setups. Verify [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/SHA256SUMS.txt). Keep only one update image at the internal drive root. Safely eject, update via Settings → System → Firmware update and leave power on until complete. After first install merge `BSI/` and `GILB/` from the ZIP into internal storage.
 - **[Studio 3.2 for Windows](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc1/BSI-Studio.exe)** — Connect a BSI player in USB disk mode for automatic detection. Create a portable .bsitpl template, drag layers, trim animations, edit fonts and apply it with local backup and restore. The Player can prioritize GIFs, show them only when artwork is missing, or hide them entirely since 1.3.1-dev. Import original photos for full-color 320 × 170 Home and splash images or a 92 × 92 custom Player picture. Color splash and Player stills require 1.3.2-dev or later. The interface is in Russian.
@@ -256,7 +263,7 @@ See the [source-level overview](#architecture), [queue internals](bsi/QUEUE.md#e
 Linux или WSL, GNU Make, Arm GNU Toolchain 13.2, Python 3, Pillow, FFmpeg и GCC. Для симулятора также нужны SDL2, rsync, dosfstools и mtools. Используйте чистую копию ветки и собственный заводской образ.
 
 ```bash
-make -j8 cfw-img BOARD=512m REVERSE_LISTS=1 UPDATE_IMG=MINIV910.IMG STOCK_IMG="/path/to/MINIV400.IMG"
+make -j8 cfw-img BOARD=512m REVERSE_LISTS=1 UPDATE_IMG=MINIV911.IMG STOCK_IMG="/path/to/MINIV400.IMG"
 python3 bsi/check-usb.py build/cfw/rechord_ap.elf
 python3 bsi/test-art.py
 python3 bsi/bench-art.py
@@ -265,10 +272,10 @@ bash bsi/test-sd-queue.sh
 bash bsi/test-library.sh
 bash bsi/test-queue-save.sh
 bash bsi/test-queue-audio.sh
-sha256sum build/MINIV910.IMG
+sha256sum build/MINIV911.IMG
 ```
 
-Для проверки очереди с 571 треком соберите симулятор командой `make -j8 sim BOARD=512m REVERSE_LISTS=1` и после подготовки ресурсов Gothic запустите `bash bsi/test-queue-library.sh`.
+Для проверки очереди с 571 треком соберите симулятор командой `make -j8 sim BOARD=512m REVERSE_LISTS=1` и после подготовки ресурсов Gothic запустите `bash bsi/test-queue-library.sh`. Для проверки границ очереди и сохранения позиции при входе в режим ЦАП запустите `bash bsi/test-dac-queue.sh`.
 
 Для проверки кэша и экранов после подготовки ресурсов Gothic запустите `bash bsi/test-hd-art.sh`, `bash bsi/test-sd-art.sh`, `bash bsi/test-mobile.sh`, `bash bsi/test-style.sh` и `bash bsi/test-art-playback.sh`. Нужны также mutagen и metaflac. Снимки появятся в `build/gothic/`.
 

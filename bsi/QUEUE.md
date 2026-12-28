@@ -1,6 +1,12 @@
-# Очередь BSI Gothic 1.4.0-rc1
+# Очередь BSI Gothic 1.4.0-rc2
 
-Кандидат в релиз для Echo Mini 512 МБ. Для установки с 1.3.3-dev достаточно `MINIV910.IMG`. Сохраните резервную копию внутренней памяти и плейлистов. Подготовьте заводской образ 4.0.0 для 512 МБ и прочитайте [инструкцию восстановления](RECOVERY-RU.md). Обновление записывает оба слота.
+Кандидат в релиз для Echo Mini 512 МБ. Для обновления с 1.3.3-dev или 1.4.0-rc1 достаточно `MINIV911.IMG`. Сохраните резервную копию внутренней памяти и плейлистов. Подготовьте заводской образ 4.0.0 для 512 МБ и прочитайте [инструкцию восстановления](RECOVERY-RU.md). Обновление записывает оба слота.
+
+## Переключение и USB DAC
+
+Дважды нажмите PLAY для перехода вперёд. Три нажатия в первые три секунды трека возвращают к предыдущему, позже запускают текущий заново. Если предыдущей песни нет, появится **Beginning of the queue**. Если следующей нет, появится **End of the queue**. При этом плеер сохраняет прежнее состояние воспроизведения или паузы. В режиме повтора всей очереди плеер переходит с одного края на другой.
+
+Перед USB DAC и Mobile DAC плеер запоминает текущую песню и время. Выйдите кнопкой BACK и нажмите PLAY для продолжения. Можно сразу перейти в USB disk. Сохранённое время останется доступно для автоматического продолжения при следующем запуске с настройкой «Track». При выборе другой песни прежнее время сбрасывается. Форматы без перемотки на устройстве (Vorbis, Opus, APE, WMA) могут начинаться с начала.
 
 ## Как изменить очередь
 
@@ -21,7 +27,7 @@
 
 ## Проверка на плеере перед стабильным выпуском
 
-Сначала проверьте номер версии в Settings → System → About. Для каждого прогона запишите файловую систему карты, режим обложек, выход звука и версию. Проверьте два носителя, по возможности FAT32 и exFAT. Сохраните журнал после каждого прогона.
+Сначала проверьте номер версии в Settings → System → About. Для каждого прогона запишите файловую систему карты, режим обложек, выход звука и версию. Для проверки RC2 оставьте FLAC на паузе после 10 секунд, войдите в USB DAC, выйдите через BACK, затем войдите в USB disk. Проверьте время после перезапуска. Повторите с Mobile DAC и выходом прямо к PLAY. Проверьте два носителя, по возможности FAT32 и exFAT. Сохраните журнал после каждого прогона.
 
 - По 100 переключений на каждой карте. Проверьте кнопки, выбор строки Queue, автоматический переход, паузу и возврат из библиотеки с обложками и без них.
 - Пройдите 399 → 400 → 401 → 400. Поставьте песню следующей, вторую в конец, перезапустите плеер. Проверьте Shuffle, номер и время. Войдите в USB-диск дважды без запуска трека между подключениями.
@@ -30,7 +36,11 @@
 
 ## English
 
-This release candidate targets Echo Mini 512 MB only. Keep backups and a stock 4.0.0 recovery image. The updater writes both slots. Existing 1.3.3-dev installations need only MINIV910.IMG. Open All Songs again to use the entire library. A legacy saved queue contains at most 400 songs.
+This release candidate targets Echo Mini 512 MB only. Keep backups and a stock 4.0.0 recovery image. The updater writes both slots. Existing 1.3.3-dev and 1.4.0-rc1 installations need only MINIV911.IMG. Open All Songs again to use the entire library. A legacy saved queue contains at most 400 songs.
+
+Double-tap PLAY for Next. Triple-tap within the first three seconds for Previous, or later to restart the song. At either boundary the player keeps the previous playback or pause state. Repeat all wraps in either direction.
+
+USB DAC and Mobile DAC save the current track and position before stopping playback. After BACK, press PLAY or switch directly to USB disk. Resume from the saved time requires a seekable format. Vorbis, Opus, APE and WMA may start from the beginning. Selecting another track clears the pending position.
 
 While a song is playing, hold MENU on a song in the library or a playlist. Play next inserts it immediately after the current song. Add to queue appends it. In Repeat track, use Next or leave repeat mode to advance. Queues use up to 65,535 positions including edits. A playlist file holds up to 2,048 entries. A queue starting with at most 400 songs can grow to 412. A longer source has room for 155 inserts. A full queue rejects further edits without dropping songs.
 

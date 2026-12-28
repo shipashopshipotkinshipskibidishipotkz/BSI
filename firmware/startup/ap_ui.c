@@ -46,7 +46,7 @@ void ap_bg_sync(void);
 void bt_app_init(void);
 void bt_app_tick(void);
 void bt_app_external(int streaming);
-void ap_usb_dac(void), ap_mobile_dac(void);  /* ap_ovl.c: the USB DAC overlay's gates */
+void ap_run_dac(int mobile);          /* ap_ovl.c: loads the USB DAC overlay */
 #include "services/lib.h"              /* the library's gates (ap_ovl.c) */
 #include "services/ovl.h"              /* OVL_TEXT: functions in overlays */
 /* the card's block writer: drivers' sd_write when there is one (else the card stays read-only) */
@@ -975,24 +975,36 @@ OVL_TEXT(usbdac) static int uac_tick(void)
     return g_uac_leave;
 }
 
-OVL_TEXT(usbdac) void usb_dac_session(int mobile)   /* in the USB DAC overlay (startup/ap_ovl.c) */
+/* Loading the DAC can evict USBOUT and halt the decoder. Validate first,
+ * then capture the playing or paused position before even loading the DAC. */
+static void run_dac(int mobile)
 {
-    int r;
-    int supply = mobile ? CFG_DAC_BATTERY : g_cfg.dac_charge;
-
     if (!mobile && !usb_cable()) {       /* from the menu without a cable: nothing to wait for (on the
                                           * device this path hung with no way out, 2026-10-16) */
         log_printf("ui: USB DAC: no cable");
         nav_toast(ICON_USB, TOAST_WARN, "Connect the cable first");
         return;
     }
+    if (mobile && g_cfg.usb_out) {
+        nav_toast(ICON_WARN, TOAST_WARN, "Turn USB-C earphones off");
+        return;
+    }
+    if (s_user)
+        ap_npx_queue(NP_QUEUE_DAC);
+    ap_run_dac(mobile);
+}
+
+void ap_usb_dac(void) { run_dac(0); }
+void ap_mobile_dac(void) { run_dac(1); }
+
+OVL_TEXT(usbdac) void usb_dac_session(int mobile)
+{
+    int r;
+    int supply = mobile ? CFG_DAC_BATTERY : g_cfg.dac_charge;
+
     if (mobile) {
         /* Cancel the asynchronous host probe before taking over the port.
          * Never restart a host supply into a phone when leaving the session. */
-        if (g_cfg.usb_out) {
-            nav_toast(ICON_WARN, TOAST_WARN, "Turn USB-C earphones off");
-            return;
-        }
         if (s_waking) {
             usb_probe_abort();
             s_waking = 0;
@@ -1368,7 +1380,7 @@ void ap_later(void (*fn)(void)) { s_later = fn; }
 int ap_cable(void) { return usb_cable() && !usb_out_active(); }
 int ap_power_ok(void) { return s_power_press_ok; }
 void ap_usb_disk(void) { usb_storage_run(); }
-/* ap_usb_dac, ap_dac_test, ap_usb_console, ap_usb_probe, ap_usb_detect, ap_bt_listen, ap_te_probe:
+/* ap_dac_test, ap_usb_console, ap_usb_probe, ap_usb_detect, ap_bt_listen, ap_te_probe:
  * the gates of the overlays that hold them (startup/ap_ovl.c) */
 OVL_TEXT(dev) void te_probe_test(void) { panel_te_probe(); log_flush("te"); }   /* Developer > Panel TE (test): the log */
 void ap_power_off(void) { power_off(NULL); }

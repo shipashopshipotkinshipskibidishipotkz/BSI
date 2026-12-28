@@ -184,7 +184,7 @@ void __real_usb_uac_key(int key);
 static const usbdac_api_t k_usbdac OVL_API(usbdac) = { usb_dac_session, __real_usb_uac_key };
 OVL_HEADER(usbdac, OVL_USBDAC, &k_usbdac);
 
-static void run_dac(int mobile)
+void ap_run_dac(int mobile)
 {
     if (!ovl_get(OVL_USBDAC)) {
         refused(OVL_USBDAC);
@@ -192,9 +192,6 @@ static void run_dac(int mobile)
     }
     GATE_V(ovl_if, OVL_USBDAC, usbdac_api_t, session(mobile));
 }
-
-void ap_usb_dac(void) { run_dac(0); }
-void ap_mobile_dac(void) { run_dac(1); }
 
 void __wrap_usb_uac_key(int key)     /* startup/ap_bt.c: the earphones' keys, during a session */
 {

@@ -512,6 +512,8 @@ int audio_skip(int dir)
         pos = queue_prev_pos();
     else
         pos = queue_pos();
+    if (pos < 0)
+        return AUDIO_SKIP_BOUNDARY;
     target = queue_ref(pos);
     if (!target)
         return -3;

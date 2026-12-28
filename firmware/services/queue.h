@@ -67,6 +67,7 @@ void queue_heard(int pos);
 void queue_heard_ref(int pos, const fs_ref_t *ref, int kind);
 int queue_check_pending(void);
 int queue_pos(void);
+uint32_t queue_dac_ms(void);        /* PLAY after USB DAC, until a new selection */
 /* Positions for the next / previous track buttons (repeat-all wraps); -1 = none. */
 int queue_next_pos(void);
 int queue_prev_pos(void);

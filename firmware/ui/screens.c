@@ -1222,10 +1222,19 @@ band:
         seek_band();
 }
 
-static void ensure_playing(int rc)
+static void skip_track(int previous, int before_taps)
 {
-    if (rc != PLAYER_OK)
-        nav_toast(ICON_QUEUE, TOAST_TEXT, "End of the queue");
+    int rc = previous ? player_prev() : player_next();
+
+    if (rc == PLAYER_ERR_EMPTY) {
+        /* The first tap toggled pause before we knew this was a skip. */
+        if (before_taps == PLAYER_PLAYING && player_get_state() == PLAYER_PAUSED)
+            player_play();
+        else if (before_taps == PLAYER_PAUSED && player_get_state() == PLAYER_PLAYING)
+            player_pause();
+        nav_toast(ICON_QUEUE, TOAST_TEXT, previous ? "Beginning of the queue" : "End of the queue");
+    } else if (rc != PLAYER_OK)
+        nav_toast(ICON_WARN, TOAST_WARN, "Cannot play track");
     else if (player_get_state() == PLAYER_PAUSED)
         player_play();
 }
@@ -1259,23 +1268,21 @@ void np_act(int a, int i)
         if (ev->taps <= 1) {
             int st = player_get_state();
 
+            N.win = (uint8_t)(st + 1);   /* nonzero until IG_END, also remembers the first tap */
             if (st == PLAYER_PLAYING)
                 player_pause();
             else
                 log_printf("ui: play: %d", player_play());
         }
-        N.win = 1;
         break;
     case A_PLAY_END:
+        if (ev->taps == 2 || ev->taps == 3)
+            skip_track(ev->taps == 3, N.win - 1);
         N.win = 0;
-        if (ev->taps == 2)
-            ensure_playing(player_next());
-        else if (ev->taps == 3)
-            ensure_playing(player_prev());
         break;
     case A_PLAY_HOLD:
         if (ev->taps <= 1)
-            ensure_playing(player_next());
+            skip_track(0, -1);
         break;
     case A_SEEK:                              /* VOL 2x (or 3x) + hold */
         if (!ev || ev->taps < 2 || K.on || !np_loaded())
@@ -1538,7 +1545,7 @@ static void opt_act(int a, int i)
     switch (id) {
     case O_PREV:
         nav_pop();
-        ensure_playing(player_prev());
+        skip_track(1, -1);
         break;
     case O_QUEUE:
         nav_push(&pg_queue, 0);

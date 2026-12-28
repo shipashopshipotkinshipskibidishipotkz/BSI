@@ -69,7 +69,9 @@ int32_t *audio_ext_ring(void);
 uint32_t audio_ext_pos(void);           /* the frame the DMA reads now (block granular) */
 void audio_ext_stop(void);
 /* +1: next track; -1: previous (or the start of this one if more than 3 s in).
- * Returns audio_play()'s result. */
+ * Positive for a queue boundary, zero on success, negative on failure
+ * (including -5 for an unsupported USB-C output format). */
+#define AUDIO_SKIP_BOUNDARY 1
 int audio_skip(int dir);
 /* Play the current track from ms on (its stream restarted at the coded unit before that time, the
  * frames before it dropped by core B: playback resumes at that very sample, gapless onwards). 0, or

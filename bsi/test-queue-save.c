@@ -325,6 +325,42 @@ static void paging(void)
     puts("PASS full legacy-sized queue edited and restored without dropping tracks");
 }
 
+static void dac_resume(void)
+{
+    memset(disk, 0, sizeof disk);
+    for (int pass = 0; pass < 2; pass++) {
+        reboot();
+        queue_source_t src = {.n = 571, .vol = 1, .start = 8};
+        s_q[0].ref = (fs_ref_t){.vol = 1, .clus = 1008};
+        s_q[0].kind = DL_FLAC;
+        queue_extend(&src);
+        playback = pass ? PLAYER_PAUSED : PLAYER_PLAYING;
+        now = pass ? 57219 : 3100;
+        assert(!npx_queue(NP_QUEUE_DAC) && queue_dac_ms() == now);
+        playback = PLAYER_STOPPED;
+        unsigned writes = opened;
+        assert(!npx_queue(NP_QUEUE_DAC) && !npx_queue(0) && opened == writes);
+        reboot();
+        assert(!queue_dac_ms() && npx_queue(1) == now && queue_pos() == 8 && queue_count() == 571);
+        assert(queue_ref(8)->clus == 1008);
+    }
+    puts("PASS DAC from playing and paused, repeated DAC, USB disk, cold resume at 9/571");
+    playback = PLAYER_PLAYING;
+    now = 37000;
+    assert(!npx_queue(NP_QUEUE_DAC) && queue_dac_ms() == now);
+    playback = PLAYER_STOPPED;
+    queue_seek(9);
+    assert(!queue_dac_ms() && !npx_queue(0));
+    reboot();
+    assert(npx_queue(1) == 0 && queue_pos() == 9);
+    playback = PLAYER_PAUSED;
+    assert(!npx_queue(NP_QUEUE_DAC) && queue_dac_ms() == now);
+    missing = queue_ref(9)->clus;
+    assert(npx_queue(2) == 1 && !queue_dac_ms());
+    missing = 0;
+    puts("PASS no DAC timestamp inherited by a new selection or replacement after USB");
+}
+
 int main(void)
 {
     assert(npx_queue(1) == -1);
@@ -463,5 +499,6 @@ int main(void)
     assert(queue_from_folder("/SD/Music", NULL, &gone, &incomplete) == FS_ERR_OPEN);
     assert(!queue_count());
     puts("PASS 159-byte source after reboot and vanished file does not select the first song");
+    dac_resume();
     return 0;
 }

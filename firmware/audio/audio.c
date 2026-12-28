@@ -1654,6 +1654,8 @@ int audio_skip(int dir)
         pos = queue_prev_pos();
     else
         pos = queue_pos();                           /* restart this one */
+    if (pos < 0)
+        return AUDIO_SKIP_BOUNDARY;
     /* Do not halt a valid stream for a skip during card-detect debounce. */
     target = queue_ref(pos);
     if (!target)

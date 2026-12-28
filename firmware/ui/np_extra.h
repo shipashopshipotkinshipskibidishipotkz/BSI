@@ -34,7 +34,7 @@ typedef struct {
     void (*rg)(const fs_ref_t *ref, int kind, int32_t g[2]);   /* ReplayGain (audio/rg_read.c) */
 } npx_api_t;
 long npx_queue(int op);
-enum { NP_QUEUE_PREVIEW = 3, NP_QUEUE_CONTINUE };
+enum { NP_QUEUE_PREVIEW = 3, NP_QUEUE_CONTINUE, NP_QUEUE_DAC };
 void np_preview(const fs_ref_t *ref, uint32_t ms);
 /* The grid's covers (ui/lib_ui.c fills them as it gives Library > Albums' rows; ui/nav.c PK_GRID draws
  * them): slot i & 3 holds row g_grid_index[slot]'s cover56.rgb, size 0 when it has none. */

@@ -32,6 +32,8 @@ static uint16_t s_order[Q_SLOTS];
 static int s_n, s_mode, s_stream, s_pos;
 static int s_page, s_cached, s_source_error;
 static uint8_t s_pending;
+static uint32_t s_dac_ms;
+uint32_t queue_dac_ms(void) { return s_dac_ms; }
 int queue_check_pending(void) { return s_pending; }
 static q_ext_t s_ext;
 static uint32_t s_rng = 0x9E3779B9u;
@@ -47,6 +49,7 @@ static const queue_api_t host_api = {.mode = q_mode, .walk = q_walk, .insert = q
 
 void queue_clear(void)
 {
+    s_dac_ms = 0;
     s_n = s_stream = s_pos = s_cached = s_pending = 0;
     memset(&s_ext, 0, sizeof s_ext);
 }
@@ -382,6 +385,7 @@ void queue_heard(int pos)
 
 void queue_seek(int pos)
 {
+    s_dac_ms = 0;
     queue_heard(pos);
     s_stream = queue_pos();
 }
@@ -645,7 +649,7 @@ OVL_TEXT(qsave) static int qf_latest(qf_record_t *best)
     return slot;
 }
 
-OVL_TEXT(qsave) static int qf_save(void)
+OVL_TEXT(qsave) static int qf_save(int dac)
 {
     qf_record_t r, last;
     qf_hdr_t *h = &r.h;
@@ -655,15 +659,20 @@ OVL_TEXT(qsave) static int qf_save(void)
 
     if (!s_n || s_pending)
         return -1;
+    memset(&r, 0, sizeof r);
+    ps = player_get_state();
+    if (ps == PLAYER_PLAYING || ps == PLAYER_PAUSED) {
+        h->ms = (uint32_t)player_get_position_ms();
+        if (dac)
+            s_dac_ms = h->ms;
+    } else if (ps == PLAYER_STOPPED)
+        h->ms = s_dac_ms;
     slot = qf_latest(&last);
     if (slot == QF_IO)
         return -3;
-    memset(&r, 0, sizeof r);
-    ps = player_get_state();
     h->magic = QF_MAGIC;
     h->n = (uint32_t)s_n;
     h->pos = (uint32_t)s_pos;
-    h->ms = ps == PLAYER_PLAYING || ps == PLAYER_PAUSED ? (uint32_t)player_get_position_ms() : 0u;
     h->mode = (uint8_t)s_mode;
     char src[sizeof h->src + sizeof r.tail] = {0};
     h->tree = (uint8_t)player_src_get(src, sizeof src);
@@ -681,11 +690,11 @@ OVL_TEXT(qsave) static int qf_save(void)
         r.seq = last.seq;
         /* USB disk stops playback. A second USB session or shutdown must
          * not replace the identical paused snapshot with time zero. */
-        if (ps == PLAYER_STOPPED)
+        if (ps == PLAYER_STOPPED && !s_dac_ms)
             h->ms = last.h.ms;
         if (qf_crc(&r) == last.crc)
             return 0;
-        if (ps == PLAYER_STOPPED)
+        if (ps == PLAYER_STOPPED && !s_dac_ms)
             h->ms = 0;
     }
     r.seq++;
@@ -728,6 +737,8 @@ OVL_TEXT(qsave) static int qf_check(void)
         bad++;
     }
     s_lost = s_n && (s_q[s_order[s_pos]].kind & QK_BAD);
+    if (s_lost)
+        s_dac_ms = 0;
     if (!bad)
         return 0;
     if (s_ext.src.n && !s_lost) {
@@ -845,8 +856,8 @@ OVL_TEXT(qsave) static long qf_load(int op)
  * queue in memory (after the computer wrote to the disk). */
 OVL_TEXT(qsave) long npx_queue(int op)
 {
-    if (op == 0) {
-        int r = qf_save();
+    if (op == 0 || op == NP_QUEUE_DAC) {
+        int r = qf_save(op == NP_QUEUE_DAC);
 
         if (r != -1)
             log_printf("queue: saved %d tracks, track %d (%d)", queue_count(), queue_pos() + 1, r);

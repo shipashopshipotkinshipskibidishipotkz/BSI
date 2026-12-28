@@ -136,6 +136,8 @@ int player_play(void)
     {   /* the result in the boot trail (raw sectors, carried to the next boot): no device log has
          * ever held a playback session (2026-10-16), the trail survives what ended those boots */
         static uint32_t s_plays;
+        if (queue_dac_ms())
+            audio_start_at(queue_dac_ms());
         int r = audio_play(queue_pos());
 
         s_plays++;
@@ -193,8 +195,14 @@ int player_seekable(void)
     audio_status(&st);
     return st.seq && audio_seekable(st.track.codec);
 }
-int player_next(void) { return audio_skip(1) == 0 ? PLAYER_OK : PLAYER_ERR_EMPTY; }
-int player_prev(void) { return audio_skip(-1) == 0 ? PLAYER_OK : PLAYER_ERR_EMPTY; }
+static int player_skip(int dir)
+{
+    int rc = audio_skip(dir);
+    return rc == AUDIO_SKIP_BOUNDARY ? PLAYER_ERR_EMPTY : rc ? PLAYER_ERR : PLAYER_OK;
+}
+
+int player_next(void) { return player_skip(1); }
+int player_prev(void) { return player_skip(-1); }
 
 int player_get_state(void)
 {
