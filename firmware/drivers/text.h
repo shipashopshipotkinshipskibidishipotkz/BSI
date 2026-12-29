@@ -45,13 +45,14 @@ extern const font_t font_s8, font_b13, font_m13, font_t17, font_d28;
 extern const font_t font_gothic;
 extern const font_t font_px;           /* GILB's pixel font (tools/gilb_pixfont.py): ASCII and some punctuation, Look: Retro */
 
-#define TEXT_BAND_W 320                /* a band row is 320 RGB565 pixels */
+#include "display.h"
+#define TEXT_BAND_W DISPLAY_W
 
 /*
  * Draw UTF-8 text (nbytes < 0: up to the NUL) with its pen starting at x and its
  * baseline at `baseline`, into the band: band holds panel rows band_y .. band_y+band_h-1,
- * 320 pixels each (row 0 = panel row band_y). Only columns clip_x0 <= x < clip_x1
- * (exclusive end; clamped to 0..320) are written. Pixels are alpha-blended over what
+ * TEXT_BAND_W pixels each (row 0 = panel row band_y). Only columns clip_x0 <= x < clip_x1
+ * (exclusive end; clamped to 0..TEXT_BAND_W) are written. Pixels are alpha-blended over what
  * the band already holds (2-bit alpha: 0, 1/3, 2/3, 1). Returns the advance in px
  * (the same as text_width), whether or not anything fell inside the band.
  */

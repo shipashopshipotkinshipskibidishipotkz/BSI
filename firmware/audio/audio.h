@@ -51,8 +51,8 @@ int audio_set_volume_db(int db);
 void audio_rg_read(const fs_ref_t *ref, int kind, int32_t g[2]);
 void audio_start_at(uint32_t ms);    /* the next audio_play() starts its first track at ms (a resume) */
 /* The n frames (mono, 16-bit) in the middle of the PCM block being played: the sample rate, or <= 0
- * when nothing plays (the Spectrum view, ui/spectrum.c; in its overlay). */
-int audio_pcm_window(int16_t *out, int n);
+ * when nothing plays. Peaks are absolute L/R maxima accumulated into two zeroed slots. */
+int audio_pcm_window(int16_t *out, int n, uint16_t peaks[2]);
 #include "coreb/eq.h"               /* eq_file_t */
 eq_file_t *audio_eq_file(void);      /* the Headphone EQ's sections, for core B (ui/eq_page.c writes them) */
 void audio_eq(void);                 /* g_cfg.eq / eq_gain to core B (coreb/b_eq.c): crossfaded in */

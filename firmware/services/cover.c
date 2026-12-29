@@ -1387,7 +1387,7 @@ static int small_from_large(fs_file_t *f)
 }
 
 /* bit 0: the thumbnail for track t is in s_cover; bit 1: g_np_cover_hi names its sharp one */
-int cover_load(const fs_ref_t *t)
+static int cover_read(const fs_ref_t *t)
 {
     fs_ref_t d = { .clus = t->pclus, .size = t->psize, .vol = t->vol,
                    .flags = (uint8_t)(FS_REF_DIR | ((t->flags & FS_REF_PCONTIG) ? FS_REF_CONTIG : 0)) }, c[2];
@@ -1412,4 +1412,38 @@ int cover_load(const fs_ref_t *t)
         fs_close(f);
     }
     return got | (c[1].size ? 2 : 0);
+}
+
+/* Sample one in four pixels. Weighted hue bins keep a bright detail from
+ * being averaged to grey by its complementary background. Pastel endpoints
+ * keep labels readable against both the dark surface and the active tab. */
+uint16_t g_cover_tone;
+static uint16_t dominant(void)
+{
+    static const uint16_t tones[12] = { 0xfc30, 0xfd6d, 0xfed0, 0xc76d, 0x7f31, 0x76f9,
+                                        0x6f3f, 0x657f, 0x8cdf, 0xbc9f, 0xf49e, 0xfc57 };
+    unsigned counts[12] = {0}, best = 0;
+    for (int y = 0; y < 56; y += 2)
+        for (int x = 0; x < 56; x += 2) {
+            unsigned p = s_cover[y * 56 + x];
+            int r = p >> 11, g = (p >> 6) & 31, b = p & 31;
+            int hi = r > g ? r : g, lo = r < g ? r : g;
+            if (b > hi) hi = b;
+            if (b < lo) lo = b;
+            int d = hi - lo;
+            if (hi < 6 || d < 4) continue;
+            int h = hi == r ? 12*d + 2*(g-b) : hi == g ? 4*d + 2*(b-r) : 8*d + 2*(r-g);
+            unsigned bin = ((h + d/2) / d) % 12;
+            counts[bin] += (unsigned)(d * (hi + 8));
+            if (counts[bin] > counts[best]) best = bin;
+        }
+    return counts[best] >= 1800 ? tones[best] : 0;
+}
+
+int cover_load(const fs_ref_t *t)
+{
+    int result = cover_read(t);
+    if (result > 0)
+        g_cover_tone = (result & 1) ? dominant() : 0;
+    return result;
 }

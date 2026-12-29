@@ -12,6 +12,9 @@ WORDS = dict(title='Ночные огни', artist='Lumen', album='Polar', facts
              min='1', max='8', note='Display', band='1 kHz', entry='Evening', hint='PLAY     Select',
              upnum='01', upnext='Afterglow', codec='FLAC', year='2026', queue='2 / 8', next='Afterglow',
              format='24 / 96', remaining='-2:26', kbps='1700 kbps', song='Ночные огни')
+WORDS_RU = dict(WORDS, date='Вторник 22 декабря', line1='Продолжить?', line2='С последней позиции',
+                label='Яркость', note='Экран', entry='Вечер', hint='PLAY     Выбрать',
+                nolyrics='Нет текста', endqueue='Конец очереди')
 SIZES = dict(s8=10, b13=13, m13=13, gothic=14, px=13, t17=17, d28=28)
 
 
@@ -45,6 +48,7 @@ def render(profile, section, backdrop, art, selected=None, custom_picture=False)
     """Render a representative state with visible bounds for drag selection."""
     colors = dict(profile.colors, tone=profile.colors['accent'], panel=profile.colors['surface'])
     layout = profile.layout.screens
+    ru = profile.settings.get('language') == 'ru'
     clock = {'off': '', '24': '16:17', '12': '4:17 PM'}[profile.settings.get('clock', '12')]
     canvas = Image.new('RGB', (320, 170), colors['background'])
     d = ImageDraw.Draw(canvas)
@@ -107,7 +111,9 @@ def render(profile, section, backdrop, art, selected=None, custom_picture=False)
             align = a.get('align', 'l')
             role = a.get('color', 'text')
             color = colors.get(role, colors['text'])
-            text = WORDS.get(field, a.get('text', '').strip('"'))
+            text = (WORDS_RU if ru else WORDS).get(field, a.get('text', '').strip('"'))
+            if ru and not field:
+                text = {'Up next': 'Далее', 'Name': 'Имя'}.get(text, text)
             if field == 'clock':
                 text = clock
             if field in ('upnext', 'upnum', 'lyric', 'letter'):
@@ -141,10 +147,11 @@ def render(profile, section, backdrop, art, selected=None, custom_picture=False)
                     d.polygon([(right,y-9), (right+6,y-5), (right,y-1)], fill=color)
                 right -= int(a.get('gap', 0))
             if k == 'title':
-                text = 'Library' if section in ('header', 'list') else 'Player'
+                text = ('Медиатека' if ru else 'Library') if section in ('header', 'list') else ('Плеер' if ru else 'Player')
                 w = max(1, right-x)
             if k == 'label':
-                text = ('All songs', 'Albums', 'Artists', 'Genres', 'Years', 'Folders', 'Favourites')[row % 7]
+                text = (('Все треки', 'Альбомы', 'Исполнители', 'Жанры', 'Годы', 'Папки', 'Избранное') if ru else
+                        ('All songs', 'Albums', 'Artists', 'Genres', 'Years', 'Folders', 'Favourites'))[row % 7]
             if k == 'value':
                 text, align = ('180', '15', '8', '2', '4', '10', '7')[row % 7], 'r'
             if k in ('label', 'value') and row == 0:
@@ -225,10 +232,12 @@ def render(profile, section, backdrop, art, selected=None, custom_picture=False)
     if section in ('idle', 'np', 'list', 'header'):
         active = dict(idle=0, np=1, header=2, list=2)[section]
         d.rectangle((0, 154, 319, 169), fill=colors['header_bg'], outline=colors['divider'])
-        for i, caption in enumerate(('Home', 'Player', 'Library', 'Playlists', 'Settings')):
+        tabs = (('Главная', 'Плеер', 'Медиа', 'Списки', 'Опции') if ru else
+                ('Home', 'Player', 'Library', 'Playlists', 'Settings'))
+        for i, caption in enumerate(tabs):
             if i == active:
                 d.rectangle((i*64+2, 156, i*64+61, 168), fill=colors['accent'])
-            words(i*64, 165, 64, caption, 's8', colors['on_accent' if i == active else 'text_dim'], 'c')
+            words(i*64, 167 if ru else 165, 64, caption, 'b13' if ru else 's8', colors['on_accent' if i == active else 'text_dim'], 'c')
     if select_rect:
         d.rectangle(select_rect, outline='#b8f58f')
     return canvas.resize((640, 340), Image.Resampling.NEAREST), bounds

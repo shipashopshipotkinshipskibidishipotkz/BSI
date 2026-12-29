@@ -26,6 +26,8 @@
 
 #include "services/ovl.h"
 #include "services/queue.h"
+#include "services/smart.h"
+#include "drivers/clock.h"
 #include "services/log.h"
 #include "drivers/usb_msc.h"
 #include "drivers/usb_out.h"
@@ -39,6 +41,7 @@
 #include "ui/np_extra.h"
 #include "ui/layout.h"
 #include "services/config.h"
+#include "ui/words.h"
 #include "ui/ui.h"
 #include "theme/theme.h"
 #include "theme/theme_priv.h"
@@ -73,6 +76,7 @@ const ovl_desc_t ovl_desc[OVL_COUNT] = {
     [OVL_VIZ]    = { "ov_viz", "Spectrum", NULL, 0 },
     [OVL_LAY]    = { "ov_lay", "Layout", NULL, 0 },
     [OVL_LAYB]   = { "ov_layb", "Layout", NULL, 3 },
+    [OVL_STAGE]  = { "ov_stage", "Player", NULL, 0 },
     [OVL_QSAVE]  = { "ov_qsave", "Queue", NULL, 3 },
     [OVL_ART]    = { "ov_art", "Artwork", NULL, 3 },
     [OVL_PRG]    = { "ov_prg", "Programs", NULL, 3 },
@@ -455,10 +459,51 @@ void ap_lib_boot(void)
         a->boot();
 }
 
+int ap_smart(int op, int vol, const fs_ref_t *heard)
+{
+    const queue_api_t *a = ovl_if(OVL_LIB) ? ovl_get(OVL_QSAVE) : NULL;
+    return a ? a->smart(op, vol, heard) : -2;
+}
+
+/* Count only frames actually heard. A nonzero seek base is a continuation
+ * of this listen, a new track or repeat starts a fresh counter. */
+static void track_listen(int storage_idle)
+{
+    static uint32_t last, seq, previous, heard;
+    static fs_ref_t ref;
+    static int counted;
+    audio_status_t st;
+    uint32_t now = time_ms();
+
+    if (now - last < 200)
+        return;
+    last = now;
+    audio_status(&st);
+    if (!st.seq || !st.track.rate || st.err)
+        return;
+    if (st.seq != seq) {
+        if (!st.track.base || ref.clus != st.track.ref.clus || ref.vol != st.track.ref.vol)
+            heard = counted = 0;
+        previous = st.track.base;
+        seq = st.seq;
+        ref = st.track.ref;
+    }
+    if (counted)
+        return;
+    if (st.frames > previous)
+        heard += st.frames - previous;
+    previous = st.frames;
+    if ((heard >= 10u * st.track.rate || (st.track.frames && heard >= st.track.frames / 2u)) &&
+        storage_idle && audio_write_ok() && g_lib.mounted[ref.vol] && g_lib.writable[0]) {
+        counted = 1;
+        ap_smart(SMART_HEARD, ref.vol, &ref);
+    }
+}
+
 void ap_lib_poll(void)
 {
-    if (!g_gothic_motion)
-        LIB_CALL_V(step());
+    if (!g_gothic_motion && ovl_if(OVL_LIB))
+        track_listen(!LIB_CALL(int, 1, step()));
 }
 
 void ap_lib_volume(int vol, int ev)
@@ -550,13 +595,17 @@ int npx_splash(void);
 static const npx_api_t k_npx OVL_API(npx) = { npx_draw, npx_tick, npx_splash, rg_read };
 OVL_HEADER(npx, OVL_NPX, &k_npx);
 static const queue_api_t k_qsave OVL_API(qsave) = {
-    .snapshot = npx_queue, .mode = q_mode, .open = q_player, .walk = q_walk, .insert = q_insert,
+    .snapshot = npx_queue, .mode = q_mode, .open = q_player, .walk = q_walk, .insert = q_insert, .smart = smart_step,
 };
 OVL_HEADER(qsave, OVL_QSAVE, &k_qsave);
 
-void viz_draw(void), viz_tick(void), nav_grid_draw(void), idle_draw(void);
+typedef struct { void (*draw)(int); void (*tick)(int); } stage_api_t;
+static const stage_api_t k_stage OVL_API(stage) = { stage_draw, stage_tick };
+OVL_HEADER(stage, OVL_STAGE, &k_stage);
+
+void nav_grid_draw(void), idle_draw(void);
 typedef struct {
-    void (*draw)(void); void (*tick)(void); void (*grid)(void);
+    void (*grid)(void);
     int (*theme_scan)(char (*names)[THEME_NAME_MAX], int max);    /* theme/theme_store.c */
     int (*theme_load)(int i, const char *name, theme_t *out);
     int (*gilb_move)(int vol);                                    /* services/gilb_move.c */
@@ -567,7 +616,7 @@ typedef struct {
 } viz_api_t;
 int gilb_move(int vol), cpuclk_log_selftest(void);
 void sd_selftest(void);
-static const viz_api_t k_viz OVL_API(viz) = { viz_draw, viz_tick, nav_grid_draw, theme_store_scan, theme_store_load,
+static const viz_api_t k_viz OVL_API(viz) = { nav_grid_draw, theme_store_scan, theme_store_load,
                                               gilb_move, cpuclk_log_selftest,
                                               sd_selftest, npx_clock, idle_draw };
 
@@ -754,14 +803,18 @@ int ap_lay_screen(int id)
  * are listed already (theme_relist, before). */
 int ap_config_look(void)
 {
-    return npx_ok() ? GATE(ovl_get, OVL_LAY, lay_api_t, 0, look()) : 0;
+    int result = npx_ok() ? GATE(ovl_get, OVL_LAY, lay_api_t, 0, look()) : 0;
+    ui_language_load();
+    return result;
 }
 
 /* GILB.CFG read (services/config.c: boot, and after a USB disk session). */
 int ap_config_load(void)
 {
     (void)theme_count();   /* (the theme names: the store's overlay cannot load while lay's runs) */
-    return npx_ok() ? GATE(ovl_get, OVL_LAY, lay_api_t, -1, cfg()) : -1;
+    int result = npx_ok() ? GATE(ovl_get, OVL_LAY, lay_api_t, -1, cfg()) : -1;
+    ui_language_load();
+    return result;
 }
 
 int ap_lay_scan(char (*names)[LAY_NAME], int max)
@@ -782,33 +835,47 @@ static uint8_t s_npv;                /* Now Playing's view (NPV_*): kept across 
 
 void ap_npx_next(void)
 {
-    s_npv = (uint8_t)((s_npv + 1u) % NPV_COUNT);
+    ap_npx_set((s_npv + 1) % NPV_COUNT);
+}
+
+void ap_npx_set(int view)
+{
+    s_npv = (uint8_t)view;
     if (s_npv && !npx_ok()) {
         refused(OVL_NPX);            /* "Lyrics: unavailable" (USB-C earphones, or why in the log) */
         s_npv = NPV_COVER;
     }
-    ui_invalidate(0, BODY_Y, DISPLAY_W - 1, DISPLAY_H - 1);
+    ui_invalidate_all();
+}
+
+int ap_stage_special(int locked)
+{
+    int view = locked ? NPV_LOCK : s_npv;
+    if (view < NPV_FULL || !npx_ok())
+        return 0;
+    GATE_V(ovl_get, OVL_STAGE, stage_api_t, draw(view));
+    return ovl_current() == OVL_STAGE;
 }
 
 int ap_npx_view(void)                   /* a view is on, and can be had (ui/screens.c np_draw) */
 {
-    return s_npv && npx_ok();
+    return npx_ok() ? s_npv : 0;
 }
 
 int ap_npx_draw(void)
 {
     const npx_api_t *a;
 
-    if (!s_npv || !npx_ok())
+    if (!s_npv || s_npv >= NPV_FULL || !npx_ok())
         return 0;
-    {                                    /* (the view's layout first: lay shares the window with npx, viz) */
+    {                                    /* (the view's layout first: lay shares the window with npx, stage) */
         int n;
 
         lay_screen_els(s_npv == NPV_LYRICS ? LS_LYRICS : s_npv == NPV_NEXT ? LS_NEXT : LS_SPECTRUM, &n);
     }
-    if (s_npv == NPV_SPECTRUM) {
-        GATE_V(ovl_get, OVL_VIZ, viz_api_t, draw());
-        return ovl_current() == OVL_VIZ;
+    if (s_npv >= NPV_SPECTRUM) {
+        GATE_V(ovl_get, OVL_STAGE, stage_api_t, draw(s_npv));
+        return ovl_current() == OVL_STAGE;
     }
     if (!(a = ovl_get(OVL_NPX)))
         return 0;
@@ -865,6 +932,6 @@ void ap_npx_tick(void)
 {
     if (s_npv == NPV_LYRICS)
         GATE_V(ovl_if, OVL_NPX, npx_api_t, tick());
-    else if (s_npv == NPV_SPECTRUM)
-        GATE_V(ovl_if, OVL_VIZ, viz_api_t, tick());
+    else if (s_npv >= NPV_SPECTRUM)
+        GATE_V(ovl_if, OVL_STAGE, stage_api_t, tick(s_npv));
 }

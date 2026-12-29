@@ -69,7 +69,7 @@ void lib_ui_open(int playlists);
 int lib_ui_home_value(char *out, int n);
 void lib_ui_np(int what);
 int lib_ui_np_fav(void);
-enum { P_RANGE, P_SHUFFLE, P_GENRE }; /* queue_source_t.mode, also used in queue snapshots */
+enum { P_RANGE, P_SHUFFLE, P_GENRE, P_SMART }; /* queue_source_t.mode, also used in queue snapshots */
 int lib_ui_entry(const queue_source_t *src, int i, fs_ref_t *r, int *kind);
 
 #endif

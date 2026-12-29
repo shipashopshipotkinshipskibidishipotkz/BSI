@@ -16,6 +16,13 @@
 
 #include "theme.h"
 #include "theme_priv.h"
+#ifdef RECHORD_AP_BUILD
+#include "services/config.h"
+#include "ui/np_extra.h"
+#include "ui/cover_scale.h"
+static theme_t s_live;
+static uint16_t s_used;
+#endif
 
 static theme_t g_current;
 static int     g_have_current = 0;   /* lazy default to built-in 0 */
@@ -56,6 +63,20 @@ const theme_t *theme_get(void)
         g_current.text = g_current.sel_text = g_current.value = 0xFFFF;   /* (no store: readable) */
         g_have_current = 1;
     }
+#ifdef RECHORD_AP_BUILD
+    if (g_cfg.palette && (g_np.cover & 1) && g_cover_tone && !strcmp(g_current.name, THEME_GOTHIC)) {
+        if (s_used != g_cover_tone) {
+            s_used = g_cover_tone;
+            s_live = g_current;
+            s_live.accent = s_live.bar_fill = s_live.scroll = s_live.sel_line = s_used;
+            s_live.on_accent = 0x0842;
+            s_live.background = cover_mix(g_current.background, s_used, 2);
+            s_live.surface = cover_mix(g_current.surface, s_used, 3);
+            s_live.sel_bg = cover_mix(g_current.sel_bg, s_used, 7);
+        }
+        return &s_live;
+    }
+#endif
     return &g_current;
 }
 
@@ -63,6 +84,9 @@ void theme_set(const theme_t *t)
 {
     if (t == 0)
         return;
+#ifdef RECHORD_AP_BUILD
+    s_used = 0;
+#endif
     g_current = *t;
     g_have_current = 1;
 }
@@ -97,8 +121,7 @@ int theme_load_index(int i)
         return -1;
     if (ap_theme_load(i, s_names[i], &t) != 0)
         return -2;                   /* (the file went, or the store is unavailable: unchanged) */
-    g_current = t;
-    g_have_current = 1;
+    theme_set(&t);
     return 0;
 }
 

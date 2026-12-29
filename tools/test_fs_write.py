@@ -518,16 +518,17 @@ def crash(spc):
           f'no cross-links; states seen ' + ', '.join(f'{os.path.basename(k)}:{sorted(v)}' for k, v in seen.items()))
 
 
-def screenshot():
+def screenshot(portrait=False):
     exe = os.path.join(T, 'test_screenshot')
     d = os.path.join(ROOT, 'firmware/drivers')
     subprocess.check_call([os.environ.get('HOSTCC', 'cc'), '-O2', '-Wall', '-Werror',
+                           '-DBSI_PORTRAIT=' + str(int(portrait)),
                            '-I' + os.path.join(ROOT, 'firmware'), '-I' + d, '-o', exe,
                            os.path.join(ROOT, 'firmware/services/test_screenshot.c'),
                            os.path.join(ROOT, 'firmware/services/screenshot.c'),
                            os.path.join(ROOT, 'firmware/services/fs_target.c'), os.path.join(ROOT, 'firmware/services/fs_write_ext.c'),
                            os.path.join(ROOT, 'firmware/services/fs_write_host.c')] +
-                          [os.path.join(d, f) for f in ('display.c', 'text_stub.c', 'font.c', 'font8x8.c',
+                          [os.path.join(d, f) for f in ('display.c', 'text.c', 'fonts/fonts_s8.c', 'font.c', 'font8x8.c',
                                                         'panel_init_rknanoc.c', 'panel_io_sim.c')])
     img = os.path.join(T, 'shot.img')
     build(img, fixture(1))
@@ -536,7 +537,7 @@ def screenshot():
         fail(f'screenshot: {out}')
     files, _ = check(img)
     a, b = files['/SHOT1.BMP'], files['/SHOT2.BMP']
-    W, H = 320, 170
+    W, H = (170, 320) if portrait else (320, 170)
     if a != b or len(a) != 512 + W * H * 2 or a[:2] != b'BM':
         fail('screenshot: bad file')
     off, = struct.unpack_from('<I', a, 10)
@@ -557,7 +558,7 @@ def screenshot():
     if shutil.which('sips'):                         # an independent BMP decoder
         p = subprocess.run(['sips', '-g', 'pixelWidth', '-g', 'pixelHeight', bmp],
                            capture_output=True, text=True).stdout
-        if 'pixelWidth: 320' not in p or 'pixelHeight: 170' not in p:
+        if f'pixelWidth: {W}' not in p or f'pixelHeight: {H}' not in p:
             fail(f'sips cannot read the BMP: {p}')
     print(f'screenshot: SHOT1/SHOT2.BMP {len(a)} bytes, pixels OK, {out[4]} block writes'
           + (', sips decodes it' if shutil.which('sips') else ''))
@@ -574,6 +575,7 @@ def main():
     scenario(1, True, False)
     scenario(4, True, True)
     screenshot()
+    screenshot(portrait=True)
     crash(1)
     crash(4)
     shutil.rmtree(T)

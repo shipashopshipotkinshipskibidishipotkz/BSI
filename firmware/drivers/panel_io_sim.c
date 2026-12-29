@@ -21,10 +21,10 @@
 #include "panel_io.h"
 #include "panel_io_sim.h"
 
-#if PANEL_SIM_W != DISPLAY_W
+#if PANEL_SIM_W != PANEL_WIDTH
 #error "PANEL_SIM_W must equal DISPLAY_W"
 #endif
-#if PANEL_SIM_H != DISPLAY_H
+#if PANEL_SIM_H != PANEL_HEIGHT
 #error "PANEL_SIM_H must equal DISPLAY_H"
 #endif
 

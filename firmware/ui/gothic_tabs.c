@@ -1,5 +1,6 @@
 /* The display effects run in the built-in layout phase window. The audio
  * pump runs before each UI tick. No frame buffers, sleeps or playback calls. */
+#include "ui/words.h"
 #include "gothic_tabs.h"
 #include "nav.h"
 #include "ui.h"
@@ -78,21 +79,28 @@ static void ribbon_band(const display_band_t *b)
 
 static void draw_tabs(int tab)
 {
-    static const char *const labels[] = { "Home", "Player", "Library", "Playlists", "Settings" };
+    static const char *const labels[] = { ui_words.home, ui_words.player, ui_words.library, ui_words.playlists, ui_words.settings };
     const theme_t *t = T;
 
     if (tab) {
         ui_fill(0, GOTHIC_FOOTER_Y, DISPLAY_W, DISPLAY_H - GOTHIC_FOOTER_Y, t->header_bg);
         ui_fill(0, GOTHIC_FOOTER_Y, DISPLAY_W, 1, t->divider);
         for (int i = GOTHIC_HOME; i <= GOTHIC_SETTINGS; i++) {
-            int x = (i - 1) * 64;
+            int width = DISPLAY_W / 5, x = (i - 1) * width;
 
             if (i == tab) {
-                ui_fill(x + 2, GOTHIC_FOOTER_Y + 2, 60, 13, t->accent);
-                ui_fill(x + 26, GOTHIC_FOOTER_Y - 1, 12, 3, t->accent);
+                ui_fill(x + 2, GOTHIC_FOOTER_Y + 2, width - 4, BSI_PORTRAIT ? 15 : 13, t->accent);
+                ui_fill(x + width / 2 - 6, GOTHIC_FOOTER_Y - 1, 12, 3, t->accent);
             }
-            ui_text(&font_s8, x, 165, 64, 1, labels[i - 1], i == tab ? t->on_accent : t->text_dim,
-                    GOTHIC_FOOTER_Y + 2, DISPLAY_H - 1);
+            uint16_t color = i == tab ? t->on_accent : t->text_dim;
+            if (BSI_PORTRAIT) {
+                static const uint8_t icons[] = { ICON_HOME, ICON_NOTE, ICON_LIBRARY, ICON_QUEUE, ICON_GEAR };
+                ui_icon(icons[i - 1], x + 11, GOTHIC_FOOTER_Y + 3, color);
+            } else {
+                static const char *const compact[] = { "Главная", "Плеер", "Медиа", "Списки", "Опции" };
+                ui_text(g_cfg.russian ? &font_b13 : &font_s8, x, g_cfg.russian ? 167 : 165, width, 1,
+                        g_cfg.russian ? compact[i - 1] : labels[i - 1], color, GOTHIC_FOOTER_Y + 2, DISPLAY_H - 1);
+            }
         }
     }
     if (g_gothic_motion) {
@@ -102,8 +110,8 @@ static void draw_tabs(int tab)
         display_custom(0, 0, DISPLAY_W - 1, DISPLAY_H - 1, ribbon_band,
                        travel | reversed << 9 | reveal << 10, 0);
         if (s_frame == MID) {
-            ui_frame_rect(81, 63, 158, 44, t->accent);
-            ui_text(&font_gothic, 85, 90, 150, 1, labels[s_to - 1], t->text, 70, 100);
+            ui_frame_rect(DISPLAY_W / 2 - 79, DISPLAY_H / 2 - 22, 158, 44, t->accent);
+            ui_text(&font_gothic, DISPLAY_W / 2 - 75, DISPLAY_H / 2 + 5, 150, 1, labels[s_to - 1], t->text, 0, DISPLAY_H - 1);
         }
     }
 }

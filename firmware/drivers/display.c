@@ -49,7 +49,7 @@ static op_t s_ops[DISPLAY_OPS_MAX];
 static unsigned s_nops;
 static char s_text[TEXT_BYTES];
 static unsigned s_text_used;
-static uint16_t s_band[2][BAND * DISPLAY_W] __attribute__((aligned(4)));
+static uint16_t s_band[BSI_PORTRAIT ? 1 : 2][BAND * DISPLAY_W] __attribute__((aligned(4)));
 static unsigned s_k;                 /* the band buffer the next band renders into */
 unsigned display_ops_dropped;        /* list overflowed (oldest op lost) */
 
@@ -485,14 +485,26 @@ void display_flush_rect(int x0, int y0, int x1, int y1)
         return;
     for (int y = y0; y <= y1; y += BAND) {
         int n = y1 - y + 1 < BAND ? y1 - y + 1 : BAND;
-        uint16_t *buf = s_band[s_k];
+        uint16_t *buf = s_band[BSI_PORTRAIT ? 0 : s_k];
 
         s_k ^= 1u;                   /* (the other buffer may still be on its way to the panel) */
         t = panel_io_now_us();
         render(buf, y, n, x0, x1);
         s_st.render_us += panel_io_now_us() - t;
         t = panel_io_now_us();
+#if BSI_PORTRAIT
+        /* Clockwise on the physical panel. Double-buffer the DMA input
+         * independently of the logical strip, including partial redraws. */
+        static uint16_t wire[2][BAND * DISPLAY_W] __attribute__((aligned(4)));
+        uint16_t *dst = wire[s_k];
+        for (int x = x0; x <= x1; ++x)
+            for (int j = 0; j < n; ++j)
+                dst[(x - x0) * n + n - 1 - j] = buf[j * DISPLAY_W + x];
+        panel_io_blit(PANEL_WIDTH - y - n, x0 + PANEL_ROW_OFFSET, PANEL_WIDTH - y - 1,
+                      x1 + PANEL_ROW_OFFSET, dst, n);
+#else
         panel_io_blit(x0, y + PANEL_ROW_OFFSET, x1, y + n - 1 + PANEL_ROW_OFFSET, buf + x0, DISPLAY_W);
+#endif
         s_st.push_us += panel_io_now_us() - t;
     }
     t = panel_io_now_us();

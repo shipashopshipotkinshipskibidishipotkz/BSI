@@ -17,6 +17,7 @@
  *   Forget      (a remembered device: our settings only -- stock sends the module
  *               nothing to forget, seg84:0307ae40)
  */
+#include "ui/words.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -96,8 +97,8 @@ static int build(void)
 
 const char *bt_state_text(bt_state_t st)
 {
-    static const char *const k[] = { "Off", "Starting\xE2\x80\xA6", "No module", "On", "Scanning\xE2\x80\xA6",
-                                     "Connecting\xE2\x80\xA6", "Connected" };
+    static const char *const k[] = { ui_words.off, ui_words.starting, ui_words.no_module, ui_words.on, ui_words.scanning,
+                                     ui_words.connecting, ui_words.connected };
 
     return st <= BT_CONNECTED ? k[st] : "?";
 }
@@ -119,7 +120,7 @@ OVL_TEXT(layb) void bt_row(int i, row_t *r)
     case ROW_PAIRED:
         r->icon = ICON_HEADPHONES;
         dev_label(r->text, sizeof r->text, g_cfg.bt_mac, g_cfg.bt_name);
-        snprintf(r->value, sizeof r->value, "%s", here(g_cfg.bt_mac) ? bt_state_text(st) : "Paired");
+        snprintf(r->value, sizeof r->value, "%s", here(g_cfg.bt_mac) ? bt_state_text(st) : ui_words.paired);
         break;
     case ROW_DEV: {
         const bt_dev_t *d = bt_scan_dev(b->idx);
@@ -134,27 +135,27 @@ OVL_TEXT(layb) void bt_row(int i, row_t *r)
     }
     case ROW_SCAN:
         r->icon = ICON_UPDATE;
-        snprintf(r->text, sizeof r->text, "Scan for devices");
+        snprintf(r->text, sizeof r->text, "%s", ui_words.scan_for_devices);
         if (st == BT_SCANNING)
-            snprintf(r->value, sizeof r->value, "Scanning\xE2\x80\xA6");
+            snprintf(r->value, sizeof r->value, "%s", ui_words.scanning);
         else if (bt_scan_count())
-            snprintf(r->value, sizeof r->value, "found %d", bt_scan_count());
+            snprintf(r->value, sizeof r->value, ui_words.found_d, bt_scan_count());
         break;
     case ROW_LEVEL:
         r->icon = ICON_SPEAKER;
-        snprintf(r->text, sizeof r->text, "Volume");
+        snprintf(r->text, sizeof r->text, "%s", ui_words.volume);
         if (g_cfg.bt_fixed > 0)
-            snprintf(r->value, sizeof r->value, "Player");
+            snprintf(r->value, sizeof r->value, "%s", ui_words.player);
         else
-            snprintf(r->value, sizeof r->value, "Fixed %d dB", g_cfg.bt_fixed);
+            snprintf(r->value, sizeof r->value, ui_words.fixed_d_db, g_cfg.bt_fixed);
         break;
     case ROW_DISCONNECT:
         r->icon = ICON_POWER;
-        snprintf(r->text, sizeof r->text, "Disconnect");
+        snprintf(r->text, sizeof r->text, "%s", ui_words.disconnect);
         break;
     case ROW_FORGET:
         r->icon = ICON_WARN;
-        snprintf(r->text, sizeof r->text, "Forget");
+        snprintf(r->text, sizeof r->text, "%s", ui_words.forget);
         break;
     }
 }

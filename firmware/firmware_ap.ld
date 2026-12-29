@@ -162,12 +162,20 @@ SECTIONS
             *(.text.ovl_npx .ovl_text_npx .rodata.ovl_npx .rodata.ovl_npx.*)
             . = ALIGN(4);
         }
-        /* Now Playing's Spectrum view (ui/spectrum.c) and the samples it reads (audio_pcm_window) */
+        /* Immersive player and PCM views share a window with the other modes. */
+        .ovl_stage
+        {
+            KEEP(*(.ovl_hdr.stage))
+            *(.ovl.stage.*)
+            *stage.o(.text* .rodata*)
+            *spectrum.o(.text* .rodata*)
+            *(.text.ovl_stage .ovl_text_stage .rodata.ovl_stage .rodata.ovl_stage.*)
+            . = ALIGN(4);
+        }
         .ovl_viz
         {
             KEEP(*(.ovl_hdr.viz))
             *(.ovl.viz.*)
-            *spectrum.o(.text* .rodata*)
             *idle.o(.text* .rodata*)            /* the idle screen (ui/idle.c) */
             *themes_builtin.o(.text* .rodata*)   /* the themes (theme/theme_store.c): main memory keeps the current one */
             *theme_store.o(.text* .rodata*)
@@ -176,7 +184,7 @@ SECTIONS
             *sd_selftest.o(.text* .rodata*)       /* Developer > SD card test (room the dev overlay lacks) */
             *rtc_pcf8563.o(.text* .rodata*)       /* the time of day (services/clock_set.c): room npx lacks */
             *clock_set.o(.text* .rodata*)
-            /* tagged OVL_TEXT(viz): audio_pcm_window, the album grid and Retro's list (ui/nav.c),
+            /* tagged OVL_TEXT(viz): the album grid and Retro's list (ui/nav.c),
                fs_list_dir_each (only the theme scan and the GILB move list a folder),
                cpuclk_log_selftest (once a boot), wallclock_set (only clock_set.c sets it) */
             *(.text.ovl_viz .ovl_text_viz .rodata.ovl_viz .rodata.ovl_viz.*)
@@ -266,6 +274,7 @@ SECTIONS
         .ovl_qsave
         {
             KEEP(*(.ovl_hdr.qsave))
+            *smart.o(.text* .rodata*)
             *(.ovl.qsave.*)
             *(.text.ovl_qsave .ovl_text_qsave .rodata.ovl_qsave .rodata.ovl_qsave.*)
             . = ALIGN(4);
@@ -418,16 +427,19 @@ NOCROSSREFS_TO(.ovl_dev .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_lib .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_libtag .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_npx .vectors .text .data .ovl_fsw)
+ASSERT(ovl_hdr_stage == ORIGIN(OVL_WIN), "stage must start with its header")
+ASSERT(SIZEOF(.ovl_stage) <= LENGTH(OVL_WIN), "stage overlay exceeds mode window")
+NOCROSSREFS_TO(.ovl_stage .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_viz .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_lay .vectors .text .data .ovl_fsw)
-NOCROSSREFS_TO(.ovl_fsw .vectors .text .data .ovl_usbdac .ovl_usbout .ovl_dev .ovl_lib .ovl_libtag .ovl_lwalk .ovl_lbuild .ovl_npx .ovl_viz .ovl_lay)
-NOCROSSREFS(.ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+NOCROSSREFS_TO(.ovl_fsw .vectors .text .data .ovl_usbdac .ovl_usbout .ovl_dev .ovl_lib .ovl_libtag .ovl_lwalk .ovl_lbuild .ovl_npx .ovl_viz .ovl_stage .ovl_lay)
+NOCROSSREFS(.ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_stage .ovl_lay)
 /* the phases call the library's code (.ovl_lib, always loaded before them), never the reverse */
 NOCROSSREFS_TO(.ovl_lwalk .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx)
 NOCROSSREFS_TO(.ovl_lbuild .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx)
 NOCROSSREFS(.ovl_lwalk .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx)
 NOCROSSREFS(.ovl_lbuild .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx)
-NOCROSSREFS_TO(.ovl_layb .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+NOCROSSREFS_TO(.ovl_layb .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_stage .ovl_lay)
 __ovl_lph_start = ORIGIN(OVL_LPH);
 __ovl_lph_end   = ORIGIN(OVL_LPH) + LENGTH(OVL_LPH);
 ASSERT(__ovl_lph_start >= ORIGIN(OVL_LIB) + LENGTH(OVL_LIB), "the phase window must not overlap the library's")
@@ -439,15 +451,15 @@ ASSERT(ovl_hdr_layb == ORIGIN(OVL_LPH), "layb must start with its header")
 ASSERT(SIZEOF(.ovl_layb) <= LENGTH(OVL_LPH), "the layb overlay is over the phase window")
 /* prg calls resident code only; a program gets 0x03030000..0x0304C000 (sdk/include/gilb_app.h
    GILB_APP_BASE..GILB_APP_END): the input ring and the windows below this one, never this one */
-NOCROSSREFS_TO(.ovl_prg .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+NOCROSSREFS_TO(.ovl_prg .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_stage .ovl_lay)
 /* ... and prg calls no overlay: a resident file's OVL_TEXT function lives in one (fs_list_dir_each is
    viz's; calling it from here once jumped into whatever the modes' window held, 2026-11-26) */
-NOCROSSREFS(.ovl_prg .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+NOCROSSREFS(.ovl_prg .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_stage .ovl_lay)
 NOCROSSREFS(.ovl_prg .ovl_lib)
 NOCROSSREFS(.ovl_prg .ovl_fsw)
-NOCROSSREFS_TO(.ovl_art .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+NOCROSSREFS_TO(.ovl_art .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_stage .ovl_lay)
 ASSERT(ovl_hdr_art == ORIGIN(OVL_LPH), "art must start with its header")
-NOCROSSREFS_TO(.ovl_qsave .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+NOCROSSREFS_TO(.ovl_qsave .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_stage .ovl_lay)
 ASSERT(ovl_hdr_qsave == ORIGIN(OVL_LPH), "queue must start with its header")
 ASSERT(SIZEOF(.ovl_qsave) <= LENGTH(OVL_LPH), "queue overlay exceeds phase window")
 ASSERT(SIZEOF(.ovl_art) <= LENGTH(OVL_LPH), "the art overlay is over the phase window")

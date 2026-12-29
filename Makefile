@@ -67,7 +67,8 @@ $(CFW_OBJS): AP_CFLAGS += -DOVL_STR_RESIDENT
 endif
 # Keep the BSI 512M build and its memory regression check on identical flags.
 ifeq ($(BOARD),512m)
-AP_CFLAGS += -Oz -finline-limit=32 -fipa-pta -fno-guess-branch-probability -fno-ipa-cp-clone -fno-early-inlining -fno-tree-loop-optimize -fno-tree-dominator-opts -fno-tree-sra -fno-reorder-blocks
+PORTRAIT ?= 0
+AP_CFLAGS += -DBSI_PORTRAIT=$(PORTRAIT) -Oz -finline-limit=32 -fipa-pta -fno-guess-branch-probability -fno-ipa-cp-clone -fno-early-inlining -fno-tree-loop-optimize -fno-tree-dominator-opts -fno-tree-sra -fno-reorder-blocks
 AP_LDFLAGS += -Oz -fno-guess-branch-probability -fno-tree-loop-optimize -fno-tree-dominator-opts -fno-tree-sra -fno-reorder-blocks
 endif
 CFW_ELF := $(CFW_BUILD_DIR)/rechord_ap.elf
@@ -169,7 +170,7 @@ cfw-ap: $(CFW_ELF)
 
 # BOARD (and REVERSE_LISTS, SWAP_VOLUME, PROGRAMS) are compile flags the dependency files don't see: a stamp
 # per combination makes switching any of them rebuild every object.
-CFW_BOARD_STAMP := $(CFW_BUILD_DIR)/.board-$(BOARD)$(if $(filter 1,$(REVERSE_LISTS)),-rl)$(if $(filter 1,$(SWAP_VOLUME)),-sv)$(if $(filter 1,$(PROGRAMS)),-prg)
+CFW_BOARD_STAMP := $(CFW_BUILD_DIR)/.board-$(BOARD)-p$(PORTRAIT)$(if $(filter 1,$(REVERSE_LISTS)),-rl)$(if $(filter 1,$(SWAP_VOLUME)),-sv)$(if $(filter 1,$(PROGRAMS)),-prg)
 $(CFW_BOARD_STAMP):
 	@$(MKDIR_P) $(dir $@)
 	@rm -f $(CFW_BUILD_DIR)/.board-*
@@ -223,11 +224,19 @@ $(ICONS_BIN): firmware/drivers/fonts/icons_data.c tools/icons_bin.py
 	@$(MKDIR_P) $(dir $@)
 	$(PYTHON) tools/icons_bin.py $< $@
 
-cfw-img: $(CFW_ELF) $(COREB_BINS) $(TEXT_FONTS) $(ICONS_BIN)
+UI_EN := $(CFW_BUILD_DIR)/ui_en.bin
+UI_RU := $(CFW_BUILD_DIR)/ui_ru.bin
+$(UI_EN) $(UI_RU) &: tools/ui_words.c firmware/ui/words.h firmware/ui/words.def
+	@$(MKDIR_P) $(CFW_BUILD_DIR)
+	$(HOSTCC) -std=c99 -Wall -Werror $< -o $(CFW_BUILD_DIR)/ui_words
+	$(CFW_BUILD_DIR)/ui_words $(UI_EN) $(UI_RU)
+
+cfw-img: $(UI_EN) $(UI_RU) $(CFW_ELF) $(COREB_BINS) $(TEXT_FONTS) $(ICONS_BIN)
 	@test $$(wc -c < $(TEXT_FONTS)) -le $(TEXT_FONTS_MAX) || \
 	    { echo "$(TEXT_FONTS) is over the fonts window ($(TEXT_FONTS_MAX) B, firmware_ap.ld)"; exit 1; }
 	$(PYTHON) tools/make_fw1.py $(CFW_RES_ELF) -o build/ReChord_AP.IMG --stock "$(STOCK_IMG)" \
 	    $(if $(FONT_IMG),--fonts "$(FONT_IMG)") $(COREB_MODULES) \
+	    --module ui_en=$(UI_EN) --module ui_ru=$(UI_RU) \
 	    --module fonts=$(TEXT_FONTS) --module icons=$(ICONS_BIN) $(CFW_OVL_MODULES)
 	cp build/ReChord_AP5M.IMG build/$(UPDATE_IMG)
 	@echo "  update file for the $(BOARD) board: build/$(UPDATE_IMG)"

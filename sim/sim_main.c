@@ -36,8 +36,8 @@
 
 void ap_ui_loop(void);
 
-#define W PANEL_SIM_W
-#define H PANEL_SIM_H
+#define W DISPLAY_W
+#define H DISPLAY_H
 
 /* ---- the firmware thread ---------------------------------------------------------------------- */
 
@@ -127,7 +127,7 @@ static void grab(void)
 
     for (int y = 0; y < H; y++)
         for (int x = 0; x < W; x++)
-            s_frame[y][x] = lit ? panel_io_sim_pixel(x, y) : 0;
+            s_frame[y][x] = lit ? (BSI_PORTRAIT ? panel_io_sim_pixel(PANEL_SIM_W - 1 - y, x) : panel_io_sim_pixel(x, y)) : 0;
 }
 
 /* The frame as a 24-bit BMP (or, for a .ppm name, a PPM), at scale 1. */
@@ -178,7 +178,9 @@ static void script_step(void)
         n = sscanf(line, "%31s %399s %d", cmd, arg, &ms);
         if (n < 1)
             continue;
-        if (!strcmp(cmd, "wait") && n >= 2) {
+        if (!strcmp(cmd, "battery") && n >= 2) {
+            sim_battery(atoi(arg), ms);
+        } else if (!strcmp(cmd, "wait") && n >= 2) {
             s_script_wait = sim_now_ms() + (uint32_t)atoi(arg);
         } else if ((!strcmp(cmd, "press") || !strcmp(cmd, "hold")) && n >= 2) {
             int k = key_of_name(arg);

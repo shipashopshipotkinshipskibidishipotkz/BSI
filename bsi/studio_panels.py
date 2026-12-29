@@ -301,7 +301,7 @@ class Panels:
     def controls_page(self, box):
         add = box.addWidget
         add(label('Дисплей','h'))
-        for key in ('brightness','screen_off','clock','idle','strip'):
+        for key in ('language','brightness','screen_off','clock','idle','strip'):
             add(self.setting(key))
         add(line())
         add(label('Навигация','h'))

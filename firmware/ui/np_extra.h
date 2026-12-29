@@ -1,5 +1,5 @@
 /*
- * np_extra.h -- Now Playing's other views (BACK tap cycles Cover -> Lyrics -> Up Next): the npx
+ * np_extra.h -- Now Playing's other views (hold BACK in Gothic). The npx
  * overlay (ui/np_extra.c, services/lyrics.c) draws their body from what Now Playing shows (g_np);
  * ui/screens.c keeps the band (the progress bar) and calls in through the gates in
  * startup/ap_ovl.c. The resident side is kept small (docs/MEMORY_MAP.md, the code budget).
@@ -11,7 +11,15 @@
 
 #include "services/fs.h"
 
-enum { NPV_COVER = 0, NPV_LYRICS, NPV_NEXT, NPV_SPECTRUM, NPV_COUNT };   /* (Spectrum: the viz overlay) */
+enum { NPV_COVER = 0, NPV_LYRICS, NPV_NEXT, NPV_SPECTRUM, NPV_SCOPE,
+       NPV_RADIAL, NPV_METERS, NPV_FULL, NPV_COUNT, NPV_LOCK };
+void stage_draw(int mode);
+void stage_tick(int mode);
+void viz_draw(int mode);
+void viz_tick(int mode);
+void np_controls(void);
+void ap_npx_set(int view);
+int ap_stage_special(int locked);
 
 /* What Now Playing shows (ui/screens.c's N). */
 typedef struct {
@@ -24,6 +32,7 @@ typedef struct {
 extern np_now_t g_np;
 extern fs_ref_t g_cover_pending;
 void ap_cover_poll(int screen);
+extern uint16_t g_cover_tone;
 extern uint16_t g_np_cover[56 * 56];   /* embedded thumbnail or folder artwork */
 extern fs_ref_t g_np_cover_hi;         /* last 112 x 112 RGB565 pixels of cover112.rgb or Studio ART2 */
 
@@ -65,7 +74,7 @@ void rg_read(const fs_ref_t *ref, int kind, int32_t g[2]);
  * ap_npx_next: the next view (the body redrawn); Cover when the views can't be had now (USB-C
  *   earphones hold the overlay window, or the overlay was refused): "Lyrics: unavailable".
  * ap_npx_draw: 1 when the view (not Cover) was drawn; 0: Now Playing draws the cover.
- * ap_npx_tick: the Lyrics view's tick when the overlay is in the window (never loads it). */
+ * ap_npx_tick: advance lyrics or Stage only when the view is already loaded. */
 void ap_npx_next(void);
 int ap_npx_view(void);
 int ap_npx_draw(void);

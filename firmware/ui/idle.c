@@ -6,6 +6,8 @@
  * beside the clock's own code (services/clock_set.c); called through startup/ap_ovl.c ap_idle_draw, which
  * has the section parsed before this overlay takes the window.
  */
+#include "ui/words.h"
+#include "services/config.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -25,17 +27,9 @@
 #include "ui/ui.h"
 #include "ui/seg.h"
 
-static const char k_days[] = "Sunday\0Monday\0Tuesday\0Wednesday\0Thursday\0Friday\0Saturday";
-static const char k_months[] = "January\0February\0March\0April\0May\0June\0July\0August\0September\0October\0"
-                               "November\0December";
+static const char *const k_days[] = { ui_words.sunday, ui_words.monday, ui_words.tuesday, ui_words.wednesday, ui_words.thursday, ui_words.friday, ui_words.saturday };
+static const char *const k_months[] = { ui_words.january, ui_words.february, ui_words.march, ui_words.april, ui_words.may, ui_words.june, ui_words.july, ui_words.august, ui_words.september, ui_words.october, ui_words.november, ui_words.december };
 static const uint8_t k_mdays[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
-
-static const char *nth(const char *list, int i)   /* the i-th of NUL-separated names */
-{
-    while (i--)
-        list += strlen(list) + 1;
-    return list;
-}
 
 static int leap(int y)
 {
@@ -53,12 +47,12 @@ static void date_text(char *b, int cap)
     if (wallclock_now(&s) < 0)
         return;
     d = s / 86400u;
-    wd = nth(k_days, (int)((d + 6u) % 7u));
+    wd = k_days[(d + 6u) % 7u];
     while (d >= (leap(y) ? 366u : 365u))
         d -= leap(y++) ? 366u : 365u;
     while (m < 11 && d >= (uint32_t)(k_mdays[m] + (m == 1 && leap(y))))
         d -= (uint32_t)(k_mdays[m] + (m == 1 && leap(y))), m++;
-    snprintf(b, (unsigned)cap, "%s %u %s", wd, (unsigned)d + 1u, nth(k_months, m));
+    snprintf(b, (unsigned)cap, "%s %u %s", wd, (unsigned)d + 1u, k_months[m]);
 }
 
 static const char *idle_words(const lay_el_t *e, char *b, int cap)
@@ -87,7 +81,9 @@ static const char *idle_words(const lay_el_t *e, char *b, int cap)
             snprintf(b, (unsigned)cap, "%u:%02u", (unsigned)(g_np.pos / 60u), (unsigned)(g_np.pos % 60u));
         break;
     case LF_TITLE:
-        return g_np.title[0] || strcmp(T->name, THEME_GOTHIC) ? g_np.title : "No recent tracks";
+        if (g_np.title[0] || strcmp(T->name, THEME_GOTHIC))
+            return g_np.title;
+        return BSI_PORTRAIT && g_cfg.russian ? "Нет треков" : ui_words.no_recent_tracks;
     case LF_ARTIST: return g_np.artist;
     }
     return b;
@@ -125,7 +121,7 @@ static void photo_band(const display_band_t *b)
     for (int y = b->ya; y <= b->yb; y++) {
         uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W + b->cx0;
 
-        if (!f || fs_seek(f, ((long)y * DISPLAY_W + b->cx0) * 2) < 0 || fs_read(f, row, (unsigned long)n) != n)
+        if (!f || fs_seek(f, ((long)(y - b->y0) * PANEL_WIDTH + b->cx0 + (BSI_PORTRAIT ? 75 : 0)) * 2) < 0 || fs_read(f, row, (unsigned long)n) != n)
             for (int x = 0; x < n / 2; x++)
                 row[x] = T->background;
     }
@@ -152,7 +148,7 @@ void idle_draw(void)
                                              nothing else after the idle screen, so this overlay stays in) */
         size = fs_file_size(f);
         if (size == (long)SPLASH_BYTES)
-            display_custom(0, 0, DISPLAY_W - 1, DISPLAY_H - 1, photo_band, 0, 1);
+            display_custom(0, BSI_PORTRAIT ? 75 : 0, DISPLAY_W - 1, BSI_PORTRAIT ? 244 : 169, photo_band, 0, 1);
         fs_close(f);
     }
     if (gothic && size != (long)SPLASH_BYTES && (g_bsi_style.flags & BSI_PHOTO)) {
@@ -172,11 +168,11 @@ layout:
         const power_battery_t *battery = power_battery();
 
         if (bt_state() == BT_CONNECTED)
-            ui_icon(ICON_BT, 205, 8, t->accent);
+            ui_icon(ICON_BT, BSI_PORTRAIT ? 8 : 205, 8, t->accent);
         if (battery->vbus && !battery->full)
-            ui_icon(ICON_CHARGE, 222, 8, t->accent);
+            ui_icon(ICON_CHARGE, BSI_PORTRAIT ? 25 : 222, 8, t->accent);
         if (g_np.title[0] && !(g_bsi_style.flags & BSI_NO_RECENT)) {
-            int rx = g_bsi_style.x, ry = g_bsi_style.y;
+            int rx = BSI_PORTRAIT ? 11 : g_bsi_style.x, ry = BSI_PORTRAIT ? 252 : g_bsi_style.y;
             if (g_np.cover & 1)
                 display_custom(rx, ry, rx + RECENT_SIZE - 1, ry + RECENT_SIZE - 1,
                                recent_cover_band, 0, 1);

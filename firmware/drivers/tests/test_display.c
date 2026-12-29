@@ -67,7 +67,7 @@ static void test_init(void)
     CHECK(panel_io_sim_cmd_at(n - 2) == 0x2B);
     CHECK(panel_io_sim_cmd_at(n - 1) == 0x2C);
 
-    /* Byte-exact flush window: CASET 0..0x013F, RASET rows +35, one window per 12-row band
+    /* Byte-exact flush window: CASET 0..0x013F, RASET rows +35, one window per band
      * (the last band of the full screen: rows 168..169 = 0xCB..0xCC -- extracted contract). */
     CHECK(panel_io_sim_cmd_nargs(n - 3) == 4);
     CHECK(panel_io_sim_cmd_arg(n - 3, 0) == 0x00);
@@ -81,9 +81,10 @@ static void test_init(void)
     CHECK(panel_io_sim_cmd_arg(n - 2, 3) == 0xCC);
 
     check_window_rows(168, DISPLAY_H - 1);
-    CHECK(panel_io_sim_cmd_at(n - 3 - 3 * 14) == 0x2A);   /* 15 bands: the first window */
-    CHECK(panel_io_sim_cmd_arg(n - 2 - 3 * 14, 1) == 0x23);
-    CHECK(panel_io_sim_cmd_arg(n - 2 - 3 * 14, 3) == 0x2E);
+    int first = n - 3 * ((DISPLAY_H + DISPLAY_BAND_ROWS - 1) / DISPLAY_BAND_ROWS);
+    CHECK(panel_io_sim_cmd_at(first) == 0x2A);
+    CHECK(panel_io_sim_cmd_arg(first + 1, 1) == 0x23);
+    CHECK(panel_io_sim_cmd_arg(first + 1, 3) == 0x23 + DISPLAY_BAND_ROWS - 1);
     CHECK(panel_io_sim_pixel(0, 0) == BLACK);
     CHECK(panel_io_sim_pixel(DISPLAY_W - 1, DISPLAY_H - 1) == BLACK);
     CHECK(panel_io_sim_overflow() == 0);
@@ -167,7 +168,7 @@ static void test_row_math(void)
 
     /* Flush with huge end: clamped to the last row. */
     display_flush_rows(5, 1000);
-    check_window_rows(161, DISPLAY_H - 1);     /* the last 12-row band of 5..169 */
+    check_window_rows(5 + (DISPLAY_H - 6) / DISPLAY_BAND_ROWS * DISPLAY_BAND_ROWS, DISPLAY_H - 1);
     CHECK(panel_io_sim_pixel(0, 5) == GREEN);
     CHECK(panel_io_sim_pixel(DISPLAY_W - 1, DISPLAY_H - 1) == GREEN);
     CHECK(panel_io_sim_pixel(0, 4) == BLACK);   /* row 4 not in this flush */

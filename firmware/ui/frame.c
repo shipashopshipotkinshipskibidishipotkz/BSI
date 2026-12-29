@@ -3,6 +3,7 @@
  * colours are DESIGN.md 2.1 and tools/ui_mockups.py's header() / keybar() (project repo), with
  * the key bar on the panel's top rows.
  */
+#include "ui/words.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -253,8 +254,8 @@ static void toast_dialog(void)
     ui_frame_rect(46, 46, 228, 78, t->text);
     ui_frame_rect(49, 49, 222, 72, t->text);
     ui_fill(52, 52, 216, 16, t->sel_bg);
-    ui_text(&font_s8, 52, 63, 216, 1, s_toast.tone == TOAST_WARN ? "WARNING" : s_toast.tone == TOAST_DANGER ? "ERROR" :
-            "DONE", t->sel_text, 52, 67);
+    ui_text(&font_s8, 52, 63, 216, 1, s_toast.tone == TOAST_WARN ? ui_words.warning : s_toast.tone == TOAST_DANGER ? ui_words.error :
+            ui_words.done, t->sel_text, 52, 67);
     ui_icon(s_toast.icon != NO_ICON ? s_toast.icon : ICON_CHECK, 64, 84, t->text);
     ui_text(&font_b13, 84, 88, 180, 0, s_head, t->text, 70, 120);
     if (r)
@@ -363,7 +364,7 @@ static void hdr_pass(const hdr_t *h, fld_t *f, int draw)
 {
     const theme_t *t = T;
     const lay_el_t *els = g_lhdr_n ? g_lhdr : k_hdr, *ti = &k_hdr[7];
-    int n = g_lhdr_n ? g_lhdr_n : (int)(sizeof k_hdr / sizeof k_hdr[0]), x = 312, w, tx, rnp;
+    int n = g_lhdr_n ? g_lhdr_n : (int)(sizeof k_hdr / sizeof k_hdr[0]), x = DISPLAY_W - 8, w, tx, rnp;
     char pct[8];
 
     memset(f, 0, NFD * sizeof *f);
@@ -391,7 +392,7 @@ static void hdr_pass(const hdr_t *h, fld_t *f, int draw)
             x -= 19;
             d = &f[FD_BATT];
             d->x0 = (int16_t)x;
-            d->x1 = 312;
+            d->x1 = DISPLAY_W - 8;
             d->sig = h->batt | (uint32_t)h->charging << 8 | 1u << 16;
             if (draw)
                 battery(x, e->y - 9, h->batt, h->charging);

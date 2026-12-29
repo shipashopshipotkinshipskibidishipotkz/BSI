@@ -28,8 +28,8 @@ extern uint8_t g_hdr_h;
 #define BODY_Y   20
 #define HOLD_Y   ((int)g_hdr_h - 2)
 #define LIST_Y   ((int)g_hdr_h + 1)
-#define LIST_ROWS(h) ((DISPLAY_H - 2 - LIST_Y) / (h))   /* rows of h px that fit (147 px with the 20 px header) */
-#define ROW_H    21
+#define LIST_ROWS(h) (BSI_PORTRAIT ? 7 : (DISPLAY_H - 2 - LIST_Y) / (h))   /* rows of h px that fit (147 px with the 20 px header) */
+#define ROW_H    (BSI_PORTRAIT ? 39 : 21)
 #define NROWS    7
 #define NROWS_MAX 8              /* rows a layout's height may give (ui/layout.h LROW_MIN) */
 #define NO_ICON  0xFF

@@ -23,6 +23,14 @@
 
 #include "lib_int.h"
 #include "lib_m3u.h"
+#ifdef RECHORD_AP_BUILD
+#include "ui/words.h"
+#define PLAYLIST_NUMBER ui_words.playlist_number
+#define FAVOURITES ui_words.favourites
+#else
+#define PLAYLIST_NUMBER "Playlist %d"
+#define FAVOURITES "Favourites"
+#endif
 
 lib_list_t g_lists[M3U_LISTS];
 int g_nlists;
@@ -247,7 +255,7 @@ static void list_name(lib_list_t *L, const char *path)
     if (strrchr(L->name, '.'))
         *strrchr(L->name, '.') = 0;
     if (!strncmp(L->file, "PL_", 3) && strlen(L->file) == 10)
-        snprintf(L->name, sizeof L->name, "Playlist %d", (L->file[3] - '0') * 100 + (L->file[4] - '0') * 10 + (L->file[5] - '0'));
+        snprintf(L->name, sizeof L->name, PLAYLIST_NUMBER, (L->file[3] - '0') * 100 + (L->file[4] - '0') * 10 + (L->file[5] - '0'));
     if (lr_open(&r, path, s_rbuf, RBUF))
         return;
     while (k++ < 8 && next_line(&r, s_line, &at) >= 0) {
@@ -286,7 +294,7 @@ int m3u_lists(void)
 
     memset(&g_lists[0], 0, sizeof g_lists[0]);
     snprintf(g_lists[0].file, sizeof g_lists[0].file, "%s", k_fav);
-    snprintf(g_lists[0].name, sizeof g_lists[0].name, "Favourites");
+    snprintf(g_lists[0].name, sizeof g_lists[0].name, "%s", FAVOURITES);
     g_lists[0].fav = 1;
     g_nlists = 1;
     s_open = -1;
@@ -636,7 +644,7 @@ int m3u_create(const char *name)
     if (num == 1000 || lw_open(&w, p, s_wbuf, WBUF, 0))
         return -2;
     if (!name || !name[0]) {
-        snprintf(nm, sizeof nm, "Playlist %d", num);
+        snprintf(nm, sizeof nm, PLAYLIST_NUMBER, num);
         name = nm;
     }
     put_header(&w, name);

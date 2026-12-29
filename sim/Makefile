@@ -13,13 +13,14 @@ FW      := $(ROOT)/firmware
 OUT     := $(ROOT)/build/sim
 # as firmware/ap.mk
 BOARD   ?= 512m
+PORTRAIT ?= 0
 BOARD_ID := $(if $(filter 8g,$(BOARD)),1,2)
 # REVERSE_LISTS=1: VOL- moves up in lists (firmware/ui/nav.h), as in the firmware build
 REVERSE_LISTS ?= 0
 # SWAP_VOLUME=1: VOL- raises the volume (firmware/ui/nav.h KEY_VOL_UP), as in the firmware build
 SWAP_VOLUME ?= 0
 # objects per board and key option (all are -D)
-OBJ     := $(OUT)/obj-$(BOARD)$(if $(filter 1,$(REVERSE_LISTS)),-rl)$(if $(filter 1,$(SWAP_VOLUME)),-sv)
+OBJ     := $(OUT)/obj-$(BOARD)-p$(PORTRAIT)$(if $(filter 1,$(REVERSE_LISTS)),-rl)$(if $(filter 1,$(SWAP_VOLUME)),-sv)
 
 CC      ?= cc
 SDL_CFLAGS := $(shell sdl2-config --cflags)
@@ -29,7 +30,7 @@ SDL_LIBS   := $(shell sdl2-config --libs)
 # 64-bit PC the dangerous ones (a pointer through an int, a function used without a prototype)
 # are errors here, so the simulator never runs code that would silently truncate a pointer.
 CFLAGS  ?= -O1 -g
-CFLAGS  += -std=gnu11 -D_DEFAULT_SOURCE -DRECHORD_SIM -DRECHORD_AP_BUILD -DBOARD=$(BOARD_ID) -DRECHORD_LISTS_REVERSED=$(REVERSE_LISTS) -DRECHORD_VOLUME_SWAPPED=$(SWAP_VOLUME) \
+CFLAGS  += -DBSI_PORTRAIT=$(PORTRAIT) -std=gnu11 -D_DEFAULT_SOURCE -DRECHORD_SIM -DRECHORD_AP_BUILD -DBOARD=$(BOARD_ID) -DRECHORD_LISTS_REVERSED=$(REVERSE_LISTS) -DRECHORD_VOLUME_SWAPPED=$(SWAP_VOLUME) \
            -Wall -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function \
            -Wno-unused-but-set-variable -Wno-missing-braces -Wno-format-truncation \
            -Wno-stringop-truncation -Wno-misleading-indentation -Wno-address-of-packed-member \
@@ -44,12 +45,12 @@ CFLAGS  += -std=gnu11 -D_DEFAULT_SOURCE -DRECHORD_SIM -DRECHORD_AP_BUILD -DBOARD
 # Firmware sources used as they are (ap.mk lists, minus the drivers and the core-B audio engine).
 FW_SRCS := \
   startup/ap_ui.c startup/ap_bg.c \
-  ui/ui.c ui/frame.c ui/nav.c ui/gothic_tabs.c ui/bsi_media.c ui/screens.c ui/eq_page.c ui/lib_ui.c ui/np_extra.c ui/spectrum.c ui/idle.c \
+  ui/words.c ui/ui.c ui/frame.c ui/nav.c ui/gothic_tabs.c ui/bsi_media.c ui/screens.c ui/eq_page.c ui/lib_ui.c ui/np_extra.c ui/spectrum.c ui/stage.c ui/idle.c \
   drivers/display.c drivers/font.c drivers/font8x8.c drivers/panel_init_rknanoc.c \
   drivers/text.c drivers/icons.c drivers/fonts/fonts_s8.c drivers/fonts/icons_data.c \
   drivers/fonts/fonts_blob.c \
   services/log.c services/input.c services/scratch.c services/fs_target.c services/fs_write_ext.c \
-  services/sdcard.c services/cjk_font.c services/screenshot.c services/cover.c services/tags.c services/dirlist.c services/queue.c \
+  services/sdcard.c services/cjk_font.c services/screenshot.c services/cover.c services/tags.c services/dirlist.c services/smart.c services/queue.c \
   services/config.c services/keyseq.c \
   services/lib_coll.c services/lib_io.c services/lib_sort.c services/lib_scan.c services/lib_dir.c \
   services/lib_build.c services/lib_idx.c services/lib_fsx.c services/lib_job.c services/lib_m3u.c \
@@ -110,4 +111,4 @@ $(OBJ)/gen/panel_io_sim.o: $(FW)/drivers/panel_io_sim.c Makefile
 clean:
 	rm -rf $(OUT)/fw $(OUT)/sim $(OUT)/gen $(BIN)
 
-.PHONY: all clean
+.PHONY: all clean $(BIN)

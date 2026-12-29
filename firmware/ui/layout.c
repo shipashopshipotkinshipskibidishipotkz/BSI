@@ -10,6 +10,7 @@
  * file), replaces the built-in's. The parsed elements are main memory's (g_lay, ui/layout.h); this
  * overlay draws them with the UI's own calls, in the theme's colours.
  */
+#include "ui/words.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -17,7 +18,7 @@
 #include <string.h>
 
 #include "ui.h"
-#include "cover_scale.h"
+#include "cover_render.h"
 #include "bsi_media.h"
 #include "frame.h"
 #include "layout.h"
@@ -30,7 +31,7 @@
 #include "services/queue.h"
 #include "theme/theme.h"
 
-#define BAND_Y 138                       /* (ui/screens.c's: the volume and seek bands' rows) */
+#define BAND_Y (BSI_PORTRAIT ? 270 : 138)                       /* (ui/screens.c's: the volume and seek bands' rows) */
 #define MINUS "\xE2\x88\x92"
 
 unsigned retro_year(void);               /* ui/retro_tags.c (this overlay) */
@@ -431,10 +432,16 @@ static fs_file_t *lay_open1(const char *name)
  * when it is the theme's own (a bundle is on: Display > Look shows its name, ui/screens.c). */
 static fs_file_t *lay_open(void)
 {
+#if BSI_PORTRAIT
+    /* Landscape layouts have incompatible coordinates. Retain the theme's colours. */
+    g_lay_own = 1;
+    return NULL;
+#else
     fs_file_t *f = lay_open1(theme_now());
 
     g_lay_own = f != NULL;
     return f ? f : lay_open1(g_cfg.layout);
+#endif
 }
 
 /* The Look's layout parsed into g_lay and g_lrow if it is not already: the file's sections, the
@@ -486,7 +493,7 @@ int lay_screen(int id)
         memset(&s, 0, sizeof s);
         if ((s.mem = ap_lay_builtin()) != NULL)
             parse(&s, 23);
-        for (int i = 0; id != LS_IDLE && i < g_lscr_n; i++)
+        for (int i = 0; !BSI_PORTRAIT && id != LS_IDLE && i < g_lscr_n; i++)
             g_lscr[i].y += g_hdr_h - 20;  /* (the built-ins are for the 20 px header: under a taller one) */
     }
     s_want = 0;
@@ -501,66 +508,6 @@ static const uint16_t k_hues[8] = {     /* the monogram tile's hues (ui/screens.
     0x7A7A, 0x2C70, 0xC287, 0x3B78, 0xAA2B, 0x5C65, 0xB3C3, 0x4AF5
 };
 
-static struct { int16_t x, y, s; uint8_t tint, hi; uint16_t pal[32]; } C;   /* the cover being drawn */
-
-/* Read each 112px row once per band, keeping only the two neighbours. On
- * failure use the 56px thumbnail for the rest of the band, or grey without it. */
-static void cover_band(const display_band_t *b)
-{
-    uint16_t rows[2][112], xmap[DISPLAY_W];
-    fs_file_t *f = C.hi ? fs_open_ref(&g_np_cover_hi) : NULL;
-    int at = -1, mapped = 0;
-
-    for (int y = b->ya; y <= b->yb; y++) {
-        const uint16_t *top, *bottom;
-        uint16_t *dst = b->band + (y - b->band_y) * DISPLAY_W;
-        int qy, w;
-
-        if (f) {
-            qy = cover_coord(y - C.y, 112, C.s);
-            int first = qy >> 5, last = (qy + 31) >> 5;
-            for (int sy = first; sy <= last; sy++) {
-                if (sy <= at)
-                    continue;
-                /* The 112px plane ends both a standalone cover and a BSA2 record. */
-                long offset = (long)g_np_cover_hi.size - 112 * 224 + sy * 224;
-                if (((at < 0 || sy != at + 1) && fs_seek(f, offset) != offset) ||
-                    fs_read(f, rows[sy & 1], 224) != 224) {
-                    fs_close(f);
-                    f = NULL;
-                    break;
-                }
-                at = sy;
-            }
-            top = rows[first & 1];
-            bottom = rows[last & 1];
-        }
-        if (!f) {
-            qy = cover_coord(y - C.y, 56, C.s);
-            top = g_np_cover + (qy >> 5) * 56;
-            bottom = g_np_cover + ((qy + 31) >> 5) * 56;
-        }
-        w = f ? 112 : 56;
-        if (w != C.s && w != mapped) {
-            for (int x = b->cx0; x <= b->cx1; x++)
-                xmap[x] = (uint16_t)cover_coord(x - C.x, w, C.s);
-            mapped = w;
-        }
-        for (int x = b->cx0; x <= b->cx1; x++) {
-            uint16_t p = !f && !(g_np.cover & 1) ? 0x2104 : w == C.s ? top[x - C.x] :
-                         cover_bilinear(top, bottom, xmap[x], qy);
-
-            if (C.tint) {
-                unsigned l = ((p >> 11) * 8u * 77u + ((p >> 5) & 63u) * 4u * 150u + (p & 31u) * 8u * 29u) >> 8;
-
-                p = C.pal[l >> 3];
-            }
-            dst[x] = p;
-        }
-    }
-    if (f)
-        fs_close(f);
-}
 
 static void fmt_t(char *o, int cap, uint32_t s)
 {
@@ -593,7 +540,7 @@ static const char *words(const lay_el_t *e, char *b, int cap)
     }
     case LF_QUEUE:
         if (queue_count() > 0 && N_TRACK())
-            snprintf(b, (unsigned)cap, "%d of %d", queue_pos() + 1, queue_count());
+            snprintf(b, (unsigned)cap, ui_words.d_of_d, queue_pos() + 1, queue_count());
         return b;
     case LF_ELAPSED:
         fmt_t(b, cap, g_np.pos);
@@ -624,7 +571,7 @@ static const char *words(const lay_el_t *e, char *b, int cap)
     }
     case LF_NEXT:
         if (g_np.next[0])
-            snprintf(b, (unsigned)cap, "NEXT  %s", g_np.next);
+            snprintf(b, (unsigned)cap, ui_words.next_s, g_np.next);
         return b;
     }
     return b;
@@ -706,53 +653,25 @@ static void draw_text(const lay_el_t *e)
         ui_text(f, e->x, y, e->w, al, s, c, y - text_ink_up(f) - 1, y + text_ink_down(f) + 1);
 }
 
-/* The built-in silhouette supplies the cover tile when there is no BSI character file. */
-static void silhouette_band(const display_band_t *b)
-{
-    static const uint16_t cat[] = {
-        0x204, 0x30C, 0x39C, 0x3FC, 0x2D4, 0x3FC, 0x1F8,
-        0x0F0, 0x0F0, 0x1F8, 0x1F8, 0x198, 0x30C, 0x306,
-    };
-    int step = (int)(b->arg & 3u);
-    int left = b->x0 + 16 + (step == 1 ? 4 : step == 3 ? -4 : 0);
-    int top = b->y0 + 19 - (step & 1) * 4;
-
-    for (int y = b->ya; y <= b->yb; y++) {
-        uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
-        int sy = (y - top) / 5;
-
-        if (y < top || sy >= (int)(sizeof cat / sizeof cat[0]))
-            continue;
-        for (int x = b->cx0; x <= b->cx1; x++) {
-            int sx = (x - left) / 5;
-
-            if (x >= left && sx < 12 && (cat[sy] & (0x800u >> sx)))
-                row[x] = 0xD6BA;
-        }
-    }
-}
-
 static void draw_cover(const lay_el_t *e)
 {
     const theme_t *t = T;
     int s = e->w;
 
-    if (s == BSI_CHARACTER_SIZE && bsi_show_character(g_np.cover) && !strcmp(t->name, THEME_GOTHIC)) {
-        unsigned frame = bsi_media_frame(BSI_CHARACTER);
+    int custom = s == BSI_CHARACTER_SIZE && bsi_show_character(g_np.cover) &&
+                 !strcmp(t->name, THEME_GOTHIC) &&
+                 bsi_media_draw(BSI_CHARACTER, bsi_media_frame(BSI_CHARACTER), e->x, e->y);
 
-        ui_fill(e->x, e->y, s, s, t->background);
-        if (!bsi_media_draw(BSI_CHARACTER, frame, e->x, e->y))
-            display_custom(e->x, e->y, e->x + s - 1, e->y + s - 1, silhouette_band, frame, 0);
-    } else if (g_np.cover) {
-        C.x = e->x;
-        C.y = e->y;
-        C.s = (int16_t)s;
-        C.tint = (uint8_t)(e->flags & LG_TINT ? 1 : 0);
-        C.hi = (uint8_t)((g_np.cover & 2) && (s > 56 || !(g_np.cover & 1)));   /* (56 and under: the 56 x 56) */
-        for (int i = 0; C.tint && i < 32; i++)
-            C.pal[i] = ui_mix(t->text, t->background, e->flags & LG_ALT ? 251 - i * 8 : i * 8 + 4);
-        display_custom(e->x, e->y, e->x + s - 1, e->y + s - 1, cover_band, 0, 1);
-    } else {
+    if (!custom && g_np.cover) {
+        g_cover_draw.x = e->x;
+        g_cover_draw.y = e->y;
+        g_cover_draw.s = (int16_t)s;
+        g_cover_draw.tint = (uint8_t)(e->flags & LG_TINT ? 1 : 0);
+        g_cover_draw.hi = (uint8_t)((g_np.cover & 2) && (s > 56 || !(g_np.cover & 1)));   /* (56 and under: the 56 x 56) */
+        for (int i = 0; g_cover_draw.tint && i < 32; i++)
+            g_cover_draw.pal[i] = ui_mix(t->text, t->background, e->flags & LG_ALT ? 251 - i * 8 : i * 8 + 4);
+        display_custom(e->x, e->y, e->x + s - 1, e->y + s - 1, scaled_cover_band, 0, 1);
+    } else if (!custom) {
         uint16_t fg = 0xFFFF;
 
         if (e->flags & LG_SOLID) {
@@ -764,11 +683,8 @@ static void draw_cover(const lay_el_t *e)
             for (int k = 0; k < 4; k++)
                 ui_fill(e->x, e->y + k * (s / 4), s, k == 3 ? s - 3 * (s / 4) : s / 4, ui_mix(h, dark, k * 85));
         }
-        if (g_np.init[0]) {
-            int w = text_width(&font_d28, g_np.init, -1);
-
-            ui_text(&font_d28, e->x + (s - w) / 2, e->y + s / 2 + 10, w, 0, g_np.init, fg, e->y, e->y + s - 1);
-        }
+        ui_text(&font_d28, e->x, e->y + s / 2 + 10, s, 1,
+                g_np.init[0] ? g_np.init : "BSI", fg, e->y, e->y + s - 1);
     }
     if ((e->flags & LG_PAUSE) && g_np.paused) {
         ui_fill(e->x + s - 22, e->y + s - 22, 18, 18, ui_mix(t->background, 0, 77));
@@ -895,7 +811,7 @@ int lay_scan(char (*names)[LAY_NAME], int max)
     const char *cur = g_cfg.layout;
     int pick = 0;
 
-    memcpy(names[0], "Built-in", 9);
+    snprintf(names[0], LAY_NAME, "%s", ui_words.built_in);
     S.names = names + 1;
     S.n = 0;
     S.max = max - 1;

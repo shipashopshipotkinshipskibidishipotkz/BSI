@@ -7,6 +7,7 @@
  * list from the model and pushes just those rectangles, so a partial repaint always equals a full
  * one (tests/cfw/m31_ui.sh checks it after every key).
  */
+#include "ui/words.h"
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -173,10 +174,10 @@ static int fill(int s, int i)
     right = r->flags & R_CHEV ? 300 : 310;
     v[0] = 0;
     if (r->value[0]) {
-        text_fit(&font_b13, r->value, -1, 150, v, sizeof v);
+        text_fit(&font_b13, r->value, -1, BSI_PORTRAIT ? 125 : 150, v, sizeof v);
         vw = text_width(&font_b13, v, -1) + 8;
     }
-    text_fit(r->flags & R_BOLD ? &font_m13 : &font_b13, r->text, -1, right - vw - 24, t, sizeof t);
+    text_fit(r->flags & R_BOLD ? &font_m13 : &font_b13, r->text, -1, BSI_PORTRAIT ? 126 : right - vw - 24, t, sizeof t);
     ch = L.c[s].num != r->num || L.c[s].icon != r->icon || L.c[s].flags != r->flags || strcmp(L.c[s].t, t) ||
          strcmp(L.c[s].v, v);
     L.c[s].id = r->id;
@@ -191,10 +192,10 @@ static int fill(int s, int i)
 static void inval_slot(int s)
 {
     if (s >= 0 && s < L.nr && nav_top() && nav_top()->kind == PK_GRID)
-        ui_invalidate((s & 1) * 160, LIST_Y + (s >> 1) * GRID_H / 2, (s & 1) * 160 + 159,
+        ui_invalidate((s & 1) * (DISPLAY_W / 2), LIST_Y + (s >> 1) * GRID_H / 2, (s & 1) * (DISPLAY_W / 2) + DISPLAY_W / 2 - 1,
                       LIST_Y + (s >> 1) * GRID_H / 2 + GRID_H / 2 - 1);
     else if (s >= 0 && s < L.nr)
-        ui_invalidate(0, L.y0 + s * RH, 315, L.y0 + s * RH + RH - 1);
+        ui_invalidate(0, L.y0 + s * RH, DISPLAY_W - 5, L.y0 + s * RH + RH - 1);
 }
 
 static void inval_list(void)
@@ -369,6 +370,11 @@ const lay_el_t *lay_screen_els(int id, int *n)
 static const char *lscr_words(const lay_el_t *e, const lay_ctx_t *c, char *b, int cap)
 {
     const char *s = e->field == LF_WORDS ? g_lscr_str + e->a : c->words(e, b, cap);
+
+    if (e->field == LF_WORDS) {
+        if (!strcmp(s, "Up next")) s = ui_words.up_next;
+        if (!strcmp(s, "Name")) s = ui_words.name;
+    }
 
     if ((e->flags & LG_CAPS) && s[0]) {
         int i = 0;
@@ -559,10 +565,10 @@ static void draw_row(int s, int y, int sel)
 
             if (e->b && mark_r >= 0 && x < mark_r + e->b)
                 x = mark_r + e->b;
-            if (vleft < r)
+            if (!BSI_PORTRAIT && vleft < r)
                 r = vleft;
             f = (c->flags & R_BOLD) && e->a ? lay_font(e->a - 1u, 0, c->t) : row_font(e->font, c->t, &yb);
-            ui_text(f, x, yb, r - x, 0, c->t, sel ? lay_color(e->color2, t->sel_text) : off ? t->text_off : lay_color(e->color, t->text),
+            ui_text(f, x, yb + (BSI_PORTRAIT && !c->v[0] ? 7 : 0), r - x, 0, c->t, sel ? lay_color(e->color2, t->sel_text) : off ? t->text_off : lay_color(e->color, t->text),
                     y, y + RH - 1);
             break;
         }
@@ -621,7 +627,7 @@ static void list_draw(void)
                                              the grid's window, which must be the last to load) */
     ui_fill(0, L.y0, DISPLAY_W, h, t->background);
     if (!L.n) {
-        ui_text(&font_b13, 0, L.y0 + 50, DISPLAY_W, 1, "Nothing here",
+        ui_text(&font_b13, 0, L.y0 + 50, DISPLAY_W, 1, ui_words.nothing_here,
                 t->text_dim, L.y0, L.y0 + h - 1);
         return;
     }
@@ -638,7 +644,7 @@ static void list_draw(void)
  * nav_grid_draw() in the viz overlay (firmware_ap.ld, by section) through ap_grid_draw(). Each album's
  * first track supplies a 28 x 28 RGB332 thumbnail. When unavailable the grid streams cover56.rgb
  * (56 x 56 RGB565) from the album folder, band by band while the screen is flushed. */
-#define GRID_CW 160
+#define GRID_CW (DISPLAY_W / 2)
 #define GRID_CH (GRID_H / 2)                /* (73 with the 20 px header) */
 #define GRID_Y0 LIST_Y
 
@@ -698,7 +704,7 @@ OVL_TEXT(viz) void nav_grid_draw(void)
         s_gpal[i] = ui_mix(t->text, t->background, 251 - i * 8);
     ui_fill(0, GRID_Y0, DISPLAY_W, GRID_H, t->background);
     if (!L.n) {
-        ui_text(&font_b13, 0, GRID_Y0 + 50, DISPLAY_W, 1, "Nothing here", t->text_dim, GRID_Y0,
+        ui_text(&font_b13, 0, GRID_Y0 + 50, DISPLAY_W, 1, ui_words.nothing_here, t->text_dim, GRID_Y0,
                 GRID_Y0 + h - 1);
         return;
     }
@@ -708,7 +714,7 @@ OVL_TEXT(viz) void nav_grid_draw(void)
         int cy0 = y, cy1 = y + GRID_CH - 1, ty;
         text_line_t ln[2];
         const font_t *fn = &font_b13, *fv = &font_b13;
-        int nl = text_wrap(fn, c->t, -1, 84, 2, ln);
+        int nl = text_wrap(fn, c->t, -1, BSI_PORTRAIT ? 74 : 84, 2, ln);
         char b[100];
         const fs_ref_t *cv = &g_grid_cover[(e->top + s) & 3];
 
@@ -726,15 +732,15 @@ OVL_TEXT(viz) void nav_grid_draw(void)
             ui_text(&font_t17, x + 8, y + 42, 56, 1, b,
                     0xFFFF, cy0, cy1);
         }
-        ty = g_cfg.grid ? y + 22 : y + 42;     /* (album_grid: year only, beside the cover's middle) */
+        ty = BSI_PORTRAIT ? y + 85 : g_cfg.grid ? y + 22 : y + 42;     /* (album_grid: year only, beside the cover's middle) */
         for (int i = 0; g_cfg.grid && i < nl; i++, ty += 16) {
             int len = ln[i].len < (int)sizeof b - 1 ? ln[i].len : (int)sizeof b - 1;
 
             memcpy(b, c->t + ln[i].off, (size_t)len);
             b[len] = 0;
-            ui_text(fn, x + 70, ty, 84, 0, b, sel ? t->sel_text : t->text, cy0, cy1);
+            ui_text(fn, x + (BSI_PORTRAIT ? 5 : 70), ty, BSI_PORTRAIT ? 74 : 84, 0, b, sel ? t->sel_text : t->text, cy0, cy1);
         }
-        ui_text(fv, x + 70, ty + (g_cfg.grid ? 2 : 0), 84, 0, c->v, sel ? t->sel_text : g_cfg.grid ?
+        ui_text(fv, x + (BSI_PORTRAIT ? 5 : 70), ty + (g_cfg.grid ? 2 : 0), BSI_PORTRAIT ? 74 : 84, 0, c->v, sel ? t->sel_text : g_cfg.grid ?
                 t->text_dim : t->text, cy0, cy1);
     }
     if (L.n > 4) {                             /* the scrollbar, by rows of two */
@@ -742,8 +748,8 @@ OVL_TEXT(viz) void nav_grid_draw(void)
 
         th = th < 8 ? 8 : th;
         y = GRID_Y0 + 2 + (h - 4 - th) * (e->top / 2) / (rows - 2 > 0 ? rows - 2 : 1);
-        ui_fill(317, GRID_Y0 + 2, 1, h - 4, t->divider);
-        ui_fill(316, y, 3, th, t->scroll);
+        ui_fill(DISPLAY_W - 3, GRID_Y0 + 2, 1, h - 4, t->divider);
+        ui_fill(DISPLAY_W - 4, y, 3, th, t->scroll);
     }
 }
 
@@ -781,6 +787,9 @@ void nav_draw(void)
     const page_t *p = nav_top();
 
     display_clear(T->background);
+    if (!g_dac_page && !g_gothic_motion && (g_locked || (!g_idle && p == &pg_np && g_np.seq && g_np.seq != 0xffffffffu)) &&
+        ap_stage_special(g_locked))
+        return;
     if (g_idle) {                         /* the whole screen, in the theme's background (its gradient too) */
         ui_fill(0, 0, DISPLAY_W, DISPLAY_H, T->background);
         if (ap_idle_draw())
@@ -819,7 +828,7 @@ void nav_toast(int icon, int tone, const char *fmt, ...)
 /* ---- keys -------------------------------------------------------------------------------------- */
 
 /* the shortcut layer, named in the header line (DESIGN 2.1 rev. 2) */
-static const char k_layer[] = "PLAY SHOT \xC2\xB7 MENU LOCK \xC2\xB7 BACK PANEL \xC2\xB7 VOL BRIGHTNESS";
+static const char *const k_layer = ui_words.play_shot_menu_lock_back_panel_vol_brightness;
 static uint32_t s_layer_at;               /* the shortcut layer: when it began, 0 = off */
 static int s_shot;                        /* a screenshot after the next frame (without the layer) */
 static struct { uint32_t t; const page_t *p; int d; } s_undo;   /* the last VOL press, for the chord */
@@ -871,14 +880,15 @@ static void layer_key(const input_event_t *ev)
     case KEY_UP:
     case KEY_DOWN:
         ap_brightness(ev->key == KEY_VOL_UP ? 1 : -1);
-        nav_toast(ICON_SUN, TOAST_TEXT, "Brightness %u / 8", g_cfg.brightness);
+        nav_toast(ICON_SUN, TOAST_TEXT, ui_words.brightness_u_8, g_cfg.brightness);
         break;
     case KEY_SELECT:
         s_shot = 1;                       /* after the frame without the layer */
         break;
     case KEY_MENU:
         g_locked ^= 1;
-        nav_toast(ICON_LOCK, TOAST_TEXT, g_locked ? "Keys locked" : "Keys unlocked");
+        ui_invalidate_all();
+        nav_toast(ICON_LOCK, TOAST_TEXT, g_locked ? ui_words.keys_locked : ui_words.keys_unlocked);
         break;
     case KEY_BACK:
         log_printf("ui: panel redraw");
@@ -947,7 +957,7 @@ static void toggle_np(void)
         else
             np_library();
     } else if (!go_np()) {
-        nav_toast(ICON_NOTE, TOAST_TEXT, "Nothing is playing");
+        nav_toast(ICON_NOTE, TOAST_TEXT, ui_words.nothing_is_playing);
     }
 }
 
@@ -1060,6 +1070,10 @@ void nav_key(const input_event_t *ev)
     if (!g_locked && (ev->key == KEY_BACK || ev->key == KEY_MENU)) {
         int tab = gothic_tab();
 
+        if (tab == GOTHIC_PLAYER && ev->key == KEY_BACK && ev->gesture == IG_TAP && ap_npx_view() >= NPV_FULL) {
+            ap_npx_set(NPV_COVER);
+            return;
+        }
         if (tab && ev->gesture == IG_TAP) {
             frame_press(KEY_NONE);
             ap_gothic_tabs(GOTHIC_TURN, ev->key == KEY_BACK ? -tab : tab);
@@ -1070,7 +1084,7 @@ void nav_key(const input_event_t *ev)
             return;
         }
     }
-    if (g_idle) {                         /* PLAY continues a track or opens the menu. */
+    if (g_idle && !g_locked) {            /* PLAY continues a track or opens the menu. */
         if (ev->gesture == IG_TAP || ev->gesture == IG_HOLD) {
             nav_idle(0);
             if (!g_locked && ev->gesture == IG_TAP && ev->key == KEY_SELECT &&
@@ -1093,7 +1107,7 @@ void nav_key(const input_event_t *ev)
     }
     if (g_locked) {
         if (ev->gesture == IG_TAP)        /* (on the release: the chord that unlocks starts with a VOL press) */
-            nav_toast(ICON_LOCK, TOAST_WARN, "Keys locked: VOL+ then VOL\xE2\x88\x92, then MENU");
+            nav_toast(ICON_LOCK, TOAST_WARN, ui_words.keys_locked_vol_then_vol_then_menu);
         return;
     }
     d = lookup(nav_top(), ev);
@@ -1136,7 +1150,7 @@ void nav_tick(void)
     if (g_gothic_motion)
         ap_gothic_tabs(GOTHIC_TICK, 0);
     p = nav_top();
-    if (!g_gothic_motion && !strcmp(T->name, THEME_GOTHIC)) {
+    if (!g_locked && !g_gothic_motion && !strcmp(T->name, THEME_GOTHIC)) {
         if (g_idle)
             bsi_media_tick(BSI_HOME, g_cfg.home_motion && !(g_bsi_style.flags & BSI_PHOTO));
         else if (p == &pg_np && g_np.seq && !ap_npx_view()) {
@@ -1151,12 +1165,12 @@ void nav_tick(void)
         s_layer_at = 0;
         frame_layer(NULL);
     }
-    if (g_idle) {                         /* the idle screen: again when the minute or the battery changes */
+    if (g_idle || g_locked) {             /* the idle screen: again when the minute or the battery changes */
         static uint32_t s_was;
         uint32_t s = 0, k;
 
         (void)wallclock_now(&s);
-        k = s / 60u << 7 | power_battery()->pct10 / 10u;
+        k = s / 60u << 8 | power_battery()->vbus << 7 | power_battery()->pct10 / 10u;
         if (k != s_was) {
             s_was = k;
             ui_invalidate_all();
@@ -1167,9 +1181,9 @@ void nav_tick(void)
 
         s_shot = 0;
         log_printf("ui: screenshot: %d", r);
-        nav_toast(ICON_CHECK, TOAST_TEXT, r >= 0 ? "Screenshot saved" : "Screenshot failed");
+        nav_toast(ICON_CHECK, TOAST_TEXT, r >= 0 ? ui_words.screenshot_saved : ui_words.screenshot_failed);
     }
-    if (!s_menu_shown && ap_power_ok() && input_held_ms(KEY_POWER) >= 1000u) {
+    if (!g_locked && !s_menu_shown && ap_power_ok() && input_held_ms(KEY_POWER) >= 1000u) {
         s_menu_shown = 1;                 /* (held on to 2 s: power off, ap_ui.c) */
         if (!power_screen_on())
             ap_screen(1);

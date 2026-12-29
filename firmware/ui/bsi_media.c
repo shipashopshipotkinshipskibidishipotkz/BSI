@@ -11,7 +11,7 @@
 #include "services/fs.h"
 #include "services/config.h"
 
-enum { MEDIA_HEADER = 8, MAX_FRAMES = 120, PANEL_PITCH = DISPLAY_W / 4 };
+enum { MEDIA_HEADER = 8, MAX_FRAMES = 120, PANEL_PITCH = PANEL_WIDTH / 4 };
 
 static const char *const paths[] = {
     "/Internal/BSI/SPLASH.BSM", "/Internal/BSI/HOME.BSM", "/Internal/BSI/CHAR.BSM",
@@ -33,14 +33,14 @@ static void scan_style(void)
         _Static_assert(sizeof h == 8, "BST1");
         if (fs_file_size(f) == sizeof h && fs_read(f, &h, sizeof h) == sizeof h &&
             !memcmp(h.magic, "BST1", 4) && h.style.flags < BSI_CHARACTER_MASK &&
-            h.style.x <= DISPLAY_W - BSI_RECENT_SIZE && h.style.y <= DISPLAY_H - BSI_RECENT_SIZE)
+            h.style.x <= PANEL_WIDTH - BSI_RECENT_SIZE && h.style.y <= PANEL_HEIGHT - BSI_RECENT_SIZE)
             g_bsi_style = h.style;
         fs_close(f);
     }
 }
 
 static int pitch(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE / 4 : PANEL_PITCH; }
-static int height(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE : DISPLAY_H; }
+static int height(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE : PANEL_HEIGHT; }
 static unsigned frame_bytes(int slot)
 {
     unsigned size = (unsigned)(pitch(slot) * height(slot) / 2);
@@ -85,6 +85,7 @@ static void media_band(const display_band_t *b)
     uint8_t data[(DISPLAY_BAND_ROWS / 2 + 1) * PANEL_PITCH];
     _Static_assert(sizeof data >= DISPLAY_BAND_ROWS * BSI_CHARACTER_SIZE / 2, "native character band");
     int slot = b->arg & 3u;
+    int crop = BSI_PORTRAIT && slot != BSI_CHARACTER ? 75 : 0;
     unsigned shift = !format[slot];
     int row_bytes = (pitch(slot) * 2) >> shift;
     int first = (b->ya - b->y0) >> shift, rows = ((b->yb - b->y0) >> shift) - first + 1;
@@ -95,7 +96,7 @@ static void media_band(const display_band_t *b)
          * No decompression or full-size framebuffer for a static picture. */
         long n = (long)(b->cx1 - b->cx0 + 1) * 2;
         for (int y = b->ya; y <= b->yb; y++) {
-            long pos = MEDIA_HEADER + ((y - b->y0) * pitch(slot) * 4 + b->cx0 - b->x0) * 2;
+            long pos = MEDIA_HEADER + ((y - b->y0) * pitch(slot) * 4 + b->cx0 - b->x0 + crop) * 2;
             uint16_t *dst = b->band + (y - b->band_y) * DISPLAY_W + b->cx0;
             if (fs_seek(f, pos) != pos || fs_read(f, dst, (unsigned long)n) != n) {
                 failed |= (uint8_t)(1u << slot);
@@ -120,7 +121,7 @@ static void media_band(const display_band_t *b)
         const uint8_t *s = data + (((y - b->y0) >> shift) - first) * row_bytes;
 
         for (int x = b->cx0; x <= b->cx1; x++) {
-            int i = (x - b->x0) >> shift;
+            int i = (x - b->x0 + crop) >> shift;
             unsigned v = (s[i >> 1] >> (i & 1 ? 0 : 4)) & 15u;
             unsigned c = v * 17u;
 
@@ -133,6 +134,8 @@ int bsi_media_draw(int slot, unsigned frame, int x, int y)
 {
     if (frame >= counts[slot])
         return 0;
+    if (BSI_PORTRAIT && slot != BSI_CHARACTER)
+        y = 75;
     display_custom(x, y, x + pitch(slot) * 4 - 1, y + height(slot) - 1,
                    media_band, frame << 2 | (unsigned)slot, 0);
     return 1;
@@ -142,7 +145,7 @@ void bsi_media_tick(int slot, int playing)
 {
     uint32_t now = time_ms();
     static const uint16_t intervals[][3] = { { 300, 200, 150 }, { 190, 125, 90 } };
-    unsigned count = counts[slot] ? counts[slot] : slot == BSI_CHARACTER ? 4u : 0u;
+    unsigned count = counts[slot];
 
     if (failed & (1u << slot)) {
         failed &= (uint8_t)~(1u << slot);

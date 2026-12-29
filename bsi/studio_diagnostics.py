@@ -78,12 +78,12 @@ class Session:
                 text += '. Воспроизведение остановлено'
             add('write' if failed else 'lost', text)
         elif msg in ('lib: library data on Internal: the SD card is read-only',
-                     'ui: toast Lists on Internal: SD read-only'):
+                     'ui: toast Lists on Internal: SD read-only', 'ui: toast Списки в памяти · SD только чтение'):
             if not (self.events and self.events[-1].kind == 'lists_ro'):
                 add('lists_ro', 'Карта только для чтения. Списки во внутренней памяти')
             self.state = 'ro'
         elif msg in ('lib: library data on Internal: no SD card',
-                     'ui: toast Lists on Internal: no SD card'):
+                     'ui: toast Lists on Internal: no SD card', 'ui: toast Списки в памяти · нет SD'):
             # The library starts before the first SD probe, even on a healthy player.
             if self.state == 'unknown' and msg.startswith('lib:'):
                 self.state = 'absent'
@@ -175,7 +175,7 @@ class Session:
     def report(self):
         # Allowlist, not redaction: no file path, clock date, raw line, serial or media title.
         title, hint = self.conclusion()
-        lines = ['BSI Studio 3.2 · Диагностика microSD', title, hint,
+        lines = ['BSI Studio 3.3 · Диагностика microSD', title, hint,
                  'Состояние к концу сеанса — ' + STATE[self.state], '',
                  'Время в секундах с запуска плеера']
         if self.omitted or self.dropped:

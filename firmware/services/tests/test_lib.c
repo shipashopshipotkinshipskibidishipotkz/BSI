@@ -32,6 +32,7 @@
 #include "services/lib_int.h"
 #ifdef TEST_PLAYLIST
 #include "services/lib_m3u.h"
+#include "services/smart.h"
 #include <assert.h>
 
 /* The fixture marks sector two of each source. Fail every attempt there
@@ -188,6 +189,63 @@ int lib_io_ok(void)
 {
     return !s_io_no;
 }
+
+#ifdef TEST_PLAYLIST
+void log_printf(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vprintf(fmt, ap);
+    va_end(ap);
+    putchar('\n');
+}
+
+static int scan_smart(int kind)
+{
+    int n, steps = 0;
+    smart_step(0, 0, NULL);
+    s_io_no = 1;
+    assert(smart_step(kind, 0, NULL) == -1 && !s_io_viol);
+    s_io_no = 0;
+    do {
+        n = smart_step(kind, 0, NULL);
+        assert(++steps <= 5001);
+    } while (n == -1);
+    return n;
+}
+
+static void check_smart(void)
+{
+    lib_row_t row;
+    uint8_t buf[600];
+    assert(idx_rows(0, LS_ALBTRK) == 5000);
+    assert(scan_smart(SMART_RECENT) == SMART_LIMIT);
+    for (int i = 1; i < SMART_LIMIT; ++i)
+        assert(smart_rows[i - 1].score >= smart_rows[i].score && smart_rows[i].score);
+    assert(scan_smart(SMART_FREQUENT) == 0);
+    /* A hot track at the very end must displace an earlier one-hit entry. */
+    for (int i = 0; i < 53; ++i) {
+        int k = i < 50 ? i : 4999;
+        assert(!idx_row(0, LS_ALBTRK, k, &row, buf, sizeof buf));
+        smart_step(SMART_HEARD, 0, &row.ref);
+    }
+    assert(scan_smart(SMART_FREQUENT) == SMART_LIMIT);
+    assert(smart_rows[0].row == 4999 && smart_rows[0].score == 3);
+    assert(smart_rows[1].row == 0 && smart_rows[1].score == 1);
+    queue_source_t list = {.vol = 0, .sec = LS_ALBTRK, .mode = P_SMART, .n = SMART_LIMIT,
+                           .seq = g_lib_view[0].tr.sec[LS_ALBTRK].crc};
+    fs_ref_t ref;
+    int kind;
+    assert(!lib_ui_entry(&list, 0, &ref, &kind) && ref.clus == row.ref.clus);
+    /* Evict all 53 earlier listens and rescan the history from disk. */
+    assert(!idx_row(0, LS_ALBTRK, 400, &row, buf, sizeof buf));
+    for (int i = 0; i < 512; ++i)
+        smart_step(SMART_HEARD, 0, &row.ref);
+    assert(scan_smart(SMART_FREQUENT) == 1);
+    assert(smart_rows[0].row == 400 && smart_rows[0].score == 512);
+    puts("smart lists OK (5000 tracks, 50 results, 512 listens, queue mapping)");
+}
+#endif
 
 /* --io-busy: also a slice ended early (as by a block queued) every 7th test of a loop */
 int lib_io_dirty(void)
@@ -362,6 +420,8 @@ int main(int argc, char **argv)
             for (int l = 0; l < LIB_LETTERS; l++)
                 printf("%u%c", (unsigned)idx_letter(vol, sec, l), l + 1 < LIB_LETTERS ? ' ' : '\n');
 #ifdef TEST_PLAYLIST
+        } else if (!strcmp(argv[a], "smart")) {
+            check_smart();
         } else if (!strcmp(argv[a], "playlistfaults")) {
             check_playlist_faults();
         } else if (!strcmp(argv[a], "playlist")) {

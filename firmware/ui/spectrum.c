@@ -1,6 +1,6 @@
 /*
- * spectrum.c -- Now Playing's Spectrum view (BACK tap: Cover -> Lyrics -> Up Next -> Spectrum), in its
- * own overlay (viz, startup/ap_ovl.c): only loaded while it is on screen.
+ * PCM views in the stage overlay. The oscilloscope and stereo peak meters
+ * consume unwindowed samples. The two spectrum modes share the FFT below.
  *
  * Each tick (Now Playing's poll, about 25 a second) takes the 256 frames in the middle of the PCM
  * block the DAC is playing (audio_pcm_window: what is heard now), mono, a Hann window, a fixed-point
@@ -30,7 +30,7 @@ static const lay_el_t *s_e;
  * that touched the band's rows made np_draw load the lay overlay to draw it, then viz again, every tick
  * (Nya's 512 MB log, 2026-12-02: Spine's 26 px header moved the built-in box to rows 34..139; 41-111 ms
  * frames, the loads 3-38 ms each while the music read the card). */
-#define BAND_Y 138
+#define BAND_Y (BSI_PORTRAIT ? 270 : 138)
 #define X0    s_e->x
 #define Y0    s_e->y
 #define Y1    (s_e->y + s_e->h - 1 >= BAND_Y && s_e->y < BAND_Y - 16 ? BAND_Y - 1 : s_e->y + s_e->h - 1)
@@ -117,13 +117,33 @@ static int box(void)                   /* s_e: the layout's bars, or none (nothi
     return s_e != NULL;
 }
 
-void viz_tick(void)
+static uint8_t s_level[2], s_last_mode;
+
+/* 0..96 covers -36..0 dBFS, eight steps per half octave. */
+static int level(unsigned v)
+{
+    if (v <= 512) return 0;
+    int bit = 31 - __builtin_clz(v);
+    return (bit - 9) * 16 + (int)((v >> (bit - 4)) & 15u);
+}
+
+void viz_tick(int mode)
 {
     int ok;
 
     if (!box())
         return;
-    ok = audio_pcm_window(s_re, NFFT) > 0;
+    uint16_t peaks[2] = {0};
+    ok = audio_pcm_window(s_re, NFFT, peaks) > 0;
+    if (mode == NPV_SCOPE || mode == NPV_METERS) {
+        if (!ok) memset(s_re, 0, sizeof s_re);
+        for (int c = 0; c < 2; c++) {
+            int target = level(peaks[c]), v = s_level[c];
+            s_level[c] = (uint8_t)(target >= v ? v + (target - v + 1) / 2 : v - (v - target + 5) / 6);
+        }
+        ui_invalidate(X0, Y0, X0 + s_e->w - 1, Y1);
+        return;
+    }
 
     if (ok) {
         for (unsigned i = 0; i < NFFT; i++) {      /* Hann */
@@ -151,7 +171,7 @@ void viz_tick(void)
             s_peak[b] = s_peak[b] > 2 ? s_peak[b] - 2 : 0;
         }
     }
-    ui_invalidate(X0, Y0, X0 + NBAR * BAR_P - 1, Y1);
+    ui_invalidate(X0, Y0, X0 + s_e->w - 1, Y1);
 }
 
 static void band(const display_band_t *d)
@@ -197,11 +217,126 @@ static const char *viz_words(const lay_el_t *e, char *b, int cap)
     return e->field == LF_TITLE ? g_np.title : e->field == LF_ARTIST ? g_np.artist : e->field == LF_ALBUM ? g_np.album : "";
 }
 
-void viz_draw(void)
+static inline void dot(const display_band_t *d, int x, int y, uint16_t c)
+{
+    if (x >= d->cx0 && x <= d->cx1 && y >= d->ya && y <= d->yb)
+        d->band[(y - d->band_y) * DISPLAY_W + x] = c;
+}
+
+static void line(const display_band_t *d, int x, int y, int u, int v, uint16_t c)
+{
+    if ((y < d->ya && v < d->ya) || (y > d->yb && v > d->yb)) return;
+    int dx = u > x ? u - x : x - u, sx = u > x ? 1 : -1;
+    int dy = v > y ? y - v : v - y, sy = v > y ? 1 : -1;
+    int err = dx + dy;
+    for (;;) {
+        dot(d, x, y, c);
+        if (x == u && y == v) break;
+        int e = 2 * err;
+        if (e >= dy) { err += dy; x += sx; }
+        if (e <= dx) { err += dx; y += sy; }
+    }
+}
+
+static void spoke(const display_band_t *d, int x, int y, int a, int r, int end, uint16_t c)
+{
+    int dx = isin((unsigned)a), dy = -isin((unsigned)(a + 64));
+    line(d, x + (r * dx >> 15), y + (r * dy >> 15),
+         x + (end * dx >> 15), y + (end * dy >> 15), c);
+}
+
+static void scope(const display_band_t *d, int w, int h, const theme_t *t)
+{
+    int mid = Y0 + h / 2, prev = mid, start = 1;
+    uint16_t dim = ui_mix(t->background, t->accent, 56);
+    /* Trigger on a rising crossing; reserve 192 samples after it. */
+    while (start < 64 && !(s_re[start - 1] <= 0 && s_re[start] > 0)) start++;
+    for (int y = d->ya; y <= d->yb; y++) {
+        int step = y == mid ? 1 : ((y - mid) % 16 == 0 ? 4 : 16);
+        for (int x = X0; x < X0 + w; x += step)
+            dot(d, x, y, dim);
+    }
+    for (int x = 0; x < w; x++) {
+        int v = mid - (s_re[start + x * 192 / w] * (h - 6) >> 16);
+        if (x) {
+            line(d, X0 + x - 1, prev + 1, X0 + x, v + 1, dim);
+            line(d, X0 + x - 1, prev, X0 + x, v, t->accent);
+        }
+        prev = v;
+    }
+}
+
+static void circle(const display_band_t *d, int w, int h, const theme_t *t)
+{
+    int x = X0 + w / 2, y = Y0 + h / 2, r = (w < h ? w : h) / 2 - 3;
+    int core = r * 2 / 5;
+    uint16_t dim = ui_mix(t->background, t->accent, 75);
+    for (int i = 0; i < 2 * NBAR; i++) {
+        int b = i < NBAR ? i : 2 * NBAR - 1 - i;
+        int a = (2 * i + 1) * 64 / NBAR + 128;
+        int tip = core + 2 + s_bar[b] * (r - core - 2) / BAR_H;
+        int cap = core + 2 + s_peak[b] * (r - core - 2) / BAR_H;
+        spoke(d, x, y, a, core, r, dim);
+        for (int da = -1; da <= 1; da++)
+            spoke(d, x, y, a + da, core, tip, t->accent);
+        if (s_peak[b]) spoke(d, x, y, a, cap + 1, cap + 2, t->text);
+    }
+}
+
+static void gauge(const display_band_t *d, int x, int y, int w, int h, int ch, const theme_t *t)
+{
+    int r = w / 2;
+    if (r > h - 10) r = h - 10;
+    if (r < 10 || y > d->yb || y + h < d->ya) return;
+    int cx = x + w / 2, cy = y + (h + r) / 2 + 1;
+    for (int i = 0; i <= 96; i++) {
+        int a = i - 48;
+        int len = i % 16 == 0 ? 10 : i % 4 == 0 ? 5 : 1;
+        spoke(d, cx, cy, a, r - len, r, i >= 80 ? 0xfb6d : t->text_dim);
+    }
+    int a = s_level[ch] - 48;
+    spoke(d, cx, cy, a, 0, r - 6, t->accent);
+    spoke(d, cx + 1, cy, a, 0, r - 6, t->accent);
+    for (int i = -2; i <= 2; i++)
+        line(d, cx - 3, cy + i, cx + 3, cy + i, t->text);
+}
+
+static void instruments(const display_band_t *d)
+{
+    const theme_t *t = T;
+    int w = s_e->w, h = Y1 - Y0 + 1;
+    if (d->arg == NPV_SCOPE) scope(d, w, h, t);
+    else if (d->arg == NPV_RADIAL) circle(d, w, h, t);
+    else for (int ch = 0; ch < 2; ch++)
+        gauge(d, X0 + ch * (BSI_PORTRAIT ? 0 : w / 2), Y0 + ch * (BSI_PORTRAIT ? h / 2 : 0),
+              BSI_PORTRAIT ? w : w / 2, BSI_PORTRAIT ? h / 2 : h, ch, t);
+}
+
+void viz_draw(int mode)
 {
     lay_ctx_t x = { viz_words, 0, 0, 0, NO_ICON, 0, T->text, 137 };
-
-    lay_screen_draw(LS_SPECTRUM, &x, 0);  /* (what else the layout has: words, boxes) */
-    if (box())
+    lay_screen_draw(LS_SPECTRUM, &x, 0);
+    if (!box()) return;
+    if (s_last_mode != mode) {
+        s_last_mode = (uint8_t)mode;
+        memset(s_re, 0, sizeof s_re);
+        memset(s_level, 0, sizeof s_level);
+    }
+    if (mode == NPV_SPECTRUM) {
         display_custom(X0, Y0, X0 + NBAR * BAR_P - 1, Y1, band, 0, 1);
+        return;
+    }
+    int w = s_e->w, h = Y1 - Y0 + 1;
+    if (w < 24 || h < 20) return;
+    display_custom(X0, Y0, X0 + w - 1, Y1, instruments, (uint32_t)mode, 0);
+    if (mode == NPV_RADIAL)
+        ui_icon(g_np.paused ? ICON_PAUSE : ICON_PLAY, X0 + w / 2 - 6, Y0 + h / 2 - 6, T->text);
+    if (mode == NPV_METERS)
+        for (int ch = 0; ch < 2; ch++) {
+            int x0 = X0 + ch * (BSI_PORTRAIT ? 0 : w / 2);
+            int y = Y0 + (BSI_PORTRAIT ? (ch + 1) * (h / 2) : h) - 4;
+            int width = BSI_PORTRAIT ? w : w / 2;
+            ui_text(&font_s8, x0 + 6, y, width - 12, 0, ch ? "R" : "L", T->text, Y0, Y1);
+            ui_text(&font_s8, x0 + 6, y, width - 12, 2, "dBFS", T->text_dim, Y0, Y1);
+        }
 }

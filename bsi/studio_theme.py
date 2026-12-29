@@ -34,10 +34,11 @@ DISPLAY = {
                              'mobile': 'Телефон', 'charge': 'Зарядка'}),
 }
 ANIMATIONS = {
+    'language': ('Язык меню', {'ru': 'Русский', 'en': 'English'}),
     'scroll': ('Бегущая строка', ON),
     'text_speed': ('Скорость текста', SPEED),
     'home': ('Анимация фона', ON),
-    'character': ('Персонаж', ON),
+    'character': ('Движение GIF', ON),
     'anim_speed': ('Скорость анимации', SPEED),
     'embedded_art': ('Обложки из тегов', ON),
 }

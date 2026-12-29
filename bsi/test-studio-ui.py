@@ -100,7 +100,7 @@ class StudioTest(unittest.TestCase):
     def test_diagnostics_device_and_local_report(self):
         from studio_diagnostics_ui import Diagnostics
         w = self.window
-        self.assertIn('BSI Studio 3.2', w.windowTitle())
+        self.assertIn('BSI Studio 3.3', w.windowTitle())
         self.assertTrue(w.diagnostic_button.isEnabled())
         log = self.player/'ECHOLOG.TXT'
         original = (b'0.100 sd: card in: 193M HC 4b FAT32, serial deadbeef\n'

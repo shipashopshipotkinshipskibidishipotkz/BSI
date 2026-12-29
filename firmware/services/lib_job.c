@@ -18,6 +18,7 @@
  * the updater and the BT listen test use it too, from code that holds the main loop. The job keeps
  * a canary in its last word: a slice that finds it changed starts the job again.
  */
+#include "ui/words.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -281,7 +282,11 @@ static void lists_place(void)
 
         lib_log("lib: library data on Internal: %s", why);
         if (lib_notice && s_was_lists != 0xFF)
+#ifdef RECHORD_AP_BUILD
+            lib_notice(!g_lib.mounted[1] ? ui_words.lists_on_internal_no_sd_card : ui_words.lists_on_internal_sd_read_only);
+#else
             lib_notice(!g_lib.mounted[1] ? "Lists on Internal: no SD card" : "Lists on Internal: SD read-only");
+#endif
     } else if (s_was_lists != 0xFF) {
         lib_log("lib: library data on %s", now ? "the SD card" : "Internal");
     }

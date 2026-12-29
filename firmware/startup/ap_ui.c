@@ -3,6 +3,8 @@
  * Main() after the splash. Keys come from the board (keys_adc/keys_power),
  * are debounced by input_scan() and dispatched to the screen stack.
  */
+#include "ui/words.h"
+#include "bsi_brand.h"
 #include "drivers/board.h"
 #include "drivers/bt_jieli.h"
 #include <stdio.h>
@@ -111,7 +113,19 @@ static const char *usbd_text(void)
 
 static void line(int row, const char *s)
 {
-    display_draw_text(8, 8 + row * 14, s, 0xFFFF, 0x0000);
+    /* Recovery can run before settings or fonts are available. Keep ASCII
+     * on the resident face. Give the narrow screen two lines per message. */
+    const font_t *f = &font_s8;
+    for (const char *p = s; *p; ++p)
+        if ((unsigned char)*p >= 128)
+            f = &font_b13;
+    int y = 8 + row * (BSI_PORTRAIT ? 28 : 14);
+    text_line_t lines[2];
+    int n = text_wrap(f, s, -1, DISPLAY_W - 12, BSI_PORTRAIT ? 2 : 1, lines);
+    display_fill_rect(6, y, DISPLAY_W - 1, y + (BSI_PORTRAIT ? 27 : 13), 0);
+    for (int i = 0; i < n; i++, y += 14)
+        display_text(f, 6, y, DISPLAY_W - 1, y + 13, 6, y + (f == &font_s8 ? 7 : 11),
+                     s + lines[i].off, lines[i].len, 0xffff);
 }
 
 static void screen(const char *title)
@@ -132,7 +146,7 @@ static void update_progress(const char *what, uint32_t done, uint32_t total)
     last = pct;
     snprintf(buf, sizeof buf, "%-10s %3u%%", what, pct);
     line(2, buf);
-    display_flush_rows(8 + 2 * 14, 8 + 2 * 14 + 7);
+    display_flush_rows(BSI_PORTRAIT ? 64 : 36, BSI_PORTRAIT ? 91 : 49);
 }
 
 /* The boot's slot check is silent; only a slot that needs rebuilding (an update cut short)
@@ -196,25 +210,26 @@ static void power_off(const char *why);
 static void update_prompt(void)
 {
     static fw_image_t img;
-    char buf[40];
+    char buf[72];
     int r;
+    int ru = g_cfg.russian;
 
-    screen("Looking for a firmware update");
+    screen(ru ? "Поиск обновления" : "Looking for a firmware update");
     r = fw_update_find(s_user, &img, update_progress);
     if (r == FWU_NONE || (r && !img.name[0]))
         return;
     log_printf("update: %s, %u bytes in %u pieces: %s %d", img.name, (unsigned)img.size, (unsigned)img.n_ext,
                r ? "NOT usable, error" : "valid", r);
     if (r) {
-        screen("Firmware update NOT usable");
-        snprintf(buf, sizeof buf, "%s: error %d", img.name, r);
+        screen(ru ? "Образ не подходит" : "Firmware update NOT usable");
+        snprintf(buf, sizeof buf, ru ? "%s · ошибка %d" : "%s: error %d", img.name, r);
         line(2, buf);
-        line(4, "press any key");
+        line(4, ru ? "Нажмите любую кнопку" : "press any key");
         display_flush_rows(0, DISPLAY_H - 1);
         ask(1);
         return;
     }
-    screen("Firmware update detected");
+    screen(ru ? "Обновление найдено" : "Firmware update detected");
     snprintf(buf, sizeof buf, "%s  %u KiB", img.name, (unsigned)(img.size >> 10));
     line(2, buf);
     for (int half = 0; half < 2; half++) {
@@ -223,19 +238,19 @@ static void update_prompt(void)
             p += snprintf(p, 3, "%02x", img.sha256[half * 16 + i]);
         line(3 + half, buf);
     }
-    line(6, "Update?  PLAY = yes   BACK = no");
+    line(6, ru ? "Обновить? PLAY да · BACK нет" : "Update?  PLAY = yes   BACK = no");
     display_flush_rows(0, DISPLAY_H - 1);
     if (!ask(0))
         return;
 
-    screen("Updating - do NOT power off");
+    screen(ru ? "Не выключайте плеер!" : "Updating - do NOT power off");
     r = fw_update_install(&img, update_progress);
     log_printf("update: install %d", r);
     if (r) {
-        snprintf(buf, sizeof buf, "Update FAILED: error %d", r);
+        snprintf(buf, sizeof buf, ru ? "Ошибка обновления %d" : "Update FAILED: error %d", r);
         line(4, buf);
-        line(5, "keep power on: unplug/replug USB");
-        line(6, "to retry, or debrick via maskrom");
+        line(5, ru ? "Не выключайте! Переподключите USB" : "keep power on: unplug/replug USB");
+        line(6, ru ? "Повтор или восстановление Maskrom" : "to retry, or debrick via maskrom");
         display_flush_rows(0, DISPLAY_H - 1);
         ask(1);
         return;
@@ -243,9 +258,9 @@ static void update_prompt(void)
     r = fw_update_retire(&img);
     log_printf("update: retire %d", r);
     log_flush("update");
-    snprintf(buf, sizeof buf, "Update done (cleanup %d)", r);
+    snprintf(buf, sizeof buf, ru ? "Готово (очистка %d)" : "Update done (cleanup %d)", r);
     line(4, buf);
-    line(5, "press power to turn off, then on");
+    line(5, ru ? "POWER · выключите и включите" : "press power to turn off, then on");
     display_flush_rows(0, DISPLAY_H - 1);
     ask(1);                              /* no working warm reboot yet */
     power_off(NULL);
@@ -278,7 +293,7 @@ static void power_off(const char *why)
         display_flush_rows(0, DISPLAY_H - 1);
         delay_ms(1500);
     }
-    screen("Powering off");
+    screen(g_cfg.russian ? ui_words.powering_off : "Powering off");
     display_flush_rows(0, DISPLAY_H - 1);
     while (keys_power())
         cpu_wait_tick();
@@ -428,7 +443,7 @@ OVL_TEXT(dev) void bt_listen_test(void)   /* in the Developer tests overlay (sta
 
     usb_out_off();
     player_stop();
-    screen("BT listen (test)");
+    screen(ui_words.bt_listen_test);
     line(1, "listening, nothing sent (9 s)");
     display_flush_rows(0, DISPLAY_H - 1);
     bt_listen(&r, g_scratch, SCRATCH_WORDS, LISTEN_MS);
@@ -635,7 +650,7 @@ OVL_TEXT(dev) void dac_test_run(void)   /* in the Developer tests overlay (start
     char buf[40];
     int rc, i, n = 0;
 
-    screen("DAC test");
+    screen(ui_words.dac_test);
     line(1, "bring-up 44100 Hz...");
     display_flush_rows(0, DISPLAY_H - 1);
     rc = dac_init(44100);
@@ -675,7 +690,7 @@ OVL_TEXT(dev) void dac_test_run(void)   /* in the Developer tests overlay (start
     ask(1);                          /* read the register dump first */
 
     if (rc != DAC_OK) {
-        screen("DAC test");
+        screen(ui_words.dac_test);
         line(1, "bring-up FAILED - any key");
         display_flush_rows(0, DISPLAY_H - 1);
         ask(1);
@@ -862,11 +877,11 @@ OVL_TEXT(dev) void usb_probe_menu(void)   /* in the Developer tests overlay (sta
 
     usb_out_off();
     player_stop();
-    screen("USB-C probe");
+    screen(ui_words.usb_c_probe);
     line(1, "no cable; an earphone may be in");
     display_flush_rows(0, DISPLAY_H - 1);
     n = usb_probe_run(st, usb_probe_screen);
-    screen("USB-C probe");
+    screen(ui_words.usb_c_probe);
     if (n < 0) {
         line(2, "unplug the cable first");
         log_printf("probe: VBUS present, not run");
@@ -982,11 +997,11 @@ static void run_dac(int mobile)
     if (!mobile && !usb_cable()) {       /* from the menu without a cable: nothing to wait for (on the
                                           * device this path hung with no way out, 2026-10-16) */
         log_printf("ui: USB DAC: no cable");
-        nav_toast(ICON_USB, TOAST_WARN, "Connect the cable first");
+        nav_toast(ICON_USB, TOAST_WARN, ui_words.connect_the_cable_first);
         return;
     }
     if (mobile && g_cfg.usb_out) {
-        nav_toast(ICON_WARN, TOAST_WARN, "Turn USB-C earphones off");
+        nav_toast(ICON_WARN, TOAST_WARN, ui_words.turn_usb_c_earphones_off);
         return;
     }
     if (s_user)
@@ -1050,11 +1065,11 @@ OVL_TEXT(usbdac) void usb_dac_session(int mobile)
         if (!s_cable)
             s_wake_due = time_stamp(time_ms() + 1500u);
         if (r == USB_EXIT_NO_HOST)
-            nav_toast(ICON_WARN, TOAST_WARN, "No host: check cable / unlock phone");
+            nav_toast(ICON_WARN, TOAST_WARN, ui_words.no_host_check_cable_unlock_phone);
         g_uac_mobile = 0;
     }
     if (r == USB_EXIT_IO)
-        nav_toast(ICON_WARN, TOAST_WARN, "DAC start failed");
+        nav_toast(ICON_WARN, TOAST_WARN, ui_words.dac_start_failed);
     bootcrumb(BC_LOOP);
     if (s_dac_sw) {
         s_dac_sw = s_dac_vbus = 0;
@@ -1440,9 +1455,9 @@ int ap_diag_count(void) { return 14; }
 
 OVL_TEXT(layb) void diag_row(int i, row_t *r)
 {
-    static const char *const l[14] OVL_RODATA(layb) = { "Core A", "Core B", "Battery", "eMMC", "SD card", "USB", "USB diag",
-                                       "Frames", "Last frame", "Key to pixels", "Display path", "Display ops",
-                                       "Keys", "Input" };
+    static const char *const l[14] OVL_RODATA(layb) = { ui_words.core_a, ui_words.core_b, ui_words.battery, "eMMC", ui_words.sd_card, "USB", "USB diag",
+                                       ui_words.frames, ui_words.last_frame, ui_words.key_to_pixels, ui_words.display_path, ui_words.display_ops,
+                                       ui_words.keys, ui_words.input };
     const display_stats_t *d = display_stats();
     char *v = r->value;
     int n = sizeof r->value;
@@ -1456,14 +1471,14 @@ OVL_TEXT(layb) void diag_row(int i, row_t *r)
     case 4: snprintf(v, n, "%s", sdcard_text()); break;
     case 5: snprintf(v, n, "%s", s_usb); break;
     case 6: snprintf(v, n, "%s", usbd_text()); break;
-    case 7: snprintf(v, n, "%u, %u slow", (unsigned)d->frames, (unsigned)d->slow); break;
-    case 8: snprintf(v, n, "%u.%u ms, %u rows", (unsigned)(d->last_us / 1000u), (unsigned)(d->last_us / 100u % 10u),
+    case 7: snprintf(v, n, ui_words.u_u_slow, (unsigned)d->frames, (unsigned)d->slow); break;
+    case 8: snprintf(v, n, ui_words.u_u_ms_u_rows, (unsigned)(d->last_us / 1000u), (unsigned)(d->last_us / 100u % 10u),
                      (unsigned)d->last_rows); break;
-    case 9: snprintf(v, n, "%u ms (worst %u)", (unsigned)d->key_last_ms, (unsigned)d->key_worst_ms); break;
+    case 9: snprintf(v, n, ui_words.u_ms_worst_u, (unsigned)d->key_last_ms, (unsigned)d->key_worst_ms); break;
     case 10: snprintf(v, n, "%s", panel_io_path()); break;
-    case 11: snprintf(v, n, "%u, %u dropped", display_op_count(), display_ops_dropped); break;
+    case 11: snprintf(v, n, ui_words.u_u_dropped, display_op_count(), display_ops_dropped); break;
     case 12: snprintf(v, n, "%s", keys_text()); break;
-    case 13: snprintf(v, n, "%u lost", input_dropped()); break;
+    case 13: snprintf(v, n, ui_words.u_lost, input_dropped()); break;
     }
 }
 
@@ -1522,6 +1537,7 @@ void ap_ui_loop(void)
     player_init();       /* register wav/mp3/flac codecs (registry) */
     bootcrumb(BC_CONFIG);
     ap_config_load();
+    log_printf("BSI firmware " BSI_VERSION);
     queue_set_mode(g_cfg.play);
     audio_set_volume_db(g_cfg.volume == CFG_VOLUME_MUTE ? -90 : g_cfg.volume);
     log_printf("cfg: play %s, volume %d, resume %u", queue_mode_name(g_cfg.play), g_cfg.volume, g_cfg.resume);
@@ -1734,7 +1750,7 @@ void ap_ui_loop(void)
             power_off(NULL);
             break;
         case POWER_OFF_BATTERY:
-            power_off("Battery low");
+            power_off(ui_words.battery_low);
             break;
         default:
             break;
@@ -1744,7 +1760,7 @@ void ap_ui_loop(void)
             audio_status_t st;
 
             audio_status(&st);
-            if (g_idle && power_screen_on()) {
+            if ((g_idle || g_locked || (g_cfg.palette && nav_top() != &pg_np)) && power_screen_on()) {
                 void np_home_track(const audio_status_t *);
                 np_home_track(&st);
             }

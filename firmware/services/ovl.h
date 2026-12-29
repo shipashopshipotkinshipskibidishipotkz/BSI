@@ -29,13 +29,14 @@
 /* OVL_FSW: the file-system writer (services/fs_write_ext.c), the file system's window's only one */
 /* OVL_LWALK, OVL_LBUILD: the library job's walk and build, by turns in the library's phase window */
 /* OVL_NPX: Now Playing's Lyrics and Up Next views (ui/np_extra.c, services/lyrics.c), the modes' window */
-/* OVL_VIZ: Now Playing's Spectrum view (ui/spectrum.c), the modes' window */
+/* OVL_VIZ: idle clock, theme store and album grid in the modes' window */
+/* OVL_STAGE: PCM visualizers, cover, companions and key lock in the modes' window */
 /* OVL_LAY: layouts (ui/layout.c, docs/LAYOUTS.md): Now Playing's cover view, the modes' window */
 /* OVL_LAYB: the built-in layouts' text (ui/layout_text.c), in the library job's phase window */
 /* OVL_ART: artwork decoding between nav_tick and ui_render, in the phase window */
 /* OVL_PRG: the program loader (services/programs.c, docs/PROGRAMS.md), in the library job's phase window */
 enum { OVL_NONE = 0, OVL_USBDAC, OVL_USBOUT, OVL_DEV, OVL_FSW, OVL_LIB, OVL_LIBTAG, OVL_LWALK, OVL_LBUILD, OVL_NPX,
-       OVL_VIZ, OVL_LAY, OVL_LAYB, OVL_PRG, OVL_ART, OVL_QSAVE, OVL_COUNT };
+       OVL_VIZ, OVL_LAY, OVL_LAYB, OVL_PRG, OVL_ART, OVL_QSAVE, OVL_STAGE, OVL_COUNT };
 
 #define OVL_MAGIC 0x314C564Fu        /* "OVL1" */
 

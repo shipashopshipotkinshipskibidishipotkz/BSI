@@ -9,6 +9,7 @@
  *
  * Also here: the Headphone EQ's files (eq_file below), GILB/EQ/<name>.txt in AutoEq's ParametricEQ format.
  */
+#include "ui/words.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -59,7 +60,7 @@ static void bands(const lay_el_t *e)
             ui_fill(c - 1, e->y, 3, e->h, on ? t->text_dim : off);
             ui_fill(c - 5, g > 0 ? zl - h : zl, 11, h ? h : 1, on ? t->text : lit);
         }
-        if (e->a >= 170)
+        if (e->a >= 170 && (!BSI_PORTRAIT || e->a == 255))
             continue;
         if (st && on)
             ui_fill(c - 13, e->a - 11, 27, 14, t->sel_bg);
@@ -274,7 +275,7 @@ static void eq_file(int op)
                 g_lay_pick = (uint8_t)i;
         g_lay_cnt = (uint8_t)L.n;
         if (!L.n)
-            nav_toast(ICON_EQ, TOAST_WARN, "No files in GILB/EQ: add them with Echo Library");
+            nav_toast(ICON_EQ, TOAST_WARN, ui_words.no_files_in_gilb_eq_add_them_with_echo_library);
         return;
     }
     if (op == EQ_HP_PICK)
@@ -303,12 +304,12 @@ static void eq_file(int op)
     H.f->n = H.n;                                  /* the whole file, then a new seq: core B's change */
     H.f->seq++;
     log_printf("eq: Headphone '%s': %s%u filters, %d shelves refused, %d dropped (over %d), %d values clamped",
-               g_cfg.eq_file, h ? "" : "no such file, ", (unsigned)H.f->n, H.shelf, H.drop, EQ_BANDS, H.clamped);
+               g_cfg.eq_file, h ? "" : ui_words.no_such_file, (unsigned)H.f->n, H.shelf, H.drop, EQ_BANDS, H.clamped);
     audio_eq();
     if (op != EQ_HP_PICK)
         return;
     if (H.shelf)
-        nav_toast(ICON_WARN, TOAST_WARN, "%d shelves skipped: use Echo Library", H.shelf);
+        nav_toast(ICON_WARN, TOAST_WARN, ui_words.d_shelves_skipped_use_echo_library, H.shelf);
     else
-        nav_toast(ICON_EQ, TOAST_TEXT, "%s: %u filters", g_cfg.eq_file, (unsigned)H.f->n);
+        nav_toast(ICON_EQ, TOAST_TEXT, ui_words.s_u_filters, g_cfg.eq_file, (unsigned)H.f->n);
 }

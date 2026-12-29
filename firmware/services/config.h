@@ -64,6 +64,8 @@ typedef struct {
     uint8_t clock;               /* clock=12|24|off: the time in the header (services/wallclock.h) */
     uint8_t grid;                /* album_grid=year|name: Library > Albums' cells, the cover and the year
                                   * (0), or its name too (1) (ui/nav.c nav_grid_draw) */
+    uint8_t palette;             /* follow the current artwork in Gothic */
+    uint8_t russian;             /* BSI/SETTINGS.TXT language=en|ru */
     uint8_t tab_motion;          /* tab_animation=off|on */
     uint8_t text_speed, anim_speed;  /* 0 slow, 1 normal, 2 fast */
     uint8_t scroll_motion, home_motion, char_motion, embedded_art;  /* BSI/SETTINGS.TXT */

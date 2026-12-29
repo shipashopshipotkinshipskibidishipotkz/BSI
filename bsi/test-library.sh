@@ -13,7 +13,7 @@ cc -std=gnu99 -O2 -Wno-format-truncation -DLIB_HOST -DBOARD=2 -Ifirmware -I"$s" 
     -ffunction-sections -fdata-sections -c firmware/ui/lib_ui.c -o ui.o
 objcopy --keep-global-symbol=lib_ui_entry ui.o
 cc -std=c99 -O2 -DLIB_HOST -DTEST_PLAYLIST -Ifirmware -I"$s" -ffunction-sections -Wl,--gc-sections ui.o \
-    "$s"/tests/test_lib.c "$s"/lib_{coll,io,sort,scan,dir,build,idx,fsx,job,m3u,tags}.c \
+    "$s"/tests/test_lib.c "$s"/smart.c "$s"/lib_{coll,io,sort,scan,dir,build,idx,fsx,job,m3u,tags}.c \
     "$s"/{fs_target,fs_write_host,fs_write_ext,dirlist,tags}.c firmware/audio/{ape,mp3}_info.c -o libtest
 truncate -s 256M sd.img
 mkfs.fat -F32 sd.img >/dev/null
@@ -50,11 +50,13 @@ mtype -i sd.img ::/GILB/BSI.M3U8 | cmp GILB/BSI.M3U8 -
 test "$(grep -c '^stats .*ok=1 tracks=5000 .*io_viol=0 ' "$out/library.log")" = 2
 grep -q '^playlist OK' "$out/library.log"
 grep -q '^queue index OK' "$out/library.log"
+./libtest sd.img --vol 0 --vclock 100 index smart | tee -a "$out/library.log"
+grep -q '^smart lists OK' "$out/library.log"
 
 # Reuse the FAT image as Internal to check the actual screenshot writer.
 cc -std=c99 -O2 -Ifirmware -I"$s" -ffunction-sections -Wl,--gc-sections \
     "$s"/{test_screenshot,screenshot,fs_target,fs_write_host,fs_write_ext}.c \
-    firmware/drivers/{display,text_stub,panel_init_rknanoc,font,font8x8,panel_io_sim}.c -o shots
+    firmware/drivers/{display,text,fonts/fonts_s8,panel_init_rknanoc,font,font8x8,panel_io_sim}.c -o shots
 ./shots sd.img | tee -a "$out/library.log"
 mcopy -i sd.img ::/SHOT1.BMP ::/SHOT2.BMP .
 cmp SHOT1.BMP SHOT2.BMP

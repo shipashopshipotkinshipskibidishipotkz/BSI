@@ -81,7 +81,7 @@ def main():
     assert variants([frame('asleep-0'), frame('asleep-1')], ACTOR) == 1, 'character moved with screen off'
     assert variants(photo, SKY) == 1 and variants([photo[0], home[0]], SKY) == 2, 'still photo'
     assert variants(fallback_home, SKY) == 1 and variants([fallback_home[0], photo[0]], SKY) == 2, 'home fallback'
-    assert variants(default, ACTOR) >= 2 and variants([default[0], dancer[0]], ACTOR) == 2, 'character fallback'
+    assert variants(default, ACTOR) == 1 and variants([default[0], dancer[0]], ACTOR) == 2, 'static cover fallback'
     assert ImageChops.difference(frame('fallback-splash').crop(INTRO), splash[3].crop(INTRO)).getbbox(), 'splash fallback'
     assert min(frame('skip').getpixel((5, 157))) > 180, 'press did not skip splash to home'
     audio_check()
@@ -91,8 +91,8 @@ def main():
     frames[0].save(OUT / 'bsi-user-media.gif', save_all=True, append_images=frames[1:],
                    duration=timing, loop=0, disposal=1)
 
-    cells = [('Заставка GIF', splash[4]), ('Фон GIF', home[2]), ('Персонаж GIF', dancer[10]),
-             ('Статичное фото', photo[0]), ('Персонаж на паузе', pause[0]), ('Стандартный персонаж', default[0])]
+    cells = [('Заставка GIF', splash[4]), ('Фон GIF', home[2]), ('GIF в плеере', dancer[10]),
+             ('Статичное фото', photo[0]), ('GIF на паузе', pause[0]), ('Без обложки', default[0])]
     sheet = Image.new('RGB', (1008, 410), '#1a1a1a')
     draw = ImageDraw.Draw(sheet)
     try:

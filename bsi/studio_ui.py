@@ -9,6 +9,8 @@ GREEN = '#c1f997'
 INK = '#131719'
 MUTED = '#9da6b1'
 ICONS = {
+    'gallery':'M3 4h18v16H3z M3 16l5-6 4 4 3-3 6 6 M16 8h.4',
+    'lyrics':'M4 5h16M4 10h10M4 15h13M4 20h8',
     'logo':'M3 9v6M7.5 5v14M12 2v20M16.5 7v10M21 10v4',
     'templates':'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
     'home':'M3 10l9-7 9 7v10H3z M9 20v-7h6v7',

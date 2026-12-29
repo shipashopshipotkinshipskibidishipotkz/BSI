@@ -33,6 +33,7 @@ typedef struct {
     int (*open)(int, const char *);
     int (*walk)(const char *, const fs_ref_t *, const fs_ref_t *, int *, int tree, int page);
     int (*insert)(int, const fs_ref_t *, int);
+    int (*smart)(int, int, const fs_ref_t *);
 } queue_api_t;
 void q_mode(int mode);
 int q_player(int op, const char *path);

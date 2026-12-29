@@ -16,6 +16,9 @@ mkdir -p "$OUT"
 $CC $CFLAGS -I.. -o "$OUT/test_display" \
     test_display.c ../display.c ../text_stub.c ../panel_init_rknanoc.c ../font.c ../font8x8.c \
     ../panel_io_sim.c
+$CC $CFLAGS -DBSI_PORTRAIT=1 -I.. -o "$OUT/test_portrait" \
+    test_portrait.c ../display.c ../text_stub.c ../panel_init_rknanoc.c ../font.c ../font8x8.c \
+    ../panel_io_sim.c
 $CC $CFLAGS -I.. -o "$OUT/test_display_list" \
     test_display_list.c ../display.c ../text_stub.c ../panel_init_rknanoc.c ../font.c ../font8x8.c \
     ../panel_io_sim.c
@@ -30,6 +33,7 @@ $CC $CFLAGS -O2 -I.. -o "$OUT/test_text" \
     test_text.c ../text.c ../icons.c ../fonts/icons_data.c ../fonts/fonts_blob.c ../fonts/fonts_s8.c
 
 "$OUT/test_display"
+"$OUT/test_portrait"
 "$OUT/test_display_list"
 "$OUT/test_panel_init"
 "$OUT/test_font_ppm" "$OUT/font_render.ppm"

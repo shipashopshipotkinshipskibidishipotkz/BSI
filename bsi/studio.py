@@ -23,6 +23,9 @@ from media import RGB_STILL, STILL_SIZES
 from studio_layers import LayerEditor
 from studio_art import music_page
 from studio_diagnostics_ui import Diagnostics
+from studio_gallery import Gallery
+from studio_updates import Updates
+from studio_lyrics import Lyrics
 
 PAGES = dict(templates='Шаблоны', home='Главная', player='Плеер', boot='Заставка',
              palette='Палитра', layers='Слои', type='Шрифты', controls='Экран и USB', music='Музыка')
@@ -110,6 +113,10 @@ class Studio(QMainWindow, Panels, LayerEditor):
             b.setCheckable(True)
             self.nav[key] = b
             nav.addWidget(b)
+            if key == 'templates':
+                nav.addWidget(button('  Галерея тем', self.gallery, 'gallery', 'nav'))
+        nav.addWidget(button('  Текст песни', self.lyrics, 'lyrics', 'nav'))
+        nav.addWidget(button('  Обновления', self.updates, 'refresh', 'nav'))
         self.diagnostic_button = button('  Диагностика', self.diagnostics, 'diagnostics', 'nav',
                                         'Открыть журнал ECHOLOG.TXT и проверить события microSD')
         nav.addWidget(self.diagnostic_button)
@@ -199,7 +206,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         right.addWidget(self.inspector,1)
 
     def sync(self):
-        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.2')
+        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.3')
         self.name.setText(self.template.name)
         self.name.setToolTip(self.template.name)
         self.state.setText('Есть изменения' if self.dirty else 'В библиотеке' if self.saved else 'Шаблон')
@@ -578,6 +585,24 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.apply_button.setEnabled(d is not None)
         self.apply_button.setToolTip('Установить оформление' if d else 'Подключите плеер в режиме USB disk')
 
+    def gallery(self):
+        dlg = Gallery(self)
+        dlg.exec()
+        dlg.deleteLater()
+        if self.page == 'templates':
+            self.rebuild()
+
+    def lyrics(self):
+        music = getattr(self, '_music', None)
+        dlg = Lyrics(self, music.track if music else None)
+        dlg.exec()
+        dlg.deleteLater()
+
+    def updates(self):
+        dlg = Updates(self)
+        dlg.exec()
+        dlg.deleteLater()
+
     def diagnostics(self):
         dlg = Diagnostics(self)
         if self.device:
@@ -699,6 +724,10 @@ def self_test(win):
     art = jpeg(IMAGES/'studio-play.png')
     if len(cache_item(art)[1]) != 6300 or len(cache_item(art,hd=True)[1]) != 31744:
         raise RuntimeError('Invalid thumbnail')
+    for dialog in (Gallery, Lyrics, Updates):
+        sub = dialog(win)
+        sub.close()
+        sub.deleteLater()
     dlg = Diagnostics(win)
     dlg.loaded(Path('ECHOLOG.TXT'), parse_log(b'1.000 sd: card in: 193M HC 4b FAT32, serial deadbeef\n'
                                               b'1.200 sd: write -33, lost 1, try RO\n'

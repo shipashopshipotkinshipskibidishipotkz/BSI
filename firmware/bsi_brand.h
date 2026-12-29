@@ -2,6 +2,6 @@
 #define BSI_BRAND_H
 
 #define BSI_NAME "BSI"
-#define BSI_VERSION "1.4.0-rc2"
+#define BSI_VERSION "1.6.1-dev"
 
 #endif

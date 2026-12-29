@@ -550,7 +550,7 @@ int audio_seek(uint32_t ms)
 }
 
 /* The Spectrum view's samples: the n frames about to be heard, mono (audio.h). */
-int audio_pcm_window(int16_t *out, int n)
+int audio_pcm_window(int16_t *out, int n, uint16_t peaks[2])
 {
     int ok;
 
@@ -559,7 +559,12 @@ int audio_pcm_window(int16_t *out, int n)
     for (int i = 0; ok && i < n; i++) {
         uint32_t k = (s_rd + (uint32_t)i) % RING_FRAMES * 2u;
 
-        out[i] = (int16_t)((s_ring[k] + s_ring[k + 1]) / 2);
+        int left = s_ring[k], right = s_ring[k + 1];
+        out[i] = (int16_t)((left + right) / 2);
+        if (left < 0) left = -left;
+        if (right < 0) right = -right;
+        if (left > peaks[0]) peaks[0] = (uint16_t)left;
+        if (right > peaks[1]) peaks[1] = (uint16_t)right;
     }
     pthread_mutex_unlock(&s_mx);
     return ok ? (int)DEV_RATE : -1;

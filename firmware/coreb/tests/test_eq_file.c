@@ -20,6 +20,12 @@
 
 /* ---- what eq_page.c calls, on a PC: the file from host_text, the sections into host_file ---- */
 config_t g_cfg;
+/* The reader logs a localized reason if the requested file is absent. */
+ui_catalog_t ui_catalog = { .words = {
+#define WORD(id, en, ru) en,
+#include "ui/words.def"
+#undef WORD
+} };
 char g_lay_names[LAY_FILES + 1][LAY_NAME];
 uint8_t g_lay_cnt, g_lay_pick;
 static const char *host_text;

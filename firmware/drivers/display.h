@@ -10,7 +10,7 @@
  *     (320 px * 2 B) -- see DISPLAY_ROW_BYTES
  *
  * Model: a display list (no framebuffer, see "the display list" below), rendered band by band
- * into a 16-row buffer on the way to the panel by display_flush_rows() / display_flush_rect().
+ * into a DISPLAY_BAND_ROWS buffer on the way to the panel by display_flush_rows() / display_flush_rect().
  * Rectangles use INCLUSIVE coordinates (so the full screen is
  * display_fill_rect(0, 0, DISPLAY_W - 1, DISPLAY_H - 1, c)).
  *
@@ -25,7 +25,12 @@
 #include <stdint.h>
 
 /* Screen width in pixels (hardware contract: 320 px, x range 0..0x13F). */
-#define DISPLAY_W 320
+#ifndef BSI_PORTRAIT
+#define BSI_PORTRAIT 0
+#endif
+#define PANEL_WIDTH 320
+#define PANEL_HEIGHT 170
+#define DISPLAY_W (BSI_PORTRAIT ? PANEL_HEIGHT : PANEL_WIDTH)
 
 /*
  * Screen height in pixels.
@@ -37,7 +42,7 @@
  * Raising this define grows the framebuffer and everything follows
  * automatically -- but check PANEL_ROW_OFFSET first.
  */
-#define DISPLAY_H 170
+#define DISPLAY_H (BSI_PORTRAIT ? PANEL_WIDTH : PANEL_HEIGHT)
 
 /*
  * Physical panel row index of logical row 0 (hardware contract,
@@ -49,9 +54,7 @@
  */
 #define PANEL_ROW_OFFSET 35
 
-/* Framebuffer row pitch in BYTES -- fixed by the hardware contract
- * ("640 bytes/row framebuffer layout"). Changing DISPLAY_W changes this;
- * do not change it independently. */
+/* Logical row pitch in bytes, before rotation for the physical panel. */
 #define DISPLAY_ROW_BYTES (DISPLAY_W * 2)
 
 static inline uint16_t display_gray(uint16_t pixel)
@@ -61,9 +64,9 @@ static inline uint16_t display_gray(uint16_t pixel)
     return (uint16_t)(l << 11 | l << 6 | l);
 }
 
-/* Two 12 x 320 RGB565 buffers use 15 KiB together (5 KiB saved).
+/* Four rows keep landscape screenshots sector-aligned and leave room for the UI catalogue.
  * Two band buffers: while one is on its way to the panel (DMA), the next band renders into the other. */
-#define DISPLAY_BAND_ROWS 12
+#define DISPLAY_BAND_ROWS 4
 
 /*
  * Bring up the panel transport and the panel itself (panel power-on init),

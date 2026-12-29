@@ -215,14 +215,31 @@ int power_poll(int playing, int usb_session)
     return POWER_NONE;
 }
 
+static unsigned s_battery = 100;
+void sim_battery(int percent, int usb)
+{
+    if (percent >= 0 && percent <= 100)
+        __atomic_store_n(&s_battery, (unsigned)percent | (usb ? 256u : 0u), __ATOMIC_RELAXED);
+}
+
 const power_battery_t *power_battery(void)
 {
-    static const power_battery_t b = { .mv = 4100, .pct10 = 1000, .level = 4 };
-
+    static _Thread_local power_battery_t b;
+    unsigned raw = __atomic_load_n(&s_battery, __ATOMIC_RELAXED), pct = raw & 255u;
+    b.mv = (uint16_t)(3400 + 7 * pct);
+    b.pct10 = (uint16_t)(10 * pct);
+    b.level = (uint8_t)((pct + 24) / 25);
+    b.vbus = (uint8_t)(raw >> 8);
+    b.full = b.vbus && pct == 100;
     return &b;
 }
 
-const char *power_battery_text(void) { return "100 % (simulated)"; }
+const char *power_battery_text(void)
+{
+    static _Thread_local char label[32];
+    snprintf(label, sizeof label, "%u %% (simulated)", (unsigned)power_battery()->pct10 / 10u);
+    return label;
+}
 
 void board_power_off(void)
 {

@@ -3,13 +3,14 @@
  * loaded while one of them is on screen. Its .bss (the lyrics, the names) is resident like every
  * overlay's, so what was read survives the window going to another overlay meanwhile.
  *
- * Lyrics: the track's tags (services/lyrics.c), else a .lrc file of the same name beside it.
+ * Lyrics: the adjacent .lrc (editable in Studio), then embedded tags.
  * Read once per track, when the view first needs them. Up Next: the queue's next tracks by file
  * name (what the Folders view shows), read again when the track, the queue or its mode changes.
  *
  * Also the boot splash (np_extra.h SPLASH_PATH): here rather than resident for the code budget; the
  * overlay is loaded once at boot for it.
  */
+#include "ui/words.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -32,7 +33,7 @@
 #include "services/input.h"
 #include "player.h"
 
-#define BAND_Y 138                     /* ui/screens.c: the band starts here */
+#define BAND_Y (BSI_PORTRAIT ? 270 : 138)                     /* ui/screens.c: the band starts here */
 #define NEXT_ROWS 6
 
 static lyrics_t s_ly;
@@ -125,16 +126,15 @@ static void lyrics_load(void)
     s_ly.synced = 0;
     if (fs_ref_name(&st.track.ref, name, sizeof name) != 0)
         return;
+    n = lrc_file(&st.track.ref, name);
     kind = kind_of(name);
-    if (kind >= 0 && (f = fs_open_ref(&st.track.ref)) != NULL) {
+    if (!n && kind >= 0 && (f = fs_open_ref(&st.track.ref)) != NULL) {
         long size = fs_file_size(f);
 
         if (size > 0)
             n = lyrics_tag(rd_at, f, (uint32_t)size, kind, s_ly.text, LYR_TEXT);
         fs_close(f);
     }
-    if (!n)
-        n = lrc_file(&st.track.ref, name);
     lyrics_parse(&s_ly, n);
 }
 
@@ -223,15 +223,15 @@ static const char *view_words(const lay_el_t *e, char *b, int cap)
         l = s_ly.text + s_ly.at[n];
         return l[0] ? l : px ? "..." : "\xE2\x80\xA2  \xE2\x80\xA2  \xE2\x80\xA2";
     }
-    case LF_NOLYRICS: return s_ly.n ? "" : px ? "No lyrics" : "No lyrics in this song's tags";
+    case LF_NOLYRICS: return s_ly.n ? "" : px ? ui_words.no_lyrics : ui_words.no_lyrics_in_this_song_s_tags;
     case LF_AUDIO: snprintf(b, (unsigned)cap, "%s  %s", g_np.codec, g_np.fmt); return b;
-    case LF_MODE: return queue_mode() == Q_SHUFFLE ? "Shuffle" : queue_mode() ? "Repeat" : "";
+    case LF_MODE: return queue_mode() == Q_SHUFFLE ? ui_words.shuffle : queue_mode() ? ui_words.repeat : "";
     case LF_UPNEXT: return at >= 0 && at < X.nn ? X.next[at] : "";
     case LF_UPNUM:
         if (at >= 0 && at < X.nn)
             snprintf(b, (unsigned)cap, "%d", at + 1);
         return b;
-    case LF_ENDQUEUE: return X.nn ? "" : "End of the queue";
+    case LF_ENDQUEUE: return X.nn ? "" : ui_words.end_of_the_queue;
     }
     return b;
 }
@@ -266,7 +266,7 @@ static void splash_band(const display_band_t *b)
     for (int y = b->ya; y <= b->yb; y++) {
         uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
 
-        if (!s_splash || fs_seek(s_splash, (long)y * DISPLAY_W * 2) < 0 ||
+        if (!s_splash || fs_seek(s_splash, ((long)(y - b->y0) * PANEL_WIDTH + (BSI_PORTRAIT ? 75 : 0)) * 2) < 0 ||
             fs_read(s_splash, row, DISPLAY_W * 2u) != (long)(DISPLAY_W * 2u))
             memset(row, 0, DISPLAY_W * 2u);
     }
@@ -305,10 +305,11 @@ static int media_splash(void)
             if (!bsi_media_draw(BSI_SPLASH, frame, 0, 0))
                 return -1;
             if (!(g_bsi_style.flags & BSI_NO_LOGO)) {
-                display_fill_rect(103, 60, 216, 109, 0x0841);
-                display_hline(103, 216, 60, 0xCE59);
-                display_hline(103, 216, 109, 0xCE59);
-                splash_text(&font_d28, 94, BSI_NAME, sizeof BSI_NAME - 1, 0xFFFF);
+                int x = DISPLAY_W / 2, y = DISPLAY_H / 2;
+                display_fill_rect(x-57, y-25, x+56, y+24, 0x0841);
+                display_hline(x-57, x+56, y-25, 0xCE59);
+                display_hline(x-57, x+56, y+24, 0xCE59);
+                splash_text(&font_d28, y+9, BSI_NAME, sizeof BSI_NAME - 1, 0xFFFF);
             }
             display_flush_rows(0, DISPLAY_H - 1);
             if (!bsi_media_count(BSI_SPLASH))
@@ -332,7 +333,7 @@ int npx_splash(void)
     display_clear(0x0000);
     s_splash = fs_open_read(SPLASH_PATH);
     if (s_splash && fs_file_size(s_splash) == (long)SPLASH_BYTES) {
-        display_custom(0, 0, DISPLAY_W - 1, DISPLAY_H - 1, splash_band, 0, 1);
+        display_custom(0, BSI_PORTRAIT ? 75 : 0, DISPLAY_W - 1, BSI_PORTRAIT ? 244 : 169, splash_band, 0, 1);
     } else {
         splash_text(&font_d28, 92, BSI_NAME, sizeof BSI_NAME - 1, 0xFFFF);    /* (display_text: a byte count, not -1) */
         splash_text(&font_b13, 118, __DATE__, 11, 0x8410);

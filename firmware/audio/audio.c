@@ -1663,7 +1663,7 @@ int audio_skip(int dir)
     return target->vol == 1 && !sd_read_ready() ? 0 : audio_play(pos);
 }
 
-OVL_TEXT(viz) int audio_pcm_window(int16_t *out, int n)   /* (in the viz overlay: firmware_ap.ld) */
+OVL_TEXT(stage) int audio_pcm_window(int16_t *out, int n, uint16_t peaks[2])   /* (in the stage overlay: firmware_ap.ld) */
 {
     const int32_t *p;
 
@@ -1671,8 +1671,14 @@ OVL_TEXT(viz) int audio_pcm_window(int16_t *out, int n)   /* (in the viz overlay
         return -1;
     p = (const int32_t *)(AS_PCM_RING + AS->pcm_played % AS_PCM_BLOCKS * AS_BLOCK_BYTES) +
         2 * ((AS_BLOCK_FRAMES - (uint32_t)n) / 2u);
-    for (int i = 0; i < n; i++)
-        out[i] = (int16_t)((p[2 * i] >> 17) + (p[2 * i + 1] >> 17));
+    for (int i = 0; i < n; i++) {
+        int left = p[2 * i] >> 16, right = p[2 * i + 1] >> 16;
+        out[i] = (int16_t)((left + right) / 2);
+        if (left < 0) left = -left;
+        if (right < 0) right = -right;
+        if (left > peaks[0]) peaks[0] = (uint16_t)left;
+        if (right > peaks[1]) peaks[1] = (uint16_t)right;
+    }
     return (int)AS->rate;
 }
 
