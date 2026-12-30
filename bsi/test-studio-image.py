@@ -30,6 +30,47 @@ class PhotoTest(unittest.TestCase):
             legacy = encode_bsm(key,[b'\x12'*(SLOTS[key][2][0]*SLOTS[key][2][1]//2)])
             self.assertEqual(compatible_animation(key,legacy),legacy)
 
+    def test_native_full_resolution_limits_and_details(self):
+        from media import RGB_FULL, RGB_MOTION, frame_size
+        from studio_template import BOUNDS, MEDIA, encode_bsm, decode_bsm
+        from studio_media import compatible_animation
+        fine = Image.new('RGB',PANEL,'black')
+        for x in range(0,320,2):
+            fine.paste('white',(x,0,x+1,170))
+        for slot,limit in [('home',120),('splash',28)]:
+            items,mode = load_media((fine,fine),slot,100,50,50,False,motion=True)
+            self.assertEqual(mode,RGB_FULL)
+            self.assertEqual(unpack(items[0],slot,mode).tobytes(),fine.tobytes())
+            self.assertEqual(frame_size(slot,mode,limit),108800)
+            self.assertEqual(BOUNDS[MEDIA[slot]],8+108800*limit)
+            data = encode_bsm(slot,items,mode)
+            small = encode_bsm(slot,*load_media((fine,fine),slot,100,50,50,False,motion=True,economy=True))
+            self.assertEqual(small[6],RGB_MOTION)
+            self.assertEqual(len(small),8+27200*2)
+            self.assertEqual(compatible_animation(slot,data,color=True),small)
+            gray = compatible_animation(slot,data)
+            self.assertEqual(gray[6],0)
+            self.assertEqual(len(gray),8+6800*2)
+            for bad in (data[:-1], data+b'x', data[:5]+bytes([limit+1])+data[6:]):
+                with self.assertRaises(ValueError):
+                    decode_bsm(slot,bad)
+        with self.assertRaises(ValueError):
+            frame_size('character',RGB_FULL,2)
+
+    def test_16_bit_and_profiled_photos(self):
+        from PIL import ImageCms
+        from studio_image import source_pixels
+        gray = Image.new('I;16',(3,1))
+        gray.putdata([0,32896,65535])
+        self.assertEqual(list(source_pixels(gray).getdata()),[0,128,255])
+        original = Image.new('RGBA',(72,65),(100,220,56,85))
+        original.info['icc_profile'] = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
+        converted = source_pixels(original)
+        self.assertEqual(converted.tobytes(),original.tobytes())
+        self.assertNotIn('icc_profile',converted.info)
+        original.info['icc_profile'] = b'bad profile'
+        self.assertEqual(source_pixels(original).tobytes(),original.tobytes())
+
     def test_exact_native_rgb565_roundtrip(self):
         # A saved background can be opened in Правка without accumulating conversion loss.
         data = bytes((i*37+i//256) & 255 for i in range(108800))
@@ -159,7 +200,7 @@ class EditorTest(unittest.TestCase):
 
     def test_motion_preview_and_export_in_both_orientations(self):
         from studio_crop import Crop
-        from media import RGB_MOTION
+        from media import RGB_MOTION, RGB_FULL
         from studio_template import encode_bsm
         from studio_frames import edit
         img = Image.new('RGB',(84,128),'red')
@@ -177,7 +218,7 @@ class EditorTest(unittest.TestCase):
             dialog.controls['zoom'].setValue(122)
             dialog.controls['contrast'].setValue(90)
             items,mode = load_media(gif,slot,**dialog.options())
-            self.assertEqual(mode,RGB_MOTION)
+            self.assertEqual(mode,RGB_MOTION if slot=='character' else RGB_FULL)
             self.assertEqual(len(items),len(dialog.indices))
             for n,raw in enumerate(items,1):
                 dialog.seek.setValue(n)

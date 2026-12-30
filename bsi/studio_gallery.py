@@ -96,8 +96,9 @@ class Gallery(QDialog):
         else:
             self.note.setText('Выберите тему для просмотра или экспорта. Всего тем · '+str(self.tiles.count()))
 
-    def selected_template(self, name):
-        return self.studio.preset(name) if self.collection.currentData() else self.store.load(name)
+    def selected_template(self, name, *, originals=True):
+        return (self.studio.preset(name) if self.collection.currentData()
+                else self.store.load(name,originals=originals))
 
     def refresh_previews(self):
         portrait = self.orientation.currentData()
@@ -115,7 +116,7 @@ class Gallery(QDialog):
         item = self.tiles.item(self.next_tile)
         self.next_tile += 1
         try:
-            template = self.selected_template(item.text())
+            template = self.selected_template(item.text(), originals=False)
             template.profile.portrait = self.orientation.currentData()
             im, _ = scene(template, self.section.currentData(), self.studio.album)
             item.setIcon(QIcon(pixmap(im).scaled(self.tiles.iconSize(), Qt.AspectRatioMode.KeepAspectRatio,
@@ -158,7 +159,7 @@ class Gallery(QDialog):
             try:
                 if Path(file).suffix.lower() != EXTENSION:
                     raise ValueError('Выберите файл .bsitpl.')
-                self.selected_template(name).save(file)
+                self.selected_template(name, originals=False).save(file)
                 self.note.setText('Экспортировано · '+str(file))
             except Exception as exc:
                 self.studio.error(exc)

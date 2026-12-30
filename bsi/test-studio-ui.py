@@ -148,7 +148,7 @@ class StudioTest(unittest.TestCase):
     def test_diagnostics_device_and_local_report(self):
         from studio_diagnostics_ui import Diagnostics
         w = self.window
-        self.assertIn('BSI Studio 3.6', w.windowTitle())
+        self.assertIn('BSI Studio 3.7', w.windowTitle())
         self.assertTrue(w.diagnostic_button.isEnabled())
         log = self.player/'ECHOLOG.TXT'
         original = (b'0.100 sd: card in: 193M HC 4b FAT32, serial deadbeef\n'
@@ -284,7 +284,7 @@ class StudioTest(unittest.TestCase):
                 w.paste_media(mime)
                 self.settle()
                 data = w.template.media[slot]
-                self.assertEqual(data[6],3)
+                self.assertEqual(data[6],3 if slot=='character' else 4)
                 self.assertEqual(frames(slot,data)[-1].getpixel((4,4)),(0,0,255))
                 for combo in w.inspector.widget().findChildren(QComboBox):
                     self.assertFalse(any('монохром' in combo.itemText(i).lower() for i in range(combo.count())))
@@ -292,6 +292,7 @@ class StudioTest(unittest.TestCase):
         self.assertIn('photo',w.template.media)
         w.store.save(w.template)
         self.assertEqual(w.store.load(w.template.name).media,w.template.media)
+        self.assertEqual(w.store.load(w.template.name).originals,w.template.originals)
         w.discard_media('home')
         self.assertTrue(w.profile.style.flags & 8)
         w.undo()
@@ -334,6 +335,156 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(w.profile.style.flags & 48,0)
         w.undo()
         self.assertEqual(w.template.media['character'],data)
+
+    def test_local_original_roundtrip_and_private_export(self):
+        from zipfile import ZipFile
+        from studio_media import load_media
+        w = self.window
+        path = self.player.parent/'detail.png'
+        image = Image.new('RGB',(960,510),'navy')
+        for x in range(0,960,4):
+            image.paste('yellow',(x,0,x+1,510))
+        image.save(path)
+        original = path.read_bytes()
+        def adjust(c):
+            self.assertFalse(c.dithering)
+            c.controls['zoom'].setValue(210)
+            c.controls['x'].setValue(25)
+            c.turn(90)
+            c.set_framing('blur')
+            return 1
+        with patch.object(Crop,'exec',adjust):
+            w.choose_media('home',path)
+        private = w.store.save(w.template)
+        source = w.template.originals['photo']
+        self.assertEqual(source.data,original)
+        path.unlink()
+        w.load(w.store.load(w.template.name))
+        self.assertEqual(w.template.originals['photo'],source)
+        self.assertEqual(Template.load(private).originals,{})
+        with ZipFile(private) as z:
+            self.assertFalse(any(z.read(k)==original for k in z.namelist()))
+        def reedit(c):
+            self.assertTrue(c.unmodified())
+            self.assertEqual(c.original.size,(960,510))
+            self.assertEqual((c.rotation,c.values['zoom'],c.values['x']),(90,210,25))
+            self.assertEqual(c.framing.currentData(),'blur')
+            c.controls['zoom'].setValue(335)
+            from io import BytesIO
+            expected,_ = load_media(BytesIO(original),'home',color=True,**c.options())
+            self.assertEqual(expected[0],c.encoded_photo())
+            return 1
+        with patch.object(Crop,'exec',reedit):
+            w.choose_media('photo',image,editing=True)
+        self.assertTrue(w.dirty)
+        self.assertEqual(w.template.originals['photo'].settings['values']['zoom'],335)
+        w.undo()
+        self.assertFalse(w.dirty)
+        self.assertEqual(w.template.originals['photo'],source)
+        w.discard_media('photo')
+        self.assertNotIn('photo',w.template.originals)
+        w.store.save(w.template)
+        self.assertFalse(list(w.store.originals.glob('*.bsisrc')))
+
+    def test_reopen_frozen_frame_preserves_motion_and_source(self):
+        w = self.window
+        gif = self.player.parent/'capture.gif'
+        Image.new('RGB',(480,270),'red').save(gif,save_all=True,duration=200,
+                         append_images=[Image.new('RGB',(480,270),'lime')])
+        def freeze(c):
+            c.future.result(timeout=5)
+            c.ready()
+            c.seek.setValue(2)
+            c.as_photo.click()
+            return 1
+        with patch.object(Crop,'exec',freeze):
+            w.choose_media('home',gif)
+        w.store.save(w.template)
+        gif.unlink()
+        w.load(w.store.load(w.template.name))
+        self.assertEqual(frames('photo',w.template.media['photo'])[0].getpixel((0,0)),(0,255,0))
+        def resume(c):
+            c.future.result(timeout=5)
+            c.ready()
+            self.assertTrue(c.unmodified())
+            self.assertFalse(c.motion)
+            self.assertEqual(c.seek.value(),2)
+            c.as_photo.click()
+            self.assertTrue(c.motion)
+            return 1
+        with patch.object(Crop,'exec',resume):
+            w.choose_media('photo',frames('photo',w.template.media['photo'])[0],editing=True)
+        self.settle()
+        self.assertEqual(w.template.media['home'][5:7],bytes([2,4]))
+        self.assertEqual(frames('home',w.template.media['home'])[0].getpixel((0,0)),(255,0,0))
+
+    def test_economy_to_native_uses_original_and_preserves_film_edits(self):
+        from studio_media import load_media
+        from studio_template import encode_bsm
+        from io import BytesIO
+        w = self.window
+        gif = self.player.parent/'file.gif'
+        frames_in = [Image.new('RGB',(640,340),color) for color in ('red','blue','lime')]
+        for pic in frames_in:
+            pic.paste('yellow',(103,30,137,311))
+        frames_in[0].save(gif,save_all=True,duration=200,append_images=frames_in[1:])
+        raw = gif.read_bytes()
+        def ready(c):
+            c.future.result(timeout=5)
+            c.ready()
+            c.stop()
+        def small(c):
+            ready(c)
+            c.show()
+            self.app.processEvents()
+            self.assertTrue(c.quality.parent().rect().contains(c.quality.geometry()))
+            self.assertFalse(c.economy)
+            c.scale.click()
+            c.refresh()
+            self.assertEqual(c.preview.pixmap().size().width(),320)
+            c.set_quality(True)
+            self.assertEqual(c.display_pixels().size,(160,85))
+            return 1
+        with patch.object(Crop,'exec',small):
+            w.choose_media('home',gif)
+        self.settle()
+        gif.unlink()
+        self.assertEqual(w.template.media['home'][6],3)
+        def reorder(f):
+            f.start.setValue(2)
+            f.reverse.click()
+            f.mirror.click()
+            return 1
+        with patch.object(Film,'exec',reorder):
+            w.edit_frames('home')
+        w.store.save(w.template)
+        w.load(w.store.load(w.template.name))
+        def restore(c):
+            ready(c)
+            self.assertTrue(c.economy)
+            self.assertTrue(c.unmodified())
+            self.assertEqual(c.indices,[2,1])
+            self.assertEqual(c.original.size,(640,340))
+            self.assertEqual(c.display_pixels().tobytes(),frames('home',w.template.media['home'])[0].tobytes())
+            c.set_quality(False)
+            return 1
+        with patch.object(Crop,'exec',restore):
+            w.choose_media('home',tuple(frames('home',w.template.media['home'])),editing=True)
+        self.settle()
+        native = encode_bsm('home',*load_media(BytesIO(raw),'home',100,50,50,False,motion=True))
+        self.assertEqual(w.template.media['home'],edit(native,'home',[2,1],True))
+        self.assertEqual(w.template.media['home'][6],4)
+        w.set_devices([self.device])
+        for version,mode in [('1.8.1-dev',4),('1.8.0',3),('1.7.5',0),('',0)]:
+            with patch('studio.detected',return_value=version),patch.object(w,'confirm',return_value=True) as prompt:
+                w.install()
+                self.settle()
+                self.assertEqual('цветные копии' in prompt.call_args.args[1],mode==3)
+            self.assertEqual(Template.from_player(self.player).media['home'][6],mode)
+            self.assertEqual(w.template.media['home'][6],4)
+            self.assertFalse(any(p.suffix=='.bsisrc' for p in self.player.rglob('*')))
+            w.restore()
+            self.settle()
 
     def test_animated_install_compatibility_and_undo(self):
         from studio_template import encode_bsm
@@ -413,6 +564,7 @@ class StudioTest(unittest.TestCase):
                 self.assertEqual(frames(slot,w.template.media[slot])[0].getpixel((4,4)),(255,0,0))
         w.store.save(w.template)
         self.assertEqual(w.store.load(w.template.name).media,w.template.media)
+        self.assertEqual(w.store.load(w.template.name).originals,w.template.originals)
         after = w.canvas.screen.toImage()
         w.compare_view(True)
         self.assertNotEqual(w.canvas.screen.toImage(),after)

@@ -231,7 +231,7 @@ class Session:
     def report(self):
         # Allowlist, not redaction: no file path, clock date, raw line, serial or media title.
         title, hint = self.conclusion()
-        lines = ['BSI Studio 3.6 · Диагностика плеера', title, hint,
+        lines = ['BSI Studio 3.7 · Диагностика плеера', title, hint,
                  'microSD к концу сеанса — ' + STATE[self.state],
                  *(f'{name} — {value}' for name, value in self.summary()),
                  f'Загрузки модулей в журнале · обложки {self.art_loads}, визуализация {self.stage_loads}', '',

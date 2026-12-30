@@ -16,8 +16,22 @@ SLOTS = {
 }
 RGB_STILL = 2
 RGB_MOTION = 3
+RGB_FULL = 4
+COLOR_MOTION = (RGB_MOTION, RGB_FULL)
 STILL_SIZES = {'splash': (320,170), 'character': (92,92)}
 MOTION_SIZES = {'home': (160,85), 'splash': (160,85), 'character': (92,92)}
+
+
+def motion_mode(name, economy=False):
+    return RGB_MOTION if name == 'character' or economy else RGB_FULL
+
+
+def motion_size(name, mode):
+    if mode == RGB_MOTION:
+        return MOTION_SIZES[name]
+    if mode == RGB_FULL and name in ('home', 'splash'):
+        return (320, 170)
+    raise ValueError('Неверное разрешение цветной анимации.')
 
 
 def frame_size(name, mode, count):
@@ -30,8 +44,8 @@ def frame_size(name, mode, count):
         if mode == RGB_STILL and count == 1 and name in STILL_SIZES:
             w,h = STILL_SIZES[name]
             return w*h*2
-        if mode == RGB_MOTION:
-            w,h = MOTION_SIZES[name]
+        if mode in COLOR_MOTION:
+            w,h = motion_size(name,mode)
             return w*h*2
     raise ValueError('Неверный формат или число кадров BSM.')
 
@@ -76,9 +90,9 @@ def timed_frames(image, name):
 
 def read_frames(source, name, native=False, **options):
     size = SLOTS[name][2]
-    if native == RGB_MOTION:
-        size = MOTION_SIZES[name]
-        dither = options.pop('dither', True)
+    if native in COLOR_MOTION:
+        size = motion_size(name,native)
+        dither = options.pop('dither', False)
     elif native:
         if name != 'character':
             raise ValueError('Native resolution is for CHAR.BSM only')
@@ -86,7 +100,7 @@ def read_frames(source, name, native=False, **options):
     def convert_frames(stream):
         frames = []
         for frame, repeats in stream:
-            packed = (pack_rgb565(compose(frame,size,**options),dither) if native == RGB_MOTION
+            packed = (pack_rgb565(compose(frame,size,**options),dither) if native in COLOR_MOTION
                       else raster(frame,name,size,**options))
             frames.extend([packed] * repeats)
         return frames

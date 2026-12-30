@@ -1,5 +1,6 @@
 """Shared, display-aware photo pipeline for the Studio preview and firmware assets."""
 from functools import lru_cache
+from io import BytesIO
 
 from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
 
@@ -13,8 +14,25 @@ def source_pixels(source):
         raise ValueError('Выберите изображение до 32 мегапикселей.')
     if source.getexif().get(274, 1) != 1:
         source = ImageOps.exif_transpose(source)
+    if source.mode.startswith('I;16'):
+        # Pillow's direct conversion clips all values above 255 to white.
+        source = source.convert('I').point(lambda n: n*(1/257)).convert('L')
     if source.mode != 'RGBA' and ('transparency' in source.info or 'A' in source.getbands()):
-        return source.convert('RGBA')
+        source = source.convert('RGBA')
+    profile = source.info.get('icc_profile')
+    if profile and source.mode in ('RGB','RGBA','CMYK','L'):
+        try:
+            from PIL import ImageCms
+        except ImportError:
+            pass  # Some standalone converters ship Pillow without LittleCMS.
+        else:
+            try:
+                mode = 'RGBA' if source.mode == 'RGBA' else 'RGB'
+                source = ImageCms.profileToProfile(source, BytesIO(profile),
+                                                   ImageCms.createProfile('sRGB'), outputMode=mode)
+                source.info.pop('icc_profile',None)
+            except (ImageCms.PyCMSError, ValueError, OSError):
+                pass  # Broken camera profile. Keep the decoded pixels usable.
     if source.mode not in ('RGB', 'RGBA', 'L'):
         return source.convert('RGB')
     return source

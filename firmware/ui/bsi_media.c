@@ -1,5 +1,6 @@
 /* BSM1 byte 6: 0/1 = half/native gray, 2 = native RGB565 still,
- * 3 = RGB565 animation (160x85 background or 92x92 player). */
+ * 3 = RGB565 animation (160x85 background or 92x92 player),
+ * 4 = RGB565 animation at panel resolution (Home and splash only). */
 #include <stdint.h>
 #include <string.h>
 
@@ -64,7 +65,8 @@ OVL_TEXT(viz) void bsi_media_read(void)
             if (fs_read(f, h, sizeof h) == sizeof h && !memcmp(h, "BSM1", 4) &&
                 h[4] == slot && h[5] && h[5] <= (slot == BSI_SPLASH ? 28 : MAX_FRAMES) && !h[7] &&
                 (!h[6] || (slot == BSI_CHARACTER && h[6] == 1) ||
-                 (slot != BSI_HOME && h[6] == 2 && h[5] == 1) || h[6] == 3)) {
+                 (slot != BSI_HOME && h[6] == 2 && h[5] == 1) || h[6] == 3 ||
+                 (h[6] == 4 && slot != BSI_CHARACTER))) {
                 struct media_info *m = &media[slot];
                 m->shift = !h[6] || (h[6] == 3 && slot != BSI_CHARACTER);
                 m->rgb = h[6] >= 2;
@@ -105,6 +107,10 @@ static void media_band(const display_band_t *b)
         int phase = left & shift;
         long n = ((width + phase + shift) >> shift) * 2;
         long pos = offset + (left >> shift) * 2;
+        /* Full-width native rows are consecutive in both the file and band. */
+        int batch = !shift && width == PANEL_WIDTH;
+        if (batch)
+            n *= rows;
         for (int y = b->ya; y <= b->yb; y++) {
             uint16_t *dst = b->band + (y - b->band_y) * DISPLAY_W + b->cx0;
             if (y != b->ya && ((y - b->y0) & shift)) {
@@ -116,6 +122,8 @@ static void media_band(const display_band_t *b)
                 counts[slot] = 0;
                 break;
             }
+            if (batch)
+                break;
             if (shift)
                 for (int x = width - 1; x >= 0; --x)
                     dst[x] = dst[(x + phase) >> 1];

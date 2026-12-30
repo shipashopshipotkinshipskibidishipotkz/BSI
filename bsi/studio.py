@@ -19,7 +19,7 @@ from studio_scene import IMAGES, starter, scene, slot_for, interval, can_show_gi
 from studio_ui import (STYLE, GREEN, MUTED, Canvas, label, icon, pixmap, row, line, panel,
                        button, choice, scroll)
 from studio_panels import Panels, PRESETS, palette_values, MOTION, FIELDS
-from media import RGB_MOTION
+from media import COLOR_MOTION, RGB_FULL
 from studio_layers import LayerEditor
 from studio_art import music_page
 from studio_diagnostics_ui import Diagnostics
@@ -104,7 +104,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         rail, nav = panel(padding=(10, 0, 9, 0), gap=2)
         logo = label('')
         logo.setPixmap(icon('logo',GREEN,29).pixmap(29,29))
-        side.addWidget(row(14, logo, label('BSI Studio', 'name'), None, label('3.6', 'version'), 13, gap=4))
+        side.addWidget(row(14, logo, label('BSI Studio', 'name'), None, label('3.7', 'version'), 13, gap=4))
         self.navigation = scroll(rail)
         side.addWidget(self.navigation, 1)
         self.nav = {}
@@ -219,7 +219,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         right.addWidget(self.inspector,1)
 
     def sync(self):
-        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.6')
+        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.7')
         self.name.setText(self.template.name)
         self.name.setToolTip(self.template.name)
         self.state.setText('Не сохранено' if self.dirty else 'В библиотеке' if self.saved else 'Шаблон')
@@ -233,7 +233,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
 
     def changed(self):
         t, ref = self.template, self.clean
-        return (ref is None or t.name != ref.name or t.media != ref.media
+        return (ref is None or t.name != ref.name or t.media != ref.media or t.originals != ref.originals
                 or t.profile.content() != ref.profile.content())
 
     def change(self, fn, refresh=False):
@@ -246,6 +246,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
             self.error(exc)
             return
         if (self.template.name == before.name and self.template.media == before.media and
+                self.template.originals == before.originals and
                 self.profile.content() == before.profile.content()):
             if refresh:
                 self.rebuild()
@@ -253,6 +254,17 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.autoload = False
         self.undo_stack.append(before)
         del self.undo_stack[:-35]
+        # Template copies share immutable bytes. Bound older undo history when
+        # several different high-resolution files are imported in one session.
+        seen, total = set(), 0
+        for n,entry in enumerate(reversed(self.undo_stack)):
+            for blob in (*entry.media.values(), *(v.data for v in entry.originals.values())):
+                if id(blob) not in seen:
+                    total += len(blob)
+                    seen.add(id(blob))
+            if n and total > 192*1024*1024:
+                del self.undo_stack[:-n]
+                break
         self.redo_stack.clear()
         self.dirty = self.changed()
         if refresh:
@@ -556,7 +568,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
             self.sync()
             if self.page == 'templates':
                 self.rebuild()
-            self.note('Сохранено в библиотеке · '+name)
+            self.note(('Сохранено с оригиналами на ПК · ' if t.originals else 'Сохранено в библиотеке · ')+name)
         self.work('Сохраняю шаблон…',lambda: self.store.save(t),done)
 
     def delete(self, name):
@@ -768,21 +780,25 @@ class Studio(QMainWindow, Panels, LayerEditor):
             return
         # Never overwrite the inactive background on the device. Both variants
         # stay in the local template, so the user can switch back without a file.
+        t.originals.clear()
         t.media.pop('home' if flags & 8 else 'photo',None)
-        motion = [k for k in SLOTS if k in t.media and t.media[k][6] == RGB_MOTION]
+        motion = [k for k in SLOTS if k in t.media and t.media[k][6] in COLOR_MOTION]
+        conversion = []
 
         def prepare():
             if motion:
                 try:
                     current = detected(d)
-                except OSError:
-                    current = ''
-                if not current or version(current) < version('1.8.0-dev'):
+                    installed = version(current) if current else ()
+                except (OSError, ValueError):
+                    installed = ()
+                color = installed >= version('1.8.0-dev')
+                if installed < version('1.8.1-dev'):
                     from studio_media import compatible_animation
                     for slot in motion:
-                        t.media[slot] = compatible_animation(slot,t.media[slot])
-                else:
-                    motion.clear()
+                        if not color or t.media[slot][6] == RGB_FULL:
+                            t.media[slot] = compatible_animation(slot,t.media[slot],color=color)
+                            conversion.append(slot)
             return self.store.preview(t,d,verify_device)
 
         def review(plan):
@@ -801,9 +817,15 @@ class Studio(QMainWindow, Panels, LayerEditor):
                 text.append(title + ' — ' + options.get(t.profile.settings.get(key), 'как на плеере'))
             if 'portrait' in t.profile.settings:
                 text.append('Поворот из шаблона поддерживается с Gothic 1.7.')
-            if motion:
-                text.append('Для цветных GIF нужна Gothic 1.8. Обнаружена более ранняя или неизвестная версия. '
-                            'Анимации будут установлены в оттенках серого. Цвет сохранится в шаблоне.')
+            if any(t.media[k][6] == RGB_FULL for k in motion):
+                text.append('Полное разрешение анимации — 320 × 170.')
+            if conversion:
+                if t.media[conversion[0]][6] in COLOR_MOTION:
+                    text.append('Для 320 × 170 нужна Gothic 1.8.1-dev или новее. На плеер будут записаны '
+                                'цветные копии 160 × 85. В шаблоне останется полное разрешение.')
+                else:
+                    text.append('Версия ниже Gothic 1.8 или неизвестна. Анимации будут установлены '
+                                'в оттенках серого. Цвет и разрешение сохранятся в шаблоне.')
             text.extend(['', 'Studio сохранит резервную копию на ПК. Музыка и прошивка останутся без изменений.'])
             details = '\n'.join(f'{"Добавить" if old[k] is None else "Заменить"}   {k}   ·   {len(new[k]):,} Б'
                                 for k in sorted(new))
@@ -867,7 +889,7 @@ def self_test(win):
     crop.stop()
     crop.seek.setValue(2)
     packed = encode_bsm('home',*load_media(BytesIO(crop.animation),'home',**crop.options()))
-    if packed[6]!=RGB_MOTION or frames('home',packed)[1].tobytes()!=crop.display_pixels().tobytes():
+    if packed[6]!=RGB_FULL or frames('home',packed)[1].tobytes()!=crop.display_pixels().tobytes():
         raise RuntimeError('Animation preview mismatch')
     crop.reject()
     crop.deleteLater()

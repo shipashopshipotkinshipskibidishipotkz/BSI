@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 from zlib import error as ZlibError
 
-from media import SLOTS, RGB_MOTION, frame_size
+from media import SLOTS, motion_mode, frame_size
 from studio_theme import (ANIMATIONS, CONFIG, DISPLAY, MOTION, STYLE, THEME, LAYOUT, LOOK,
                           FONTS, PHOTO, LIMITS, Profile, merge, read_text, replace_bytes)
 
@@ -21,8 +21,10 @@ MEDIA['photo'] = PHOTO
 BOUNDS = {**LIMITS, STYLE: 8, PHOTO: 320*170*2,
           **{'GILB/' + name: 8*1024*1024 for name in FONTS}}
 for key, (_, _, _, _, limit) in SLOTS.items():
-    BOUNDS[MEDIA[key]] = 8 + limit * frame_size(key, RGB_MOTION, limit)
+    BOUNDS[MEDIA[key]] = 8 + limit * frame_size(key, motion_mode(key), limit)
 EXTENSION = '.bsitpl'
+SOURCE_LIMIT = 64*1024*1024
+SOURCE_BOUNDS = {slot: SOURCE_LIMIT for slot in MEDIA}
 
 
 def encode_bsm(slot, frames, native=False):
@@ -75,7 +77,7 @@ def _read(root, name):
     return data
 
 
-def _write_archive(path, meta, files):
+def _write_archive(path, meta, files, limits=BOUNDS):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
@@ -85,7 +87,7 @@ def _write_archive(path, meta, files):
             z.writestr('studio.json', json.dumps(meta, ensure_ascii=False))
             for name, data in files.items():
                 if data is not None:
-                    if name not in BOUNDS or len(data) > BOUNDS[name]:
+                    if name not in limits or len(data) > limits[name]:
                         raise ValueError('Неверные данные — ' + name)
                     z.writestr(name, data)
         staging.replace(path)
@@ -93,13 +95,13 @@ def _write_archive(path, meta, files):
         staging.unlink(missing_ok=True)
 
 
-def _read_archive(path, kind):
-    if Path(path).stat().st_size > sum(BOUNDS.values()) + 1024*1024:
+def _read_archive(path, kind, limits=BOUNDS):
+    if Path(path).stat().st_size > sum(limits.values()) + 1024*1024:
         raise ValueError('Архив слишком большой.')
     try:
         with ZipFile(path) as z:
             files = {}
-            limits = {**BOUNDS, 'studio.json': 16384}
+            limits = {**limits, 'studio.json': 16384}
             for info in z.infolist():
                 key = info.filename
                 if (key not in limits or key in files or info.file_size > limits[key]
@@ -115,10 +117,24 @@ def _read_archive(path, kind):
 
 
 @dataclass
+class Original:
+    """Local source bytes plus non-destructive edits, never player files."""
+    data: bytes
+    settings: dict
+
+    def reorder(self, order, mirror):
+        previous = self.settings['order']
+        self.settings = dict(self.settings,
+                             order=[previous[i] for i in order] if previous else list(order),
+                             mirror=self.settings['mirror'] != mirror)
+
+
+@dataclass
 class Template:
     name: str = 'Мой шаблон'
     profile: Profile = field(default_factory=Profile)
     media: dict = field(default_factory=dict)
+    originals: dict = field(default_factory=dict)
 
     @classmethod
     def from_player(cls, root, name='С плеера'):
@@ -261,6 +277,7 @@ class Store:
     def __init__(self, base=None):
         self.base = Path(base) if base is not None else Path(os.getenv('LOCALAPPDATA') or Path.home()) / 'BSI Studio'
         self.templates = self.base / 'Templates'
+        self.originals = self.base / 'Originals'
         self.backups = self.base / 'Backups'
 
     def names(self):
@@ -268,14 +285,32 @@ class Store:
 
     def save(self, template):
         path = self.templates / (_name(template.name) + EXTENSION)
+        private = self.originals / (template.name + '.bsisrc')
+        # Keep even the local .bsitpl safe to share. Bind sidecar edits to the
+        # exact rendered assets so an external replacement cannot use stale data.
+        sources = {k:v for k,v in template.originals.items() if k in template.media}
         template.save(path)
+        if sources:
+            meta = {'type':'BSIS1', 'edits':{k:v.settings for k,v in sources.items()},
+                    'media':{k:hashlib.sha256(template.media[k]).hexdigest() for k in sources}}
+            _write_archive(private, meta, {k:v.data for k,v in sources.items()}, SOURCE_BOUNDS)
+        else:
+            private.unlink(missing_ok=True)
         return path
 
-    def load(self, name):
-        return Template.load(self.templates / (_name(name)+EXTENSION))
+    def load(self, name, *, originals=True):
+        template = Template.load(self.templates / (_name(name)+EXTENSION))
+        private = self.originals / (name + '.bsisrc')
+        if originals and private.is_file():
+            meta, files = _read_archive(private, 'BSIS1', SOURCE_BOUNDS)
+            for slot,raw in files.items():
+                if slot in template.media and meta['media'][slot] == hashlib.sha256(template.media[slot]).hexdigest():
+                    template.originals[slot] = Original(raw, meta['edits'][slot])
+        return template
 
     def delete(self, name):
         (self.templates / (_name(name)+EXTENSION)).unlink()
+        (self.originals / (name + '.bsisrc')).unlink(missing_ok=True)
 
     def _directory(self, device):
         if not device.identity:

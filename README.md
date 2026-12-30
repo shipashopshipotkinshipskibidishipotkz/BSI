@@ -2,7 +2,7 @@
 
 ![BSI Gothic 1.7.5 — горизонтальный плеер и вертикальная блокировка в симуляторе](docs/images/bsi-175/hero.png)
 
-[**Скачать**](#downloads)　·　[Что нового](#new)　·　[Установка](#install)　·　[Studio](#studio)　·　[Восстановление](#recovery)　·　[English](#english)
+[**Скачать**](#downloads)　·　[Фото и GIF](#media)　·　[Возможности](#new)　·　[Установка](#install)　·　[Studio](#studio)　·　[Восстановление](#recovery)　·　[English](#english)
 
 </div>
 
@@ -16,6 +16,8 @@
 <a id="downloads"></a>
 ## Скачать
 
+### Стабильные выпуски
+
 | Задача | Файл | Что внутри |
 | --- | --- | --- |
 | Первая установка | [**Gothic 1.7.5 · ZIP**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.7.5/BSI-1.7.5-Gothic-512M.zip) | Образ, оформление, шрифты и инструкция на двух языках |
@@ -25,14 +27,26 @@
 
 Контрольные суммы SHA-256 для [прошивки](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.7.5/SHA256SUMS.txt) и [Studio](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.5.0/SHA256SUMS.txt) · [Все выпуски](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases)
 
-### Предварительные выпуски · цветные GIF
+<a id="media"></a>
+### Предварительные выпуски · Gothic 1.8.1-dev и Studio 3.7
 
-[**Gothic 1.8.0-dev**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.8.0-dev) · [**Studio 3.6 для Windows**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.6.0) · [Тема «Северное сияние»](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.6.0/Aurora.bsitpl) · [Как добавить свой фон](bsi/MEDIA.md)
+Фон главного экрана и заставка теперь показывают GIF в **320 × 170**. На снимках из симулятора один и тот же кадр. Сравните звёзды над горами, ветви деревьев и отражение луны.
 
-Цветные анимации работают на главной, заставке и в области обложки. Образ `MINIV927.IMG` для Echo Mini 512 МБ проверен в симуляторе. Проверка на физическом устройстве ещё предстоит. Для установки используйте образ и SHA-256 со страницы соответствующего выпуска.
+| Экономия · 160 × 85 | Максимум · 320 × 170 |
+| :---: | :---: |
+| ![Уменьшенный кадр на экране плеера](docs/images/studio-37/scene-half.png) | ![Кадр в полном разрешении экрана](docs/images/studio-37/scene-full.png) |
+
+| Для чего | Скачать | Проверить |
+| --- | --- | --- |
+| [Gothic 1.8.1-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.8.1-dev) · 512 МБ | [Первая установка · ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.8.1-dev/BSI-1.8.1-dev-Gothic-512M.zip) · [Обновление · MINIV928.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.8.1-dev/MINIV928.IMG) | [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.8.1-dev/SHA256SUMS.txt) |
+| [Studio 3.7](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.7.0) · Windows | [BSI-Studio.exe](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.7.0/BSI-Studio.exe) · [Сравнение качества · HTML](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.7.0/compare.html) | [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.7.0/SHA256SUMS.txt) |
+
+**Попробуйте «Северное сияние».** Откройте [готовую тему](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.7.0/Aurora.bsitpl) в Studio 3.7 или загрузите [исходный GIF](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.7.0/aurora.gif) через **Главная → Выбрать файл**. Для новых анимаций выбран «Максимум». В режиме «Экономия» файл занимает вчетверо меньше места. [Подробнее о настройках](bsi/MEDIA.md)
+
+Обе ориентации и воспроизведение музыки проверены в симуляторе. Загрузка 1.8.1-dev, плавность GIF и работа от батареи требуют проверки на физическом плеере.
 
 <a id="new"></a>
-## Что нового в Gothic 1.7.5
+## Возможности Gothic
 
 **Один образ для двух положений.** Откройте **Опции → Экран → Поворот** и нажмите **PLAY**. Для вертикального режима поверните корпус против часовой стрелки. Если подключены наушники USB-C, отсоедините их перед поворотом.
 
@@ -68,7 +82,7 @@
 
 Неудачное обновление может помешать загрузке плеера. Зарядите его, сделайте резервную копию внутренней памяти, сохраните [заводской архив FiiO 4.0.0](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V4.0.0.zip) и прочитайте [инструкцию восстановления](bsi/RECOVERY-RU.md). Выключите плеер и извлеките microSD.
 
-1. **Проверьте файлы.** Для 1.7.5 скачайте [SHA256SUMS.txt](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.7.5/SHA256SUMS.txt). Если выбрали ZIP, сверьте хеш архива, затем распакуйте его на компьютере. Сравните результат `Get-FileHash .\MINIV926.IMG -Algorithm SHA256` в PowerShell со строкой для IMG. Архивы GitHub *Source code* содержат только исходники.
+1. **Проверьте файлы.** Скачайте контрольные суммы для выбранной версии — [1.7.5](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.7.5/SHA256SUMS.txt) или [1.8.1-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.8.1-dev/SHA256SUMS.txt). Если выбрали ZIP, сверьте хеш архива, затем распакуйте его на компьютере. Проверьте образ командой `Get-FileHash .\MINIV928.IMG -Algorithm SHA256` в PowerShell. Для 1.7.5 укажите `MINIV926.IMG`. Архивы GitHub *Source code* содержат только исходники.
 2. **Скопируйте IMG.** Подключите плеер к компьютеру в режиме **USB disk**. Перенесите старые образы обновления на компьютер. Оставьте в корне внутреннего диска только один файл обновления с исходным именем. Безопасно извлеките диск и отключите кабель.
 3. **Установите прошивку.** Заводская версия может начать обновление автоматически. В BSI откройте **Опции → Система → Обновить прошивку** или **Settings → System → Firmware update**. Проверьте имя, размер **5120 КиБ** и SHA-256. Нажмите **PLAY** для установки или **BACK**, если данные отличаются. Не выключайте плеер и не нажимайте RST во время записи. Дождитесь сообщения об успешном завершении обновления и следуйте подсказке о перезапуске.
 4. **Проверьте версию** в **Settings → System → About**.
@@ -83,13 +97,13 @@
 <a id="studio"></a>
 ## BSI Studio для Windows
 
-**В предварительной версии Studio 3.6** доступен [обновлённый редактор фото и GIF](bsi/MEDIA.md). Выберите файл, перетащите его на экран или вставьте через **Ctrl+V**. Для цветных анимаций нужна Gothic 1.8.0-dev. Для тестовой версии откройте [выпуск 3.6](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.6.0).
+В [Studio 3.7](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.7.0) выберите фото или GIF, перетащите файл на экран или вставьте его через **Ctrl+V**. Кнопка **1:1** показывает детали в масштабе дисплея. **Ctrl+S** сохраняет оригиналы и настройки правки в локальной библиотеке. В экспортируемый шаблон и на плеер попадают только подготовленные изображения.
 
 Выберите одну из пяти тем, примерьте палитру обложки и передвиньте слои мышью или стрелками. Удерживайте **Shift** для шага в десять пикселей. Перед установкой Studio покажет список изменений и сохранит резервную копию на компьютере.
 
-[**Скачать Studio 3.5.0**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.5.0/BSI-Studio.exe) · [Описание выпуска](bsi/releases/studio-3.5.0.md) · [Исходный код](bsi/studio.py)
+[**Studio 3.7 · предварительная версия**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.7.0/BSI-Studio.exe) · [Studio 3.5.0 · стабильная версия](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.5.0/BSI-Studio.exe) · [Исходный код](bsi/studio.py)
 
-![Проверка цветов обложки в редакторе Studio](docs/images/studio-35/palette.png)
+![Фон из 24 кадров в полном разрешении в Studio 3.7](docs/images/studio-37/home.png)
 
 | Темы в вертикальном режиме | Диагностика на тестовом журнале |
 | :---: | :---: |
@@ -126,23 +140,23 @@
 <details>
 <summary>Фото, GIF, слои, шрифты и фон Gothic</summary>
 
-### Как добавить фон в Studio 3.6
+### Как добавить фон в Studio 3.7
 
-![Выбор кадра анимации в Studio 3.6](docs/images/studio-36/crop.png)
+![Выбор кадра анимации в Studio 3.7](docs/images/studio-37/crop.png)
 
 Откройте **Главная**, **Плеер** или **Заставка** и нажмите **Выбрать файл**. Изображение можно двигать мышью и увеличивать колесом. При необходимости нажмите **Затемнить фон**, чтобы текст оставался читаемым.
 
-Для анимаций доступны пауза, прокрутка и **Взять кадр**. После применения нажмите **Правка** для изменения цвета и кадрирования или **Кадры** для обрезки и отражения. Если версия прошивки неизвестна или ниже 1.8.0-dev, Studio подготовит для неё копию анимации в оттенках серого. Цвет в сохранённом шаблоне останется.
+Для анимаций доступны пауза, прокрутка и **Взять кадр**. После применения нажмите **Правка** для изменения цвета и кадрирования или **Кадры** для обрезки и отражения. Для Gothic 1.8.0-dev и 1.8.0 Studio уменьшит копию фона и заставки до 160 × 85. Если версия прошивки неизвестна или ниже 1.8.0-dev, Studio подготовит для неё копию анимации в оттенках серого. Цвет в сохранённом шаблоне останется.
 
-[Северное сияние · пример GIF](docs/images/studio-36/aurora.gif) · [Инструкция для Studio 3.6](bsi/MEDIA.md) · [Инструкция для опубликованной Studio 3.5](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/blob/v1.7.5/README.md#studio)
+[Северное сияние · пример GIF](docs/images/studio-37/aurora.gif) · [Инструкция для Studio 3.7](bsi/MEDIA.md) · [Инструкция для опубликованной Studio 3.5](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/blob/v1.7.5/README.md#studio)
 
 ### Что входит в шаблон
 
 | Раздел | Возможности |
 | --- | --- |
-| Главная | Цветное фото 320 × 170 в RGB565 или анимация 160 × 85 до 120 кадров. Настраиваются часы, положение, цвет и видимость миниатюры. |
+| Главная | Цветное фото 320 × 170 или GIF до 120 кадров. В Gothic 1.8.1-dev доступны 320 × 170 и 160 × 85. Настраиваются часы, положение, цвет и видимость миниатюры. |
 | Плеер | Фото или GIF до 120 кадров, цвет обложек, значок паузы, фон заглушки, названия треков и чтение обложек из тегов. |
-| Заставка | Фото или GIF до 28 кадров по 100 мс. Логотип BSI можно скрыть. |
+| Заставка | Фото или GIF до 28 кадров по 100 мс. Разрешение анимации как на главной. Логотип BSI можно скрыть. |
 | Слои | 12 разделов макета. Перетащите элемент мышью или задайте координаты и размеры. Можно менять данные, шрифт, цвет, выравнивание, видимость и порядок слоёв, добавлять подписи, рамки и плашки. |
 | Палитра | Четыре готовые палитры, собственные цвета, предпросмотр по обложке, градиенты, контуры, отступы и скругления. |
 | Шрифты | Заголовки из TTF или OTF с кириллицей и латиницей, а также GOTHIC.BIN и CJK.BIN. |
@@ -174,7 +188,7 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 .\bsi\build-studio.ps1
 ```
 
-Скрипт собирает `build/studio-3.6/BSI-Studio.exe` и запускает проверку встроенных ресурсов с ключом `--self-test`. Для проверки не нужен подключённый плеер.
+Скрипт собирает `build/studio-3.7/BSI-Studio.exe` и запускает проверку встроенных ресурсов с ключом `--self-test`. Для проверки не нужен подключённый плеер.
 
 </details>
 
@@ -269,7 +283,7 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 | [Каталоги перевода](firmware/ui/words.def) | При сборке формируются два модуля с одинаковой разметкой строк. В памяти плеера находится только активный язык. |
 | [Автоматические плейлисты](firmware/services/smart.c) | Подборки строятся по индексу выбранного накопителя. История прослушиваний хранится локально в `GILB/PLAYS.BIN`. |
 | [Новые режимы](firmware/ui/stage.c) | Модуль загружается по запросу. Оба спектра используют один алгоритм БПФ. Осциллограф отображает сумму каналов. |
-| [Медиа и анимации](firmware/ui/bsi_media.c) | Ресурсы заставки, фона и пользовательской картинки хранятся отдельно от прошивки. BSM1 поддерживает старые темы, цветные фото и с 1.8.0-dev цветные анимации. Для экономии RAM отрисовка читает только нужные строки изображения. |
+| [Медиа и анимации](firmware/ui/bsi_media.c) | Ресурсы заставки, фона и пользовательской картинки хранятся отдельно от прошивки. BSM1 поддерживает старые темы, цветные фото и с 1.8.0-dev цветные анимации. С 1.8.1-dev режим 4 хранит полноразмерные кадры 320 × 170. Для экономии RAM отрисовка читает только нужные строки изображения. |
 | [Очередь и восстановление](bsi/QUEUE.md) | Короткая очередь хранится в RAM, длинная подгружается из источника частями. Две копии `GILB/QUEUE.BIN` и `GILB/QUEUE2.BIN` с контрольными суммами сохраняют позицию и порядок. При повреждении свежей используется предыдущая исправная. |
 | [Встроенные обложки](bsi/ARTWORK.md) | Изображения извлекаются из тегов с ограничением нагрузки или читаются из кэша. ART2 хранит варианты 56 × 56 и 112 × 112 с отдельными контрольными суммами. При повреждении крупной картинки доступна маленькая. |
 | [BSI Studio](bsi/studio.py) | Приложение Python/PyQt6 редактирует шаблоны, преобразует графику и записывает выбранные ресурсы во внутреннюю память. Перед установкой создаётся резервная копия. Музыка и образ прошивки не перезаписываются. |
@@ -298,7 +312,7 @@ bash bsi/test-queue-audio.sh
 sha256sum build/MINIV926.IMG
 ```
 
-Для сборки 1.7.5 используйте тег `v1.7.5`. В исходниках 1.8.0-dev задайте `UPDATE_IMG=MINIV927.IMG` и замените имя образа в командах проверки. Параметр `PORTRAIT=1` выбирает вертикальное положение по умолчанию. [Проверка обеих ориентаций в одном образе](bsi/ROTATION.md) · [Сценарий проверки визуализаторов](bsi/VISUALS.md).
+Для сборки 1.7.5 используйте тег `v1.7.5`. В исходниках 1.8.1-dev задайте `UPDATE_IMG=MINIV928.IMG` и замените имя образа в командах проверки. Параметр `PORTRAIT=1` выбирает вертикальное положение по умолчанию. [Проверка обеих ориентаций в одном образе](bsi/ROTATION.md) · [Сценарий проверки визуализаторов](bsi/VISUALS.md).
 
 Для проверки очереди с 571 треком соберите симулятор командой `make -j8 sim BOARD=512m REVERSE_LISTS=1` и после подготовки ресурсов Gothic запустите `bash bsi/test-queue-library.sh`. Для проверки границ очереди и сохранения позиции при входе в режим ЦАП запустите `bash bsi/test-dac-queue.sh`.
 
@@ -309,12 +323,18 @@ sha256sum build/MINIV926.IMG
 <a id="english"></a>
 ## English
 
+**Preview** · [Gothic 1.8.1-dev for the 512 MB model](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.8.1-dev) · [Studio 3.7 for Windows](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.7.0)
+
+The latest preview renders animated Home and startup images at 320 × 170. Studio keeps the originals on your PC. [Download the comparison](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.7.0/compare.html) and open it locally to inspect both modes. The preview image is `MINIV928.IMG`. Both orientations passed simulator tests. Hardware boot, playback and battery life still need verification.
+
+**Stable releases**
+
 [**Gothic 1.7.5**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.7.5) · [Firmware ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.7.5/BSI-1.7.5-Gothic-512M.zip) · [MINIV926.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.7.5/MINIV926.IMG) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.7.5/SHA256SUMS.txt) · [Studio 3.5](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.5.0)
 
 **Unofficial firmware for the SNOWSKY Echo Mini 512 MB only. Never install on the 8 GB player.** The 1.7.5 image passed simulator and virtual update tests. Boot and battery life on this version still need hardware testing. The last confirmed boot on a physical player was 1.7.4-dev.
 
 1. Back up internal storage, keep the correct stock image available, charge the player, power it off and remove the microSD. Verify SHA-256 before copying the update.
-2. Keep only one update image, `MINIV926.IMG`, at the root of internal storage. Eject safely. Stock firmware may start automatically. In BSI use **Settings → System → Firmware update**. Check the image details and confirm with **PLAY**. Keep power on and follow the restart prompt.
+2. Keep one update image at the root of internal storage. Use `MINIV926.IMG` for 1.7.5 or `MINIV928.IMG` for 1.8.1-dev. Eject safely. Stock firmware may start automatically. In BSI use **Settings → System → Firmware update**. Check the image details and confirm with **PLAY**. Keep power on and follow the restart prompt.
 3. On first install merge the supplied `BSI` and `GILB` folders after updating. Keep your own files when upgrading. The package defaults to Russian. Open **Опции → Экран → Язык** and press **PLAY** to switch to English.
 
 **One image for both orientations.** Choose **Settings → Display → Rotation** and press PLAY. Disconnect active USB-C headphones first. Turn the device counterclockwise for portrait. VOL+ lowers the volume and VOL− raises it in portrait. List and tab directions reverse as well. After USB disk mode, buffered key presses are discarded and seeking requires an active or paused stream. The artwork cache checks the SD write delay before reloading the decoder. Hold BACK on the radial spectrum to go straight to full-screen artwork.

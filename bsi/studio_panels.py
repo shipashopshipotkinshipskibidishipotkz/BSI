@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QFileDialog, QColorDialog, QGridLayout, QApplication
 from media import RGB_STILL, SLOTS
 
 from studio_font import validate_font, heading_font
-from studio_frames import Film
+from studio_frames import Film, edit
 from studio_crop import Crop
 from studio_media import load_media
 from studio_template import encode_bsm
@@ -121,9 +121,13 @@ class Panels:
         width, height = self.profile.size
         item.nums[:] = min(width-92,x),min(height-92,y),92
 
-    def apply_media(self, slot, data, editing=False):
+    def apply_media(self, slot, data, editing=False, source=None):
         def update():
             self.template.media[slot] = data
+            if source is None:
+                self.template.originals.pop(slot,None)
+            else:
+                self.template.originals[slot] = source
             style = self.profile.style
             if slot == 'photo':
                 style.flags |= 8
@@ -207,12 +211,15 @@ class Panels:
             if not file:
                 return
             path = Path(file)
+        source = None
         opts = dict(light=100,x=50,y=50,fit=False)
         suffix = path.suffix.lower() if isinstance(path, Path) else ''
         if suffix in ('.rgb','.bsm') and slot in ('home','photo'):
             slot = 'photo' if suffix == '.rgb' else 'home'
         if suffix not in ('.rgb','.bsm'):
             try:
+                if editing:
+                    path = self.template.originals.get(slot,path)
                 crop = Crop(self,path,slot)
                 try:
                     if not crop.exec():
@@ -220,11 +227,12 @@ class Panels:
                     if editing and crop.unmodified():
                         return
                     slot = crop.slot
+                    source = crop.source()
                     if slot == 'photo':
-                        self.apply_media(slot,crop.encoded_photo(),editing)
+                        self.apply_media(slot,crop.encoded_photo(),editing,source)
                         return
                     if crop.rgb_still:
-                        self.apply_media(slot,encode_bsm(slot,[crop.encoded_photo()],RGB_STILL),editing)
+                        self.apply_media(slot,encode_bsm(slot,[crop.encoded_photo()],RGB_STILL),editing,source)
                         return
                     opts = crop.options()
                     path = crop.animation if crop.existing else BytesIO(crop.animation)
@@ -239,20 +247,32 @@ class Panels:
                 return
         def convert():
             items,native = load_media(path,'home' if slot == 'photo' else slot,**opts,color=slot=='photo')
-            return items[0] if slot == 'photo' else encode_bsm(slot,items,native)
-        self.work('Подготавливаю изображение…',convert,lambda data:self.apply_media(slot,data,editing))
+            if slot == 'photo':
+                return items[0]
+            if source and source.settings['order']:
+                items = [items[i] for i in source.settings['order']]
+            data = encode_bsm(slot,items,native)
+            if source and source.settings['mirror']:
+                data = edit(data,slot,range(len(items)),True)
+            return data
+        self.work('Подготавливаю изображение…',convert,lambda data:self.apply_media(slot,data,editing,source))
 
     def edit_frames(self, slot):
         film = Film(self,slot)
         if film.exec():
             data = film.encoded()
             self.frame = 0
-            self.change(lambda:self.template.media.update({slot:data}),True)
+            def update():
+                self.template.media[slot] = data
+                if slot in self.template.originals:
+                    self.template.originals[slot].reorder(film.order,film.mirror.isChecked())
+            self.change(update,True)
         film.deleteLater()
 
     def discard_media(self, slot):
         def remove():
             self.template.media.pop(slot,None)
+            self.template.originals.pop(slot,None)
             if slot == 'photo':
                 self.profile.style.flags &= ~8
             if slot == 'home' and 'photo' in self.template.media:
@@ -298,6 +318,8 @@ class Panels:
         actions = []
         if data:
             saved = tuple(images) if animated else pic
+            if slot in self.template.originals:
+                box.addWidget(label('Правка из оригинала · только на ПК','sub',True))
             actions.append(button('Правка',lambda:self.choose_media(slot,saved,editing=True),'edit','flat'))
             if animated:
                 actions.append(button('Кадры',lambda:self.edit_frames(slot),style='flat',

@@ -41,7 +41,7 @@ def starter():
     return t
 
 
-@lru_cache(maxsize=12)
+@lru_cache(maxsize=4)
 def frames(slot, data):
     if slot == 'photo':
         return [unpack(data, 'home', False)]

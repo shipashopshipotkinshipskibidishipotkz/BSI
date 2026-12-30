@@ -6,9 +6,10 @@ from threading import Event
 from PIL import Image
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QImage
-from PyQt6.QtWidgets import QDialog, QLabel, QVBoxLayout
+from PyQt6.QtWidgets import QDialog, QLabel, QVBoxLayout, QSizePolicy
 
-from media import SLOTS, STILL_SIZES, RGB_STILL, RGB_MOTION, MOTION_SIZES, timed_frames
+from media import SLOTS, STILL_SIZES, RGB_STILL, motion_mode, motion_size, timed_frames
+from studio_template import Original, SOURCE_LIMIT
 from studio_image import PANEL, compose, geometry, pack_rgb565, source_pixels
 from studio_media import unpack
 from studio_ui import label, button, row, line, panel, slider, choice, Toggle, pixmap, icon
@@ -81,10 +82,23 @@ class Crop(QDialog):
     def __init__(self, parent, path, slot):
         super().__init__(parent)
         self.setWindowTitle(LABELS[slot])
-        self.compact = self.screen().availableGeometry().height() < 690
+        self.compact = self.screen().availableGeometry().height() < 735
         self.resize(918,540 if self.compact else 584)
+        self.saved = path.settings if isinstance(path,Original) else None
+        self.raw_source = None
+        if isinstance(path,Original):
+            path = BytesIO(path.data)
         if isinstance(path,str):
             path = Path(path)
+        if isinstance(path,(Path,BytesIO)) and slot != 'cover':
+            if isinstance(path,Path):
+                with path.open('rb') as f:
+                    self.raw_source = f.read(SOURCE_LIMIT+1)
+            else:
+                self.raw_source = path.getvalue()
+            if len(self.raw_source)>SOURCE_LIMIT:
+                raise ValueError('Выберите исходный файл до 64 МБ.')
+            path = BytesIO(self.raw_source)
         self.existing = isinstance(path,(Image.Image,tuple))
         self.animated = isinstance(path,tuple)
         self.reader = None
@@ -100,6 +114,12 @@ class Crop(QDialog):
             rgba = path.convertToFormat(QImage.Format.Format_RGBA8888)
             raw = rgba.constBits().asstring(rgba.sizeInBytes())
             self.original = Image.frombytes('RGBA',(rgba.width(),rgba.height()),raw)
+            if slot != 'cover':
+                stream = BytesIO()
+                self.original.save(stream,'PNG')
+                self.raw_source = stream.getvalue()
+                if len(self.raw_source)>SOURCE_LIMIT:
+                    raise ValueError('Размер картинки из буфера превышает 64 МБ.')
         elif isinstance(path, Image.Image):
             self.original = source_pixels(path).copy()
         else:
@@ -107,13 +127,7 @@ class Crop(QDialog):
                 self.original = source_pixels(src).copy()
                 self.animated = bool(getattr(src,'is_animated',False)) and slot != 'cover'
             if self.animated:
-                if isinstance(path,Path):
-                    with path.open('rb') as f:
-                        self.animation = f.read(64*1024*1024+1)
-                else:
-                    self.animation = path.getvalue()
-                if len(self.animation) > 64*1024*1024:
-                    raise ValueError('Выберите анимацию размером до 64 МБ.')
+                self.animation = self.raw_source
                 self.reader = Image.open(BytesIO(self.animation))
         self.home = slot in ('home','photo')
         self.target = 'home' if self.home else slot
@@ -125,7 +139,12 @@ class Crop(QDialog):
         self.values = {}
         self.controls = {}
         self.rows = {}
-        self.dithering = not self.existing and slot != 'cover'
+        self.dithering = False
+        self.native_view = False
+        self.order = self.saved['order'] if self.saved else []
+        self.mirror = self.saved['mirror'] if self.saved else False
+        self.default_economy = self.existing and self.original.size == (160,85)
+        self.economy = self.saved['economy'] if self.saved else self.default_economy
         self.overlay = self.home or slot == 'splash'
         self.large = True
         self.refresh_timer = QTimer(self)
@@ -144,7 +163,16 @@ class Crop(QDialog):
         left.setFixedWidth(456)
         columns.addWidget(left)
         self.info = label('','green')
-        gallery.addWidget(self.info)
+        if self.animated and self.target in ('home','splash'):
+            self.quality = choice({False:'Максимум · 320 × 170',True:'Экономия · 160 × 85'},
+                                  self.economy,self.set_quality)
+            self.quality.setAccessibleName('Качество анимации')
+            self.quality.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed)
+            self.quality.setFixedWidth(212)
+            gallery.addWidget(row(self.info,None,self.quality))
+        else:
+            self.quality = None
+            gallery.addWidget(self.info)
         card, stage = panel(style='box',padding=13)
         self.preview = _Preview(self)
         stage.addWidget(self.preview)
@@ -172,14 +200,18 @@ class Crop(QDialog):
                 self.loader.timeout.connect(self.ready)
                 self.loader.start(40)
         self.view = button('',self.toggle_view)
+        self.scale = button('1:1',self.toggle_scale,tip='Показать без увеличения')
+        self.scale.setCheckable(True)
+        self.scale.setFixedWidth(50)
+        self.scale.setVisible(slot != 'cover')
         if self.home:
             self.dimmed = False
             self.dim = button('Затемнить фон',self.dim_background)
-            gallery.addWidget(row(self.view,self.dim))
+            gallery.addWidget(row(self.view,self.dim,self.scale))
         else:
-            gallery.addWidget(self.view)
+            gallery.addWidget(row(self.view,self.scale))
         self.note = label('','sub',True)
-        self.note.setMinimumHeight(40)
+        self.note.setMinimumHeight(36 if self.compact else 40)
         gallery.addWidget(self.note)
         right, tools = panel(gap=8)
         columns.addWidget(right,1)
@@ -224,6 +256,13 @@ class Crop(QDialog):
         self.apply.setDefault(True)
         box.addWidget(row(button('Сбросить',self.reset,'refresh','flat'),None,
                           button('Отмена',self.reject), self.apply))
+        if self.saved:
+            self.rotation = self.saved['rotation']
+            self.set_framing(self.saved['framing'])
+            self.dither.setChecked(self.saved['dither'])
+            self.toggle_dither(self.dither.isChecked())
+            for key,control in self.controls.items():
+                control.setValue(self.saved['values'][key])
         if self.animated:
             if self.reader:
                 self.apply.setEnabled(False)
@@ -249,6 +288,8 @@ class Crop(QDialog):
         self.loader.stop()
         try:
             self.indices = self.future.result()
+            if self.order:
+                self.indices = [self.indices[i] for i in self.order]
             if not self.indices:
                 raise ValueError('Пустая анимация.')
         except Exception as exc:
@@ -263,7 +304,11 @@ class Crop(QDialog):
         self.seek.setRange(1,len(self.indices))
         self.show_frame(1)
         self.describe()
-        if len(self.indices)>1:
+        if self.saved and self.saved['frame']:
+            self.seek.setValue(self.saved['frame'])
+            self.as_photo.setChecked(True)
+            self.freeze()
+        elif len(self.indices)>1:
             self.toggle_play()
 
     def stop(self):
@@ -300,6 +345,8 @@ class Crop(QDialog):
         self.slot = 'photo' if self.home and not self.motion else self.target
         self.rgb_still = self.slot in STILL_SIZES and not self.motion
         self.play.setEnabled(self.motion and len(self.indices)>1)
+        if self.quality:
+            self.quality.setVisible(self.motion)
         self.as_photo.setText('  Взять кадр' if self.motion else '  К анимации')
         tip = 'Сохранить текущий кадр как фото' if self.motion else 'Вернуть все кадры'
         self.as_photo.setToolTip(tip)
@@ -317,6 +364,16 @@ class Crop(QDialog):
 
     def toggle_dither(self, value):
         self.dithering = value
+        self.schedule()
+
+    def set_quality(self, economy):
+        self.economy = economy
+        self.quality.setCurrentIndex(int(economy))
+        self.describe()
+        self.schedule()
+
+    def toggle_scale(self):
+        self.native_view = self.scale.isChecked()
         self.schedule()
 
     def toggle_view(self):
@@ -343,11 +400,16 @@ class Crop(QDialog):
             self.view.setText('Масштаб 1:1' if self.large else 'Увеличить')
         else:
             self.view.setText('Скрыть интерфейс' if self.overlay else 'Показать на плеере')
-            size = MOTION_SIZES[self.slot] if self.motion else STILL_SIZES.get(self.slot,PANEL)
+            size = (motion_size(self.slot,motion_mode(self.slot,self.economy)) if self.motion
+                    else STILL_SIZES.get(self.slot,PANEL))
             title = 'Анимация' if self.motion else 'Фото'
             if self.motion and len(self.indices)>1:
                 title += f'  ·  {len(self.indices)*self.period/1000:.2f} с'
-            self.info.setText(f'{title}  ·  {size[0]} × {size[1]}')
+            if self.quality and self.motion:
+                mib = (8+len(self.indices)*size[0]*size[1]*2)/1048576
+                self.info.setText(f'{len(self.indices)*self.period/1000:.2f} с  ·  {mib:.2f} МиБ')
+            else:
+                self.info.setText(f'{title}  ·  {size[0]} × {size[1]}')
         note = 'Перетащите изображение мышью. Колесо меняет масштаб, двойной щелчок возвращает кадр в центр.'
         if self.animated and not self.motion:
             note = 'В шаблон попадёт выбранный кадр. Перемещайте ползунок, чтобы найти другой момент.'
@@ -378,21 +440,34 @@ class Crop(QDialog):
             self.as_photo.setChecked(False)
             self.freeze()
             self.seek.setValue(1)
-        self.dither.setChecked(not self.existing and self.slot!='cover')
+        if self.quality:
+            self.set_quality(self.default_economy)
+        self.dither.setChecked(False)
         self.toggle_dither(self.dither.isChecked())
         for key,value in self.initial.items():
             self.controls[key].setValue(value)
         self.refresh()
 
+    def settings(self):
+        return dict(values=self.values.copy(), rotation=self.rotation, framing=self.framing.currentData(),
+                    dither=self.dithering, economy=self.economy, order=self.order, mirror=self.mirror,
+                    frame=self.seek.value() if self.animated and not self.motion else 0)
+
+    def source(self):
+        if self.raw_source is not None:
+            return Original(self.raw_source,self.settings())
+
     def unmodified(self):
+        if self.saved:
+            return self.settings() == self.saved
         return (self.initial == self.values and self.motion == self.animated and
-                not self.dithering and not self.rotation and not self.fit)
+                self.economy == self.default_economy and not self.dithering and not self.rotation and not self.fit)
 
     def options(self):
         values = dict(self.values,fit=self.fit,rotation=self.rotation,dither=self.dithering,
                       blur=self.framing.currentData() == 'blur')
         if self.motion:
-            values['motion'] = True
+            values.update(motion=True,economy=self.economy)
         return values
 
     def preview_image(self, size):
@@ -401,12 +476,16 @@ class Crop(QDialog):
         opts = self.options()
         opts.pop('dither')
         opts.pop('motion',None)
+        opts.pop('economy',None)
         return compose(self.original,size,brightness=opts.pop('light')/100,
                        center=(opts.pop('x')/100,opts.pop('y')/100),contain=opts.pop('fit'),**opts)
 
     def encoded_photo(self):
         size = STILL_SIZES[self.slot] if self.rgb_still else PANEL
-        return pack_rgb565(self.preview_image(size),self.dithering)
+        image = self.preview_image(size)
+        if self.mirror:
+            image = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        return pack_rgb565(image,self.dithering)
 
     def display_pixels(self):
         if self.rgb_still:
@@ -415,8 +494,10 @@ class Crop(QDialog):
             return self.preview_image(560).resize((92,92),Image.Resampling.LANCZOS)
         if self.slot == 'photo':
             return unpack(self.encoded_photo(),'home',False)
-        data = pack_rgb565(self.preview_image(MOTION_SIZES[self.slot]),self.dithering)
-        return unpack(data,self.slot,RGB_MOTION)
+        mode = motion_mode(self.slot,self.economy)
+        data = pack_rgb565(self.preview_image(motion_size(self.slot,mode)),self.dithering)
+        im = unpack(data,self.slot,mode)
+        return im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if self.mirror else im
 
     def refresh(self):
         self.refresh_timer.stop()
@@ -441,4 +522,13 @@ class Crop(QDialog):
             size = (230,230) if self.large else (92,92)
         else:
             size = (416,221)
-        self.preview.setPixmap(pixmap(im.resize(size,Image.Resampling.NEAREST)))
+        if self.native_view:
+            size = self.editor_size() if self.overlay else target
+        if self.overlay:
+            im = im.resize(self.editor_size(),Image.Resampling.NEAREST)
+        elif self.slot not in ('cover','character') and im.size != PANEL:
+            im = im.resize(PANEL,Image.Resampling.NEAREST)
+        self.preview.setPixmap(pixmap(im if im.size==size else im.resize(size,Image.Resampling.LANCZOS)))
+
+    def editor_size(self):
+        return self.parent().profile.size
