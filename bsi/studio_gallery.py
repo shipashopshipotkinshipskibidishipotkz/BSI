@@ -86,6 +86,7 @@ class Gallery(QDialog):
         self.next_tile += 1
         try:
             template = self.store.load(item.text())
+            template.profile.portrait = self.studio.profile.portrait
             im, _ = scene(template, 'idle', self.studio.album)
             item.setIcon(QIcon(pixmap(im).scaled(self.tiles.iconSize(), Qt.AspectRatioMode.KeepAspectRatio,
                                                  Qt.TransformationMode.SmoothTransformation)))

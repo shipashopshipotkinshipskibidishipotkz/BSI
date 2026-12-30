@@ -83,7 +83,8 @@ class Panels:
             items.append(item)
         item.hidden = False
         x,y,_ = item.nums
-        item.nums[:] = min(228,x),min(78,y),92
+        width, height = self.profile.size
+        item.nums[:] = min(width-92,x),min(height-92,y),92
 
     def apply_media(self, slot, data):
         def update():
@@ -230,7 +231,7 @@ class Panels:
                    photo,lambda v:self.flag(8,v,True)))
         add(self.media_box('photo' if photo else 'home'))
         if photo:
-            add(label('Фото сохраняется в полном разрешении экрана 320 × 170.','sub',True))
+            add(label('Вертикальный экран показывает центральный квадрат 170 × 170.' if self.profile.portrait else 'Фото сохраняется в полном разрешении экрана 320 × 170.','sub',True))
         else:
             data = self.template.media.get('home')
             if data and data[5] == 1:
@@ -245,7 +246,10 @@ class Panels:
             def coord(key, maximum):
                 return number(0,maximum,getattr(self.profile.style,key),
                               lambda n:self.change(lambda:setattr(self.profile.style,key,n)))
-            add(row(label('X'),coord('x',288),12,label('Y'),coord('y',138)))
+            if self.profile.portrait:
+                add(label('Положение миниатюры меняется в слоях главного экрана.', 'sub', True))
+            else:
+                add(row(label('X'),coord('x',288),12,label('Y'),coord('y',138)))
         add(line())
         add(self.setting('clock'))
         add(self.setting('idle','Экран «Главная»'))

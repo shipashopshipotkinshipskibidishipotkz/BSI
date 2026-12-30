@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 from PyQt6.QtTest import QTest
+from PyQt6.QtCore import Qt, QPoint
 from PyQt6.QtGui import QFontDatabase
 from PyQt6.QtWidgets import QApplication, QMessageBox
 from studio import Studio, PAGES, SCREENS
@@ -77,6 +78,53 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(w.canvas.screen.width(),640)
         self.assertFalse(w.apply_button.isEnabled())
 
+    def test_orientation_coordinates_history_and_capture(self):
+        w = self.window
+        w.resize(1040, 655)
+        original = w.profile.landscape.encode()
+        w.navigate('layers')
+        w.orient(True)
+        self.assertFalse(w.dirty)
+        for key in SCREENS:
+            w.pick_screen(key)
+            self.assertEqual((w.canvas.screen.width(), w.canvas.screen.height()), (340,640))
+        w.navigate('layers')
+        w.select_screen('idle')
+        self.app.processEvents()
+        rect = w.canvas.viewport()
+        def point(x, y):
+            return QPoint(round(rect.x()+x*rect.width()/170), round(rect.y()+y*rect.height()/320))
+        QTest.mousePress(w.canvas, Qt.MouseButton.LeftButton, pos=point(21,264))
+        QTest.mouseMove(w.canvas, point(48,283))
+        QTest.mouseRelease(w.canvas, Qt.MouseButton.LeftButton, pos=point(48,283))
+        self.assertEqual(w.active.kind, 'recent')
+        self.assertAlmostEqual(w.active.nums[0],38,delta=1)
+        self.assertAlmostEqual(w.active.nums[1],271,delta=1)
+        changed = w.profile.vertical.encode()
+        self.assertEqual(w.profile.landscape.encode(),original)
+        w.orient(False)
+        w.undo()
+        self.assertEqual(w.profile.size,(320,170))
+        self.assertNotEqual(w.profile.vertical.encode(),changed)
+        w.redo()
+        self.assertEqual(w.profile.vertical.encode(),changed)
+        w.orient(True)
+        w.compare_view(True)
+        self.assertEqual(w.canvas.panel_size,(170,320))
+        w.compare_view(False)
+        path = self.player/'preview.png'
+        with patch('studio.QFileDialog.getSaveFileName', return_value=(str(path),'PNG')):
+            w.capture()
+        with Image.open(path) as png:
+            self.assertEqual(png.size,(170,320))
+        w.native_view()
+        self.app.processEvents()
+        self.assertAlmostEqual(w.canvas.viewport().width(),170,delta=1)
+        w.restore_screen()
+        self.assertEqual(w.profile.vertical.encode().strip().splitlines()[0],b'[header]')
+        self.assertIn(b'recent 11 252',w.profile.vertical.encode())
+        self.assertEqual(w.profile.landscape.encode(),original)
+
     def test_connect_edit_disconnect(self):
         w = self.window
         with patch('studio.detect_devices',return_value=[self.device]):
@@ -100,7 +148,7 @@ class StudioTest(unittest.TestCase):
     def test_diagnostics_device_and_local_report(self):
         from studio_diagnostics_ui import Diagnostics
         w = self.window
-        self.assertIn('BSI Studio 3.3', w.windowTitle())
+        self.assertIn('BSI Studio 3.4', w.windowTitle())
         self.assertTrue(w.diagnostic_button.isEnabled())
         log = self.player/'ECHOLOG.TXT'
         original = (b'0.100 sd: card in: 193M HC 4b FAT32, serial deadbeef\n'

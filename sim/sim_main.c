@@ -180,6 +180,8 @@ static void script_step(void)
             continue;
         if (!strcmp(cmd, "battery") && n >= 2) {
             sim_battery(atoi(arg), ms);
+        } else if (!strcmp(cmd, "usbout") && n >= 2) {
+            sim_usbout(atoi(arg));
         } else if (!strcmp(cmd, "wait") && n >= 2) {
             s_script_wait = sim_now_ms() + (uint32_t)atoi(arg);
         } else if ((!strcmp(cmd, "press") || !strcmp(cmd, "hold")) && n >= 2) {

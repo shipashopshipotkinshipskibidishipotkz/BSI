@@ -162,16 +162,6 @@ SECTIONS
             *(.text.ovl_npx .ovl_text_npx .rodata.ovl_npx .rodata.ovl_npx.*)
             . = ALIGN(4);
         }
-        /* Immersive player and PCM views share a window with the other modes. */
-        .ovl_stage
-        {
-            KEEP(*(.ovl_hdr.stage))
-            *(.ovl.stage.*)
-            *stage.o(.text* .rodata*)
-            *spectrum.o(.text* .rodata*)
-            *(.text.ovl_stage .ovl_text_stage .rodata.ovl_stage .rodata.ovl_stage.*)
-            . = ALIGN(4);
-        }
         .ovl_viz
         {
             KEEP(*(.ovl_hdr.viz))
@@ -267,7 +257,6 @@ SECTIONS
             *(.ovl.layb.*)
             *(.rodata.ovl_layb .rodata.ovl_layb.*)
             *(.text.ovl_layb .ovl_text_layb)
-            *gothic_tabs.o(.text* .rodata*)
             . = ALIGN(4);
         }
         /* Queue snapshots and paging share the phase window, not the USB audio mode. */
@@ -277,6 +266,18 @@ SECTIONS
             *smart.o(.text* .rodata*)
             *(.ovl.qsave.*)
             *(.text.ovl_qsave .ovl_text_qsave .rodata.ovl_qsave .rodata.ovl_qsave.*)
+            . = ALIGN(4);
+        }
+        /* Keep display callbacks and tabs together, independent of USB audio. */
+        .ovl_stage
+        {
+            KEEP(*(.ovl_hdr.stage))
+            *(.ovl.stage.*)
+            *gothic_tabs.o(.text* .rodata*)
+            *stage.o(.text* .rodata*)
+            *layout_player.o(.text* .rodata*)
+            *spectrum.o(.text* .rodata*)
+            *(.text.ovl_stage .ovl_text_stage .rodata.ovl_stage .rodata.ovl_stage.*)
             . = ALIGN(4);
         }
         /* Track artwork, called between the library and display phases only. */
@@ -427,8 +428,8 @@ NOCROSSREFS_TO(.ovl_dev .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_lib .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_libtag .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_npx .vectors .text .data .ovl_fsw)
-ASSERT(ovl_hdr_stage == ORIGIN(OVL_WIN), "stage must start with its header")
-ASSERT(SIZEOF(.ovl_stage) <= LENGTH(OVL_WIN), "stage overlay exceeds mode window")
+ASSERT(ovl_hdr_stage == ORIGIN(OVL_LPH), "stage must start with its header")
+ASSERT(SIZEOF(.ovl_stage) <= LENGTH(OVL_LPH), "stage overlay exceeds phase window")
 NOCROSSREFS_TO(.ovl_stage .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_viz .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_lay .vectors .text .data .ovl_fsw)

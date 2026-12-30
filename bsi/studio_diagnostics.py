@@ -175,7 +175,7 @@ class Session:
     def report(self):
         # Allowlist, not redaction: no file path, clock date, raw line, serial or media title.
         title, hint = self.conclusion()
-        lines = ['BSI Studio 3.3 · Диагностика microSD', title, hint,
+        lines = ['BSI Studio 3.4 · Диагностика microSD', title, hint,
                  'Состояние к концу сеанса — ' + STATE[self.state], '',
                  'Время в секундах с запуска плеера']
         if self.omitted or self.dropped:

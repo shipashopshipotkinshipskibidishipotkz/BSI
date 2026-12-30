@@ -1,4 +1,4 @@
-/* The display effects run in the built-in layout phase window. The audio
+/* The display effects share the stage overlay with the player. The audio
  * pump runs before each UI tick. No frame buffers, sleeps or playback calls. */
 #include "ui/words.h"
 #include "gothic_tabs.h"
@@ -97,9 +97,10 @@ static void draw_tabs(int tab)
                 static const uint8_t icons[] = { ICON_HOME, ICON_NOTE, ICON_LIBRARY, ICON_QUEUE, ICON_GEAR };
                 ui_icon(icons[i - 1], x + 11, GOTHIC_FOOTER_Y + 3, color);
             } else {
-                static const char *const compact[] = { "Главная", "Плеер", "Медиа", "Списки", "Опции" };
+                static const char *const compact[] = { ui_words.home, ui_words.player, ui_words.tab_media,
+                                                       ui_words.tab_lists, ui_words.tab_settings };
                 ui_text(g_cfg.russian ? &font_b13 : &font_s8, x, g_cfg.russian ? 167 : 165, width, 1,
-                        g_cfg.russian ? compact[i - 1] : labels[i - 1], color, GOTHIC_FOOTER_Y + 2, DISPLAY_H - 1);
+                        compact[i - 1], color, GOTHIC_FOOTER_Y + 2, DISPLAY_H - 1);
             }
         }
     }

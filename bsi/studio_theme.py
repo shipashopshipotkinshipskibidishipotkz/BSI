@@ -11,6 +11,9 @@ from studio_font import validate_font
 ASSETS = Path(__file__).resolve().parent
 THEME = 'GILB/THEMES/Gothic.txt'
 LAYOUT = 'GILB/LAYOUTS/Gothic.txt'
+PORTRAIT = 'GILB/PORTRAIT.TXT'
+WIDE = (320, 170)
+TALL = (170, 320)
 MOTION = 'BSI/SETTINGS.TXT'
 CONFIG = 'GILB.TXT'
 LOOK = 'GILB/LOOK.TXT'
@@ -18,7 +21,7 @@ STYLE = 'BSI/STYLE.BIN'
 PHOTO = 'GILB/PHOTOS/Gothic.RGB'
 FONTS = ('GOTHIC.BIN', 'CJK.BIN')
 # firmware/services/config.c reads at most sizeof(text) - 1 bytes.
-LIMITS = {CONFIG: 1023, LOOK: 255, MOTION: 255, THEME: 1023, LAYOUT: 64*1024}
+LIMITS = {CONFIG: 1023, LOOK: 255, MOTION: 255, THEME: 1023, LAYOUT: 64*1024, PORTRAIT: 64*1024}
 ON = {'on': 'Вкл.', 'off': 'Выкл.'}
 SPEED = {'slow': 'Медленно', 'normal': 'Обычно', 'fast': 'Быстро'}
 DISPLAY = {
@@ -59,7 +62,7 @@ ROLES = ('text', 'text_dim', 'text_off', 'accent', 'on_accent', 'background', 's
          'sel_bg', 'sel_text', 'bar_fill', 'bar_track', 'badge_bg', 'badge_text', 'hires', 'danger',
          'success', 'warn', 'value', 'scroll', 'panel', 'tone')
 ARITY = dict(text=3, cover=3, box=4, frame=4, bar=4, badge=2, mark=2, label=3, value=3,
-             chev=2, select=4, scroll=1, part=0, title=0, icon=2, row=1, height=1)
+             chev=2, select=4, scroll=1, part=0, title=0, icon=2, recent=2, row=1, height=1)
 HIDDEN = '#studio-hide '
 
 
@@ -154,9 +157,14 @@ class Element:
         if self.kind in ('part', 'title'):
             return int(self.attrs.get('x', 0)), int(self.attrs.get('y', 14)), 0, 0
         x, y, w, h = (self.nums + [0]*4)[:4]
+        if self.kind == 'recent':
+            return x, y, 32, 32
         return x, y, w, w if self.kind == 'cover' else h
 
-    def validate(self, section):
+    def validate(self, section, size=WIDE):
+        width, height = size
+        if self.kind == 'recent' and (section != 'idle' or size != TALL):
+            raise ValueError('Миниатюра доступна на вертикальном главном экране')
         if len(self.line().encode()) > 159:
             raise ValueError('Строка длиннее 159 байт')
         for key in ('at', 'gap', 'x', 'y', 'ix', 'iy'):
@@ -168,21 +176,23 @@ class Element:
                 raise ValueError(f'Высота должна быть от {lo} до {hi}')
             return
         x, y, w, h = self.rect()
-        if not ((-1 if self.kind == 'badge' else 0) <= x < 320 and 0 <= y < 170 and
-                0 <= w <= 320-x and 0 <= h <= 170-y):
-            raise ValueError('Элемент выходит за границы 320 × 170')
+        if not ((-1 if self.kind == 'badge' else 0) <= x < width and 0 <= y < height and
+                0 <= w <= width-x and 0 <= h <= height-y):
+            raise ValueError(f'Элемент выходит за границы {width} × {height}')
         if len(self.nums) >= 3 and not w or len(self.nums) == 4 and not h:
             raise ValueError('Размер должен быть положительным')
         if self.kind == 'cover' and w < 24:
             raise ValueError('Минимальный размер обложки — 24')
-        if section == 'spectrum' and self.kind == 'bar' and (w < 72 or h < 16 or y+h > 138):
-            raise ValueError('Спектр должен быть не меньше 72 × 16 и заканчиваться до строки 138')
+        limit = 270 if size == TALL else 138
+        if section == 'spectrum' and self.kind == 'bar' and (w < 72 or h < 16 or y+h > limit):
+            raise ValueError(f'Спектр должен быть не меньше 72 × 16 и заканчиваться до строки {limit}')
         if section == 'eq' and self.kind == 'bar' and (w < 100 or h < 24):
             raise ValueError('Эквалайзеру нужно не менее 100 × 24')
 
 
 class Layout:
-    def __init__(self, text):
+    def __init__(self, text, size=WIDE):
+        self.size = size
         self.lines = []
         self.screens = {}
         section = None
@@ -212,7 +222,7 @@ class Layout:
                 raise ValueError('Не оставляйте пустой экран или список без названий.')
             for e in elements:
                 try:
-                    e.validate(screen)
+                    e.validate(screen, self.size)
                 except ValueError as exc:
                     raise ValueError(f'{SECTIONS[screen]} · {e.kind} — {exc}') from exc
         return ('\n'.join(x.line() if isinstance(x, Element) else x for x in self.lines) + '\n').encode()
@@ -307,7 +317,7 @@ class Profile:
         self.extra = []
         layout = read_text(ASSETS, LAYOUT)
         if folder:
-            if not any((folder / f).exists() for f in (THEME, LAYOUT, MOTION, CONFIG, STYLE)):
+            if not any((folder / f).exists() for f in (THEME, LAYOUT, PORTRAIT, MOTION, CONFIG, STYLE)):
                 raise ValueError('Выберите корень диска или папку с оформлением Gothic.')
             text = read_text(folder, THEME)
             imported = palette(text)
@@ -332,7 +342,19 @@ class Profile:
                 if path.exists():
                     with path.open('rb') as f:
                         self.fonts[name] = validate_font(f.read(8*1024*1024), name)
-        self.layout = Layout(layout)
+        self.portrait = False
+        self.landscape = Layout(layout)
+        default = read_text(ASSETS, PORTRAIT)
+        self.has_vertical = bool(folder and (folder / PORTRAIT).exists())
+        self.vertical = Layout(read_text(folder, PORTRAIT) if self.has_vertical else default, TALL)
+
+    @property
+    def layout(self):
+        return self.vertical if self.portrait else self.landscape
+
+    @property
+    def size(self):
+        return self.layout.size
 
     def files(self, folder):
         for a, b in [('background', 'text'), ('background', 'accent'), ('danger', 'success'),
@@ -343,7 +365,11 @@ class Profile:
         ordered = dict(self.colors)
         if 'sel_style' in ordered:
             ordered['sel_style'] = ordered.pop('sel_style')
-        data = {THEME: merge('\n'.join(self.extra), ordered), LAYOUT: self.layout.encode()}
+        data = {THEME: merge('\n'.join(self.extra), ordered), LAYOUT: self.landscape.encode()}
+        vertical = self.vertical.encode()
+        # Opening a legacy template must leave a custom portrait layout on the player intact.
+        if self.has_vertical or vertical != read_text(ASSETS, PORTRAIT).encode():
+            data[PORTRAIT] = vertical
         if self.preserve_existing:
             if (folder / THEME).exists() and self.colors == palette(read_text(ASSETS, THEME)):
                 del data[THEME]

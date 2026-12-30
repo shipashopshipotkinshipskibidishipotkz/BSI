@@ -15,11 +15,14 @@
 
 #define BLK 16u                              /* sectors per block (8 KiB) */
 
-static uint32_t s_sec[128], s_fat[128], s_fat_lba;
+static uint32_t s_fat_lba;
 /* block + verify buffers in the shared scratch (never live during a USB session) */
 #define s_blk (g_scratch)
 #define s_chk (g_scratch + BLK * 128u)
-_Static_assert(2u * BLK * 128u <= SCRATCH_WORDS, "updater buffers exceed the scratch");
+/* Directory and FAT sectors must survive a block read and verification. */
+#define s_sec (g_scratch + 2u * BLK * 128u)
+#define s_fat (s_sec + 128u)
+_Static_assert((2u * BLK + 2u) * 128u <= SCRATCH_WORDS, "updater buffers exceed the scratch");
 static struct { uint32_t fat, data, spc, root, nfats, fatsz, fsinfo; } s_fs;
 
 static uint32_t le16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
@@ -363,6 +366,7 @@ static int slot_valid(uint32_t rel);
  * complete. */
 int fw_update_install(const fw_image_t *img, fwu_progress_t progress)
 {
+    s_fat_lba = 0;  /* the confirmation screen separates find from install */
     uint32_t n = img->fw_end >> 9, s2 = emmc_fw_sectors() / 2u;
     int r;
 

@@ -245,7 +245,10 @@ def check(path, strict=True):
             c = fat[c]
 
     def read(cs):
-        return b''.join(img[(part + data0 + (c - 2) * spc) * SEC:][:cl] for c in cs)
+        # Slice just one cluster. Taking img[offset:] first copied almost
+        # the entire volume for every directory entry in the cut sweep.
+        offsets = ((part + data0 + (c - 2) * spc) * SEC for c in cs)
+        return b''.join(img[start:start + cl] for start in offsets)
 
     files = {}
 
@@ -319,6 +322,8 @@ def check(path, strict=True):
             info['orphans'] += 1
 
     walk(root, '')
+    # Break the recursive closure now so the next cut needn't retain this image.
+    del walk
     used = sum(1 for x in fat[2:] if x)
     lost = used - len(owner)
     info['lost'] = lost

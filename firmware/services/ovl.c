@@ -7,7 +7,7 @@
  * job's phase window (OVL_LPH: its walk or its build, carved from the library's own range). The
  * second and third are loaded at their first use and never replaced, so they never take a window
  * from USB-C earphones playing, and code in any window can call the file system's writer; the
- * fourth is swapped by the library's job alone (services/lib_job.c), between its phases.
+ * fourth serves library phases, artwork, queue paging, built-in layouts and player views.
  *
  * Loading one: the one in its window leaves its mode (its stop hook, while it is still there), is
  * checked unchanged (a window holds code and constants only: its objects' .data and .bss stay
@@ -184,6 +184,7 @@ const void *ovl_get(unsigned id)
         return NULL;
     }
     s_cur[w] = id;
+    s_why[id] = NULL;  /* a prior busy refusal expires on a successful load */
     log_printf("ovl: %s %d B %u.%u ms", ovl_desc[id].module, n, (unsigned)(us / 1000u), (unsigned)(us % 1000u / 100u));
     return HDR(w)->api;
 }

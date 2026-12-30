@@ -13,6 +13,8 @@
  * One log line: "sdtest: ok: ..." with the times, or "sdtest: FAIL <step> (<error>)"; a toast.
  */
 #include <stdint.h>
+#include "ui/words.h"
+#include "services/config.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -70,7 +72,7 @@ void sd_selftest(void)
 
     if (!sdcard_mounted() || !fs_target_writable(1)) {
         log_printf("sdtest: no writable card (%s)", sdcard_text());
-        nav_toast(ICON_WARN, TOAST_WARN, "SD test: no writable card");
+        nav_toast(ICON_WARN, TOAST_WARN, ui_words.sd_locked);
         return;
     }
     log_printf("sdtest: start: %s", sdcard_text());
@@ -144,11 +146,20 @@ void sd_selftest(void)
     tx = time_ms() - t0;
     if (r) {
         log_printf("sdtest: FAIL %s (%d)", step, r);
-        nav_toast(ICON_WARN, TOAST_WARN, "SD test: failed (%s)", step);
+        static const char *const names[][2] = {
+            { "mkdir", "каталог" }, { "append", "дозапись" }, { "read back", "чтение" },
+            { "compare", "сверка" }, { "stat", "размер" }, { "rename", "имя" },
+            { "small files", "файлы" }, { "remove", "удаление" }, { "remove big", "удаление" },
+            { "sync", "сохранение" }, { "write", "запись" }
+        };
+        if (g_cfg.russian)
+            for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
+                if (!strcmp(step, names[i][0])) { step = names[i][1]; break; }
+        nav_toast(ICON_WARN, TOAST_WARN, ui_words.sd_fail, step);
         return;
     }
     log_printf("sdtest: ok: w 1024 KB %u ms (%u KB/s), +100 KB %u ms, r %u ms (%u KB/s), 20 files %u ms, rm+sync %u ms",
                (unsigned)tw, (unsigned)(1024000u / (tw ? tw : 1u)), (unsigned)ta, (unsigned)tr,
                (unsigned)(1124000u / (tr ? tr : 1u)), (unsigned)tf, (unsigned)tx);
-    nav_toast(ICON_CHECK, TOAST_TEXT, "SD test: ok, %u KB/s", (unsigned)(1024000u / (tw ? tw : 1u)));
+    nav_toast(ICON_CHECK, TOAST_TEXT, ui_words.sd_rate, (unsigned)(1024000u / (tw ? tw : 1u)));
 }

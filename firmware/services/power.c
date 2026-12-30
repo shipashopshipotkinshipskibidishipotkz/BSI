@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "power.h"
+#include "ui/words.h"
 #include "config.h"
 #include "log.h"
 #include "drivers/board.h"
@@ -270,13 +271,13 @@ const power_battery_t *power_battery(void)
 
 const char *power_battery_text(void)
 {
-    static char buf[16];
+    static char buf[28];
 
     if (!s_bat.mv)
         return "...";
     if (s_bat.vbus)
         snprintf(buf, sizeof buf, "%u.%02uV %s", s_bat.mv / 1000u, s_bat.mv % 1000u / 10u,
-                 s_bat.full ? "full" : "chg");
+                 s_bat.full ? ui_words.charge_full : ui_words.charge_now);
     else
         snprintf(buf, sizeof buf, "%u%% %u.%02uV", s_bat.pct10 / 10u, s_bat.mv / 1000u, s_bat.mv % 1000u / 10u);
     return buf;

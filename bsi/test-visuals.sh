@@ -37,6 +37,7 @@ int main(int argc, char **argv) {
 C
 cc pattern.c -o pattern
 ./pattern > disk/Music/cover112.rgb
+printf '[00:00.00]BSI test 001\n[01:10.00]BSI test 002\n' > disk/Music/Pulse.lrc
 sh "$root/sim/mkimage.sh" disk internal.img 96
 cat > keys <<'KEYS'
 wait 2800
@@ -50,10 +51,14 @@ press PLAY
 wait 1500
 track started
 shot player.bmp
-hold BACK 650
-wait 320
-hold BACK 650
-wait 320
+KEYS
+if [[ ${BSI_USBOUT:-0} == 1 ]]; then
+    # The host owns the modes window. Lyrics and Next should be skipped.
+    printf 'usbout 1\nwait 350\n' >> keys
+else
+    printf 'hold BACK 650\nwait 320\nshot lyrics.bmp\nhold BACK 650\nwait 320\n' >> keys
+fi
+cat >> keys <<'KEYS'
 hold BACK 650
 wait 490
 shot spectrum.bmp
@@ -84,6 +89,12 @@ wait 480
 hold BACK 650
 wait 550
 shot back.bmp
+KEYS
+if [[ ${BSI_USBOUT:-0} == 0 ]]; then
+    # Lyrics and FFT share RAM. Revisit Lyrics after running every PCM view.
+    printf 'hold BACK 650\nwait 400\nshot lyrics2.bmp\n' >> keys
+fi
+cat >> keys <<'KEYS'
 battery 71 0
 hold MENU 650
 wait 350
@@ -120,6 +131,11 @@ press MENU
 wait 600
 shot unlock.bmp
 track end
+KEYS
+if [[ ${BSI_USBOUT:-0} == 1 ]]; then
+    printf 'usbout 0\nwait 350\n' >> keys
+fi
+cat >> keys <<'KEYS'
 press MENU
 wait 400
 press MENU
@@ -141,6 +157,11 @@ wait 450
 quit
 KEYS
 SDL_AUDIODRIVER=dummy timeout 60 "$sim" --headless --script keys internal.img >"$out/run.log" 2>&1
+if [[ ${BSI_USBOUT:-0} == 1 ]]; then
+    grep -q 'USBOUT connected' "$out/run.log"
+    grep -q 'USBOUT disconnected' "$out/run.log"
+    if grep 'USBOUT collision' "$out/run.log"; then exit 1; fi
+fi
 cp *.bmp "$out/"
 mtype -i internal.img@@1M ::/ECHOLOG.TXT > "$out/device.log"
 grep 'track ' "$out/run.log" | tail -6
@@ -227,7 +248,7 @@ grep 'track ' "$out/switch.log"
 grep -q 'track first .* A.flac' "$out/switch.log"
 grep -q 'track second .* B.flac' "$out/switch.log"
 grep -q 'track third .* C.flac' "$out/switch.log"
-python3 - "$out" <<'PY'
+python3 - "$out" "${BSI_USBOUT:-0}" <<'PY'
 from pathlib import Path
 import struct,sys
 def pixels(name):
@@ -264,6 +285,8 @@ def body(name):
     rows = pixels(name)
     return rows[34:125] if len(rows)==170 else rows[40:224]
 assert body('back')==body('player')
+if sys.argv[2] == '0':
+    assert body('lyrics')==body('lyrics2') and body('lyrics')!=body('player')
 assert body('third')==body('third2')
 assert pixels('lock')[25:]==pixels('locked')[25:] and pixels('lock')[:25]!=pixels('locked')[:25]
 assert diff('lock','unlock')>65

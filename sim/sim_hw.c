@@ -422,7 +422,7 @@ void usb_uac_profile(int self_powered, int mobile) { s_mobile = mobile; }
 int usb_uac_streaming(void) { return 0; }
 
 static usb_out_status_t s_uout;
-int usb_out_active(void) { return 0; }
+int usb_out_active(void) { return sim_usbout_active(); }
 int usb_out_poll(void) { return 0; }
 int usb_out_start(int supply, uint32_t budget_ma) { return -1; }
 const usb_out_status_t *usb_out_status(void) { return &s_uout; }
@@ -430,7 +430,7 @@ void usb_out_stop(void) { }
 
 /* The overlay gates (startup/ap_ovl.c) call the real functions by these names (the device's link
  * uses --wrap); the simulator links them straight to the stubs above. */
-int __real_usb_out_active(void) { return 0; }
+int __real_usb_out_active(void) { return sim_usbout_active(); }
 void __real_usb_out_pause(int on) { }
 int __real_usb_out_poll(void) { return 0; }
 void __real_usb_out_release(void) { }

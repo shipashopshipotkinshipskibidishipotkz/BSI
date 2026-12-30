@@ -1,19 +1,19 @@
-# BSI Gothic 1.6.1-dev и Studio 3.3
+# BSI Gothic 1.6.2-dev и Studio 3.4
 
 Тестовая версия для **SNOWSKY Echo Mini 512 МБ**. На модели 8 ГБ эти образы использовать нельзя. На физическом устройстве загрузка, скорость отрисовки, звук, расход энергии и работа с разными картами памяти пока не проверены.
 
-[Скачать прошивку](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.6.1-dev) · [Скачать Studio и темы](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.3.0) · [Управление плеером и блокировка](VISUALS.md)
+[Скачать прошивку](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.6.2-dev) · [Скачать Studio и темы](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.4.0) · [Управление плеером и блокировка](VISUALS.md)
 
 ## Выбор сборки
 
 | Сборка | Размер экрана | Образ |
 | --- | --- | --- |
-| Gothic | 320 × 170 | `MINIV916.IMG` |
-| Gothic Portrait | 170 × 320 | `MINIV917.IMG` |
+| Gothic | 320 × 170 | `MINIV918.IMG` |
+| Gothic Portrait | 170 × 320 | `MINIV919.IMG` |
 
 Ориентацию задаёт прошивка. Для вертикального варианта поверните корпус против часовой стрелки. Кнопки сохраняют свои функции. Внизу расположены пять значков. У списков подписи и значения размещены на разных строках, у плеера обложка находится над названием трека.
 
-Вертикальная сборка использует собственную сетку. Цвета, шрифты, обложки и медиа Gothic сохраняются. Фон и заставка показывают центральный квадрат исходной картинки. Раскладка слоёв 320 × 170 и координаты миниатюры из Studio действуют только в горизонтальной версии. Предпросмотр Studio остаётся горизонтальным.
+В [редакторе обеих ориентаций](STABILITY.md) выберите размер 320 × 170 или 170 × 320, затем откройте «Слои». У каждого варианта свои координаты. Цвета, шрифты, обложки и медиа общие. Фон и заставка в Portrait показывают центральный квадрат исходной картинки.
 
 ### Перед обновлением
 
@@ -27,7 +27,7 @@
 
 В плеере откройте **Settings → Display → Language** и нажмите PLAY. На русской вкладке «Опции» откройте **Экран → Язык**. Для установки через Studio выберите **Экран и USB → Язык меню** и установите шаблон. В файле `BSI/SETTINGS.TXT` настройка называется `language=ru` или `language=en`.
 
-Русский интерфейс охватывает вкладки, настройки, медиатеку, плеер, сообщения и диалоги. В редакторе имени плейлиста сначала идёт русский алфавит, затем латиница. PLAY вводит букву, удержание PLAY меняет регистр, BACK стирает целый символ, MENU сохраняет. Раннее аварийное меню до загрузки настроек, служебные тесты, часть технических обозначений и журнал сохраняют английские строки. Имена файлов, музыка, названия пользовательских тем и метаданные остаются в исходном виде.
+Русский интерфейс охватывает вкладки, настройки, медиатеку, плеер, сообщения и диалоги. В редакторе имени плейлиста сначала идёт русский алфавит, затем латиница. PLAY вводит букву, удержание PLAY меняет регистр, BACK стирает целый символ, MENU сохраняет. Служебные тесты и восстановление поддерживают русский язык. В аварийном меню до загрузки настроек, части технических обозначений и журнале сохраняются английские строки. Имена файлов, музыка, названия пользовательских тем и метаданные остаются в исходном виде.
 
 ## Автоматические плейлисты
 
@@ -40,7 +40,7 @@
 
 На вкладке «Списки» приоритет у microSD с проиндексированной музыкой. Чтобы посмотреть другой накопитель, откройте **Медиа → Источник** и перейдите в **Плейлисты** из медиатеки. Перед первым просмотром дождитесь завершения индексации.
 
-## Studio 3.3 для Windows
+## Studio 3.4 для Windows
 
 ### Текст песни
 
@@ -53,7 +53,7 @@
 | F5 | Перейти к первой метке строки |
 | Ctrl+S | Сохранить LRC |
 
-Кнопки **−0,1 с** и **+0,1 с** сдвигают все метки. Плеер работает с точностью до 0,1 секунды. Один файл содержит до 4095 байт UTF-8, до 192 меток и до восьми меток на строку. Аудио остаётся без изменений. Для `Song.flac` нужен `Song.lrc` в той же папке. В 1.6.1-dev соседний LRC имеет приоритет перед текстом из тегов. Для просмотра на плеере удерживайте BACK на экране воспроизведения.
+Кнопки **−0,1 с** и **+0,1 с** сдвигают все метки. Плеер работает с точностью до 0,1 секунды. Один файл содержит до 4095 байт UTF-8, до 192 меток и до восьми меток на строку. Аудио остаётся без изменений. Для `Song.flac` нужен `Song.lrc` в той же папке. В 1.6.2-dev соседний LRC имеет приоритет перед текстом из тегов. Для просмотра на плеере удерживайте BACK на экране воспроизведения. При активном выходе на наушники USB-C текст и очередь пропускаются.
 
 ### Галерея тем
 
@@ -69,16 +69,16 @@ Studio ищет последнюю запись версии BSI в `ECHOLOG.TXT
 
 ## Сборка и проверки
 
-В Linux или WSL из корня проекта укажите путь к своему заводскому образу 512 МБ. Для тестов распакуйте любой ZIP 1.6.1-dev в `build/gothic-resources`. В этом каталоге должны лежать папки `BSI` и `GILB`. Выполните блок для нужной ориентации.
+В Linux или WSL из корня проекта укажите путь к своему заводскому образу 512 МБ. Для тестов распакуйте любой ZIP 1.6.2-dev в `build/gothic-resources`. В этом каталоге должны лежать папки `BSI` и `GILB`. Выполните блок для нужной ориентации.
 
 ```sh
-make -j8 BOARD=512m REVERSE_LISTS=1 PORTRAIT=0 STOCK_IMG=stock/3.7.0/512M/MINIV370.IMG UPDATE_IMG=MINIV916.IMG sim cfw-img
-bash bsi/test-gothic-next.sh "$PWD/build/sim/rechord_sim" "$PWD/build/bsi161/check0" internal "$PWD/build/gothic-resources"
-bash bsi/test-visuals.sh "$PWD/build/sim/rechord_sim" "$PWD/build/bsi161/visual0" "$PWD/build/gothic-resources"
+make -j8 BOARD=512m REVERSE_LISTS=1 PORTRAIT=0 STOCK_IMG=stock/3.7.0/512M/MINIV370.IMG UPDATE_IMG=MINIV918.IMG sim cfw-img
+bash bsi/test-gothic-next.sh "$PWD/build/sim/rechord_sim" "$PWD/build/bsi162/check0" internal "$PWD/build/gothic-resources"
+bash bsi/test-visuals.sh "$PWD/build/sim/rechord_sim" "$PWD/build/bsi162/visual0" "$PWD/build/gothic-resources"
 
-make -j8 BOARD=512m REVERSE_LISTS=1 PORTRAIT=1 STOCK_IMG=stock/3.7.0/512M/MINIV370.IMG UPDATE_IMG=MINIV917.IMG sim cfw-img
-bash bsi/test-gothic-next.sh "$PWD/build/sim/rechord_sim" "$PWD/build/bsi161/check1" sd "$PWD/build/gothic-resources"
-bash bsi/test-visuals.sh "$PWD/build/sim/rechord_sim" "$PWD/build/bsi161/visual1" "$PWD/build/gothic-resources"
+make -j8 BOARD=512m REVERSE_LISTS=1 PORTRAIT=1 STOCK_IMG=stock/3.7.0/512M/MINIV370.IMG UPDATE_IMG=MINIV919.IMG sim cfw-img
+bash bsi/test-gothic-next.sh "$PWD/build/sim/rechord_sim" "$PWD/build/bsi162/check1" sd "$PWD/build/gothic-resources"
+bash bsi/test-visuals.sh "$PWD/build/sim/rechord_sim" "$PWD/build/bsi162/visual1" "$PWD/build/gothic-resources"
 ```
 
 Сценарии используют временные образы FAT32, бесшумные FLAC и двухканальный тестовый сигнал. Для запуска нужны SDL2, ffmpeg, mtools и средства сборки проекта. Дополнительные проверки выполняют `make host-tests`, `bash bsi/test-library.sh` и `bash bsi/test-queue-library.sh`. В Windows запустите `python bsi/test-studio-next.py` и `./bsi/build-studio.ps1` в среде с зависимостями Studio.

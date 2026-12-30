@@ -11,6 +11,16 @@ from pack_fw1 import Elf32
 
 path = Path(sys.argv[1])
 elf = Elf32(path.read_bytes())
+# A working simulator does not prove that the linked ARM callbacks can
+# coexist with an interrupt handler in the USB host window.
+host, host_size = elf.section('.ovl_usbout')
+stage, stage_size = elf.section('.ovl_stage')
+assert host_size > 0 and stage_size > 0
+assert host == elf.section('.ovl_usbdac')[0]
+assert stage == elf.section('.ovl_layb')[0]
+assert stage + stage_size <= host or host + host_size <= stage
+print(f'USB host {host:#010x}, player {stage:#010x}, independent SRAM windows OK')
+
 for name, pid, product, serial in [
     ('.text', 0x3203, b'BSI', b'000000000001'),
     ('.ovl_dev', 0x3209, b'BSI', b'000000000001'),
@@ -37,7 +47,7 @@ for name, pid, product, serial in [
         raise AssertionError(f'USB descriptor table missing in {name}')
     if pid == 0x3203:
         assert b'BSI     ECHO MINI       0.1 ' in data
-        assert b'BSI 1.6.1-dev\0' in data
+        assert b'BSI 1.6.2-dev\0' in data
     print(f'071b:{pid:04x} {product.decode()} serial {serial.decode()} OK')
 
 header = bytearray(0x1f8)

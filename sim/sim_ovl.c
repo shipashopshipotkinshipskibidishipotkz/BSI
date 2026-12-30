@@ -20,11 +20,28 @@ static const ovl_hdr_t *const k_hdr[OVL_COUNT] = {
 
 static unsigned s_cur;                 /* the modes' window (win 0) */
 static int s_hold;
+static unsigned s_phase;
+static int s_usbout;
+
+/* Only the ownership of the overlay window is emulated. PCM stays on SDL. */
+void sim_usbout(int on)
+{
+    __atomic_store_n(&s_usbout, !!on, __ATOMIC_RELEASE);
+    sim_log("USBOUT %s", on ? "connected" : "disconnected");
+}
+
+int sim_usbout_active(void) { return __atomic_load_n(&s_usbout, __ATOMIC_ACQUIRE); }
 
 const void *ovl_get(unsigned id)
 {
     if (id == OVL_NONE || id >= OVL_COUNT)
         return NULL;
+    if (ovl_desc[id].win == 3)
+        s_phase = id;
+    if (ovl_desc[id].win == 0 && sim_usbout_active() && id != OVL_USBOUT) {
+        sim_log("USBOUT collision with %s", ovl_desc[id].module);
+        return NULL;
+    }
     if (ovl_desc[id].win == 0 && s_cur != id) {
         if (s_hold)
             return NULL;               /* code in the window still runs */
@@ -39,7 +56,7 @@ const void *ovl_if(unsigned id)
 {
     if (id == OVL_NONE || id >= OVL_COUNT)
         return NULL;
-    if (ovl_desc[id].win == 0 && s_cur != id)
+    if ((ovl_desc[id].win == 0 && ovl_current() != id) || (ovl_desc[id].win == 3 && s_phase != id))
         return NULL;
     return k_hdr[id]->api;
 }
@@ -55,6 +72,6 @@ void ovl_run(unsigned id, unsigned n)
     ovl_hold(-1);
 }
 
-unsigned ovl_current(void) { return s_cur; }
+unsigned ovl_current(void) { return sim_usbout_active() ? OVL_USBOUT : s_cur; }
 const char *ovl_why(unsigned id) { return NULL; }
 void ovl_hold(int d) { s_hold += d; }

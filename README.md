@@ -22,18 +22,33 @@
 
 | Что скачать | Полный комплект | Только обновление |
 | --- | --- | --- |
-| [Gothic 1.6.1-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.6.1-dev) · горизонтальная 320 × 170 | [ZIP с оформлением](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/BSI-1.6.1-dev-Gothic-512M.zip) | [MINIV916.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/MINIV916.IMG) |
-| [Gothic Portrait 1.6.1-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.6.1-dev) · вертикальная 170 × 320 | [ZIP с оформлением](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/BSI-1.6.1-dev-Portrait-512M.zip) | [MINIV917.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/MINIV917.IMG) |
-| [BSI Studio 3.3 для Windows](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.3.0) | [BSI-Studio.exe](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.3.0/BSI-Studio.exe) | [Четыре темы](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.3.0/BSI-Themes-RU.zip) |
+| [Gothic 1.6.2-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.6.2-dev) · горизонтальная 320 × 170 | [ZIP с оформлением](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/BSI-1.6.2-dev-Gothic-512M.zip) | [MINIV918.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/MINIV918.IMG) |
+| [Gothic Portrait 1.6.2-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.6.2-dev) · вертикальная 170 × 320 | [ZIP с оформлением](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/BSI-1.6.2-dev-Portrait-512M.zip) | [MINIV919.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/MINIV919.IMG) |
+| [BSI Studio 3.4 для Windows](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.4.0) | [BSI-Studio.exe](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.4.0/BSI-Studio.exe) | [Четыре темы](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.4.0/BSI-Themes-RU.zip) |
 
-**Оба выпуска предварительные.** Прошивка 1.6.1-dev проверена в симуляторе. Загрузка на физическом плеере пока не проверена. [Стабильная версия 1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0) · [Предыдущая 1.4.0-rc2](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.4.0-rc2) · [Все выпуски](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases)
+**Оба выпуска предварительные.** Прошивка 1.6.2-dev проверена в симуляторе. Загрузка на физическом плеере пока не проверена. [Стабильная версия 1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0) · [Предыдущая 1.6.1-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.6.1-dev) · [Все выпуски](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases)
 
-Для первой установки выберите **один ZIP** под нужную ориентацию. Если Gothic уже установлен, достаточно соответствующего IMG. Сохраните настройки, плейлисты и свои темы. Перед установкой [сверьте SHA-256 прошивки](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/SHA256SUMS.txt) и прочитайте [инструкцию](#install). Для [Studio и тем](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.3.0/SHA256SUMS.txt) есть отдельные контрольные суммы.
+Для первой установки выберите **один ZIP** под нужную ориентацию. Если Gothic уже установлен, достаточно соответствующего IMG. Сохраните настройки, плейлисты и свои темы. Перед установкой [сверьте SHA-256 прошивки](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/SHA256SUMS.txt) и прочитайте [инструкцию](#install). Для [Studio и тем](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.4.0/SHA256SUMS.txt) есть отдельные контрольные суммы.
 
 <a id="new"></a>
-## Что нового в Gothic 1.6.1-dev
+## Что нового в Gothic 1.6.2-dev
 
-- **Русский интерфейс.** Переключайте язык в **Settings → Display → Language**. В комплекте для первой установки выбран русский. В редакторе названий плейлистов появился русский алфавит. Журнал и часть служебных экранов остались на английском.
+Обе сборки получили ещё **2 016 байт свободной оперативной памяти**. Размер очереди и разрешение обложек сохранены.
+
+| Свободная RAM | 1.6.1-dev | 1.6.2-dev |
+| --- | ---: | ---: |
+| Gothic | 876 Б | **2 892 Б** |
+| Gothic Portrait | 1 916 Б | **3 932 Б** |
+
+- **Наушники USB-C.** Драйвер и экраны плеера используют разные области памяти. При активном выходе USB-C удержание BACK переключает визуализаторы, полную обложку и обычный плеер. Текст и очередь в этом режиме пропускаются. Блокировка доступна. Проверено в симуляторе с имитацией занятой памяти USB. Звук через реальные наушники ещё предстоит проверить.
+- **Служебные экраны.** Переведены самопроверка, диагностика ЦАП, Hi-Fi, microSD, USB и Bluetooth, запуск программ, обновление и восстановление. Аварийный запуск через VOL− до чтения накопителя остаётся на английском.
+- **Вертикальный макет.** В [Studio 3.4](#studio) можно перемещать элементы на экране 170 × 320. Горизонтальные и вертикальные координаты хранятся отдельно.
+
+[Полный список изменений и установка](bsi/releases/1.6.2-dev.md) · [Результаты проверок и ограничения](bsi/STABILITY.md) · [Изменения в Studio](bsi/releases/studio-3.4.0.md)
+
+## Возможности Gothic
+
+- **Русский интерфейс.** Переключайте язык в **Settings → Display → Language**. В комплекте для первой установки выбран русский. В редакторе названий плейлистов появился русский алфавит. В журнале и аппаратных обозначениях сохраняется английский язык.
 - **Автоматические плейлисты.** Вкладка «Списки» показывает до 50 недавно добавленных треков и до 50 самых популярных за последние 512 прослушиваний. Засчитывается 10 секунд воспроизведения или половина короткого трека.
 - **Вертикальный Gothic.** Для Portrait поверните корпус против часовой стрелки. В списках название и значение занимают отдельные строки. Для смены ориентации требуется другой образ прошивки.
 - **Обложки.** Цвет вкладок и шкал подстраивается под картинку. Выключить эффект можно в разделе **Экран → Цвета обложки**. В полноэкранном режиме подписи и шкала исчезают за 2,4 секунды. Если обложки нет, по умолчанию видна статичная монограмма.
@@ -48,7 +63,7 @@
 | :---: | :---: | :---: |
 | ![Осциллограмма](docs/images/bsi-161/scope.png) | ![Спектр](docs/images/bsi-161/radial.png) | ![Пики каналов](docs/images/bsi-161/meters.png) |
 
-[Галерея из 22 снимков для просмотра в браузере](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/Preview.html) · [Все режимы и кнопки](bsi/VISUALS.md) · [Список изменений и проверки](bsi/releases/1.6.1-dev.md) · [Русский язык и плейлисты](bsi/NEXT.md) · [Mobile DAC](#phone) · [Обложки](#art)
+[Галерея из 22 снимков для просмотра в браузере](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/Preview.html) · [Все режимы и кнопки](bsi/VISUALS.md) · [Список изменений и проверки](bsi/releases/1.6.2-dev.md) · [Русский язык и плейлисты](bsi/NEXT.md) · [Mobile DAC](#phone) · [Обложки](#art)
 
 <details>
 <summary>Проверки предыдущей версии 1.4.0-rc2 и работа с microSD</summary>
@@ -105,9 +120,13 @@
 Чтобы [загрузить в очередь больше 400 песен](bsi/QUEUE.md), после обновления заново выберите трек в All Songs. Удерживайте MENU на песне, чтобы поставить её следующей или в конец очереди. [Диагностика в Studio 3.2](bsi/STUDIO-DIAGNOSTICS.md) показывает, когда плеер терял связь с картой и как восстановилась очередь.
 
 <a id="studio"></a>
-## BSI Studio 3.3 для Windows
+## BSI Studio 3.4 для Windows
 
-[**Скачать EXE**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.3.0/BSI-Studio.exe) · [Темы для импорта](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.3.0/BSI-Themes-RU.zip) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.3.0/SHA256SUMS.txt) · [Изменения](bsi/releases/studio-3.3.0.md) · [Исходный код](bsi/studio.py)
+[**Скачать EXE**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.4.0/BSI-Studio.exe) · [Темы для импорта](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.4.0/BSI-Themes-RU.zip) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.4.0/SHA256SUMS.txt) · [Изменения](bsi/releases/studio-3.4.0.md) · [Исходный код](bsi/studio.py)
+
+**Вертикальный редактор.** Выберите **170 × 320** над предпросмотром, откройте **Слои** и перетащите элемент мышью или введите координаты. Можно сравнить изменения с оригиналом и сохранить PNG в размере экрана. Палитра и медиа общие. Переключатель меняет только предпросмотр. Для применения вертикального макета на плеере нужна [прошивка Portrait 1.6.2-dev](bsi/STABILITY.md).
+
+![Вертикальная раскладка Gothic в Studio 3.4](docs/images/bsi-162/studio-portrait.png)
 
 **Редактор LRC.** Выберите трек, вставьте текст по строкам и запустите воспроизведение клавишей F6. Нажимайте F4 в начале каждой фразы. F5 возвращает к метке строки, Ctrl+S сохраняет файл. На плеере держите одноимённый LRC рядом с треком и удерживайте BACK для просмотра текста.
 
@@ -115,9 +134,9 @@
 
 <img src="docs/images/bsi-161/studio-lyrics.png" width="48%" alt="Редактор времени строк LRC в Studio"> <img src="docs/images/bsi-161/studio-gallery-ru.png" width="48%" alt="Галерея четырёх тем Studio">
 
-**Проверка обновлений.** Studio считывает версию из журнала плеера или принимает её вручную. По нажатию «Проверить» запрашивается список выпусков на GitHub. Чтобы увидеть 1.6.1-dev, включите «Учитывать предварительные выпуски». Скачивание и установка выполняются отдельно.
+**Проверка обновлений.** Studio считывает версию из журнала плеера или принимает её вручную. По нажатию «Проверить» запрашивается список выпусков на GitHub. Чтобы увидеть 1.6.2-dev, включите «Учитывать предварительные выпуски». Скачивание и установка выполняются отдельно.
 
-Программа работает с горизонтальным макетом 320 × 170. В Portrait используются собственные координаты. [Совместимость, горячие клавиши и ограничения](bsi/NEXT.md).
+[Совместимость, горячие клавиши и ограничения](bsi/NEXT.md).
 
 Соберите оформление целиком, сохраните его под своим именем и установите одной кнопкой. Studio работает локально. Можно начать без плеера с одного из трёх шаблонов — «Лунная ночь», «Север» или «Хвоя».
 
@@ -176,7 +195,7 @@
 | Шрифты | Заголовки из TTF или OTF с кириллицей и латиницей, а также GOTHIC.BIN и CJK.BIN. |
 | Экран и USB | Яркость, таймер отключения, переходы, прокрутка, скорость анимаций, порядок альбомов и режим USB при подключении. |
 
-Пункт **Как на плеере** сохраняет текущую настройку устройства. Исключённые из шаблона медиа и шрифты остаются на диске. Предпросмотр показывает пример расположения элементов на 320 × 170. Раздел [Музыка](#art) работает отдельно с копиями треков и кэшем на плеере или microSD. Аудиофайлы в шаблон не входят.
+Пункт **Как на плеере** сохраняет текущую настройку устройства. Исключённые из шаблона медиа и шрифты остаются на диске. Предпросмотр показывает пример расположения элементов на экране плеера. Раздел [Музыка](#art) работает отдельно с копиями треков и кэшем на плеере или microSD. Аудиофайлы в шаблон не входят.
 
 **Пример из симулятора** · Палитра «Вишня», цветной фон и обложка, встроенная в FLAC.
 
@@ -194,7 +213,7 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 .\bsi\build-studio.ps1
 ```
 
-Скрипт собирает `build/studio-3.3/BSI-Studio.exe` и запускает проверку встроенных ресурсов с ключом `--self-test`. Для проверки не нужен подключённый плеер.
+Скрипт собирает `build/studio-3.4/BSI-Studio.exe` и запускает проверку встроенных ресурсов с ключом `--self-test`. Для проверки не нужен подключённый плеер.
 
 </details>
 
@@ -202,21 +221,21 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 
 ![Анимация Стокгольмского собора](docs/images/storkyrkan.gif)
 
-[Скачать HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/HOME.BSM) для плеера или [открыть GIF](docs/images/storkyrkan.gif) в Studio. Сохраните копию своего фона перед заменой.
+[Скачать HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/HOME.BSM) для плеера или [открыть GIF](docs/images/storkyrkan.gif) в Studio. Сохраните копию своего фона перед заменой.
 
 <a id="install"></a>
 ## Установка на 512 МБ
 
 Неудачное обновление может помешать загрузке плеера. Зарядите его, сделайте резервную копию внутренней памяти, сохраните [заводской архив FiiO 4.0.0](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V4.0.0.zip) и прочитайте [инструкцию восстановления](bsi/RECOVERY-RU.md). Выключите плеер и извлеките microSD.
 
-1. **Подготовьте образ.** Для 1.6.1-dev скачайте [SHA256SUMS.txt](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/SHA256SUMS.txt). Если скачали ZIP, проверьте его хеш и распакуйте архив на компьютере. Сверьте хеш выбранного `MINIV916.IMG` или `MINIV917.IMG` перед копированием. Для других версий возьмите файлы и контрольные суммы со страницы соответствующего выпуска. В архиве GitHub Source code готового образа нет.
+1. **Подготовьте образ.** Для 1.6.2-dev скачайте [SHA256SUMS.txt](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/SHA256SUMS.txt). Если скачали ZIP, проверьте его хеш и распакуйте архив на компьютере. Сверьте хеш выбранного `MINIV918.IMG` или `MINIV919.IMG` перед копированием. Для других версий возьмите файлы и контрольные суммы со страницы соответствующего выпуска. В архиве GitHub Source code готового образа нет.
 2. **Скопируйте IMG.** Подключите плеер к компьютеру в режиме **USB disk**. Перенесите старые образы обновления на компьютер. Оставьте в корне внутреннего диска только один файл обновления с исходным именем. Безопасно извлеките диск и отключите кабель.
-3. **Установите прошивку.** Заводская версия может начать обновление автоматически. В BSI откройте **Настройки → Система → Обновить прошивку** или **Settings → System → Firmware update**. Проверьте имя, размер **5120 КиБ** и SHA-256. Нажмите **PLAY** для установки или **BACK**, если данные отличаются. Не выключайте плеер и не нажимайте RST во время записи. В BSI дождитесь **Update done (cleanup 0)** и следуйте подсказке о перезапуске.
+3. **Установите прошивку.** Заводская версия может начать обновление автоматически. В BSI откройте **Настройки → Система → Обновить прошивку** или **Settings → System → Firmware update**. Проверьте имя, размер **5120 КиБ** и SHA-256. Нажмите **PLAY** для установки или **BACK**, если данные отличаются. Не выключайте плеер и не нажимайте RST во время записи. Дождитесь сообщения об успешном завершении обновления и следуйте подсказке о перезапуске.
 4. **Проверьте версию** в **Settings → System → About**. Для возврата стандартного фона в Studio сохраните копию темы, откройте «Главная → GIF или монохром → Пример» и установите шаблон.
 5. **При первой установке Gothic** снова подключите USB disk. Скопируйте папки `BSI/` и `GILB/` из распакованного ZIP выбранной версии в корень внутренней памяти, объединяя их с существующими. Сохраните свой `GILB.TXT`, плейлисты и музыку. После безопасного извлечения применится `GILB/LOOK.TXT`. Если главная не появилась, выберите **Settings → Display → Look → Gothic** и включите **Idle screen**.
 6. Проверьте воспроизведение и USB. Перед возвратом microSD выключите плеер.
 
-Для сверки SHA-256 в PowerShell запустите `Get-FileHash .\MINIV916.IMG -Algorithm SHA256`. Для другой версии или ZIP подставьте имя своего файла.
+Для сверки SHA-256 в PowerShell запустите `Get-FileHash .\MINIV918.IMG -Algorithm SHA256`. Для другой версии или ZIP подставьте имя своего файла.
 
 <a id="recovery"></a>
 ## Возврат на заводскую прошивку
@@ -253,7 +272,7 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 ### Как получить обложки 112 × 112
 
 1. Установите BSI 1.3.2-dev или новее на **Echo Mini 512 МБ**. В разделе **Плеер** проверьте, что обложку не заменяет принудительно выбранное фото или GIF.
-2. Подключите плеер в режиме **USB disk**. В Studio 3.3 откройте **Музыка → Найти треки на плеере**. Для карты памяти выберите **Папка** или перетащите папку с треками в окно.
+2. Подключите плеер в режиме **USB disk**. В Studio 3.4 откройте **Музыка → Найти треки на плеере**. Для карты памяти выберите **Папка** или перетащите папку с треками в окно.
 3. Оставьте **Высокое · 112 × 112**. Нажмите **Подготовить на плеере** и подтвердите запись либо **На microSD или в папку** и укажите корень карты. Studio использует обложки из сохранённых тегов всего списка. Подготовка кэша не меняет музыку.
 4. Дождитесь отчёта, безопасно извлеките накопитель и заново откройте трек. Для совместимости с прежними версиями на microSD можно подготовить **56 × 56**. На новой прошивке существующая версия 112 × 112 сохраняет приоритет.
 
@@ -281,11 +300,13 @@ Get-ChildItem bsi/test-studio*.py | ForEach-Object { python $_.FullName }
 <a id="english"></a>
 ## English
 
-[**Gothic 1.6.1-dev**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.6.1-dev) · [Landscape ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/BSI-1.6.1-dev-Gothic-512M.zip) · [Portrait ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/BSI-1.6.1-dev-Portrait-512M.zip) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/SHA256SUMS.txt) · [Studio 3.3](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.3.0)
+[**Gothic 1.6.2-dev**](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.6.2-dev) · [Landscape ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/BSI-1.6.2-dev-Gothic-512M.zip) · [Portrait ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/BSI-1.6.2-dev-Portrait-512M.zip) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/SHA256SUMS.txt) · [Studio 3.4](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.4.0)
 
-**Development builds, tested in simulation only.** Use `MINIV916.IMG` for landscape or `MINIV917.IMG` for portrait. Leave only one update image at the root of internal storage. On first installation merge the supplied `BSI/` and `GILB/` folders after updating. Keep your own settings when upgrading. The supplied settings enable Russian. To select English, open **Опции → Экран → Язык** and press PLAY.
+**Development builds, tested in simulation only.** Use `MINIV918.IMG` for landscape or `MINIV919.IMG` for portrait. Leave only one update image at the root of internal storage. On first installation merge the supplied `BSI/` and `GILB/` folders after updating. Keep your own settings when upgrading. The supplied settings enable Russian. To select English, open **Опции → Экран → Язык** and press PLAY.
 
-Two automatic playlists, cover-based colours, a full-screen cover, a waveform, a radial spectrum, stereo peak meters and a lock screen are available in both orientations. Hold MENU in Player for shortcuts or hold BACK to cycle through views. [Firmware changes, controls and limitations](bsi/releases/1.6.1-dev.md#english) · [Local theme gallery, LRC editor and firmware checks](bsi/releases/studio-3.3.0.md#english)
+**New in 1.6.2-dev** · Both builds have 2,016 more bytes of free RAM. Service screens now support Russian. The player and USB-C output driver use separate memory regions. Visualizers, full-screen artwork and key lock were tested with simulated USB memory use. Lyrics and Up Next are skipped while USB-C headphone output is active. Physical audio and battery life still need testing. Studio 3.4 edits both layouts independently.
+
+Two automatic playlists, cover-based colours, a full-screen cover, a waveform, a radial spectrum, stereo peak meters and a lock screen are available in both orientations. Hold MENU in Player for shortcuts or hold BACK to cycle through views. [Firmware changes, controls and limitations](bsi/releases/1.6.2-dev.md#english) · [Studio 3.4 portrait editor and template compatibility](bsi/releases/studio-3.4.0.md#english)
 
 **BSI Gothic is an unofficial GILB fork for the 512 MB Echo Mini only.** Check your model, charge the player, back up internal storage and remove the microSD while powered off. Custom firmware can prevent booting.
 
@@ -294,7 +315,7 @@ One 512 MB player updated from RC1 to RC2, restored all 571 songs in Shuffle, st
 - **[1.4.0-rc2](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.4.0-rc2)** saves the queue and position before USB DAC or Mobile DAC stops playback. Press PLAY after leaving DAC to resume seekable files. Previous at the start of the queue now shows “Beginning of the queue” and keeps the original playback or pause state. [Queue controls and limitations](bsi/QUEUE.md#english) · [Full ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc2/BSI-1.4.0-rc2-512M.zip) · [Update image](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc2/MINIV911.IMG) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.4.0-rc2/SHA256SUMS.txt)
 - **[Release 1.1.0](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.1.0)** includes `MINIV902.IMG`, Gothic assets and folder-based covers. Follow the [English installation guide](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/blob/v1.1.0/README.md#english).
 - **[1.3.3-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.3-dev)** fixes false microSD disconnects during track changes and keeps the queue when the same card recovers in read-only mode. [Full ZIP](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/BSI-1.3.3-dev-512M.zip) for first install, [MINIV909.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/MINIV909.IMG) for existing Gothic setups. Verify [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/SHA256SUMS.txt). Keep only one update image at the internal drive root. Safely eject, update via Settings → System → Firmware update and leave power on until complete. After first install merge `BSI/` and `GILB/` from the ZIP into internal storage.
-- **[Studio 3.3 for Windows](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.3.0/BSI-Studio.exe)** — Connect a BSI player in USB disk mode for automatic detection. Create a portable .bsitpl template, drag layers, trim animations, edit fonts and apply it with local backup and restore. The Player can prioritize GIFs, show them only when artwork is missing, or hide them entirely since 1.3.1-dev. Import original photos for full-color 320 × 170 Home and splash images or a 92 × 92 custom Player picture. Color splash and Player stills require 1.3.2-dev or later. The interface is in Russian.
+- **[Studio 3.4 for Windows](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.4.0/BSI-Studio.exe)** — Connect a BSI player in USB disk mode for automatic detection. Create a portable .bsitpl template, drag layers, trim animations, edit fonts and apply it with local backup and restore. The Player can prioritize GIFs, show them only when artwork is missing, or hide them entirely since 1.3.1-dev. Import original photos for full-color 320 × 170 Home and splash images or a 92 × 92 custom Player picture. Color splash and Player stills require 1.3.2-dev or later. The interface is in Russian.
 - **Mobile DAC** — Disable USB-C earphones. Choose Settings → USB → On cable connect → Ask or Mobile DAC. Unlock your phone and connect a USB data cable. Select Mobile DAC and press PLAY. If the prompt is missing, start Mobile DAC before connecting. Host-selected UAC2 stereo PCM up to 32-bit/96 kHz at Full Speed or 32-bit/192 kHz at High Speed. BACK exits.
 - **Artwork** — Enable Embedded art for MP3, FLAC, M4A, WAV and AIFF. The editor can save a new track copy with a 560 × 560 JPEG without re-encoding audio. Use Music to build 112 × 112 `GILB/ART2` records on internal storage or microSD (31 KiB each). The compatible 56 × 56 `GILB/ART1` option is available for older firmware on microSD. Large images and distant tags can exceed the decode budget. Folder RGB covers remain available.
 - **Recovery** — Keep the [official 4.0.0 archive](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V4.0.0.zip). A working BSI installation can update back to the original 512 MB `MINIV400.IMG`. If it fails to boot, decline formatting and read [emergency recovery](docs/DEBRICK-LINUX.md).
@@ -311,8 +332,9 @@ See the [source-level overview](#architecture), [queue internals](bsi/QUEUE.md#e
 Linux или WSL, GNU Make, Arm GNU Toolchain 13.2, Python 3, Pillow, FFmpeg и GCC. Для симулятора также нужны SDL2, rsync, dosfstools и mtools. Используйте чистую копию ветки и собственный заводской образ.
 
 ```bash
-make -j8 sim cfw-img BOARD=512m REVERSE_LISTS=1 PORTRAIT=0 UPDATE_IMG=MINIV916.IMG STOCK_IMG="/path/to/MINIV370.IMG"
+make -j8 sim cfw-img BOARD=512m REVERSE_LISTS=1 PORTRAIT=0 UPDATE_IMG=MINIV918.IMG STOCK_IMG="/path/to/MINIV370.IMG"
 python3 bsi/check-usb.py build/cfw/rechord_ap.elf
+python3 bsi/test-catalog.py build/MINIV918.IMG
 python3 bsi/test-art.py
 python3 bsi/bench-art.py
 python3 bsi/test-tracks.py  # requires Mutagen
@@ -320,10 +342,10 @@ bash bsi/test-sd-queue.sh
 bash bsi/test-library.sh
 bash bsi/test-queue-save.sh
 bash bsi/test-queue-audio.sh
-sha256sum build/MINIV916.IMG
+sha256sum build/MINIV918.IMG
 ```
 
-Для Portrait используйте `PORTRAIT=1 UPDATE_IMG=MINIV917.IMG`. [Проверка обеих ориентаций](bsi/NEXT.md) · [Сценарий проверки визуализаторов](bsi/VISUALS.md).
+Для Portrait используйте `PORTRAIT=1 UPDATE_IMG=MINIV919.IMG`. [Проверка обеих ориентаций](bsi/NEXT.md) · [Сценарий проверки визуализаторов](bsi/VISUALS.md).
 
 Для проверки очереди с 571 треком соберите симулятор командой `make -j8 sim BOARD=512m REVERSE_LISTS=1` и после подготовки ресурсов Gothic запустите `bash bsi/test-queue-library.sh`. Для проверки границ очереди и сохранения позиции при входе в режим ЦАП запустите `bash bsi/test-dac-queue.sh`.
 

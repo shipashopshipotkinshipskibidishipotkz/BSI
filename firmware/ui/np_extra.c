@@ -22,7 +22,7 @@
 #include "drivers/panel_io.h"
 #include "drivers/text.h"
 #include "services/fs.h"
-#include "services/lyrics.h"
+#include "player_work.h"
 #include "services/config.h"
 #include "services/queue.h"
 #include "ui/frame.h"
@@ -36,10 +36,10 @@
 #define BAND_Y (BSI_PORTRAIT ? 270 : 138)                     /* ui/screens.c: the band starts here */
 #define NEXT_ROWS 6
 
-static lyrics_t s_ly;
+player_work_t g_player_work;
+#define s_ly g_player_work.lyrics
 static fs_file_t *s_splash;            /* the picture, open while the splash is flushed */
 static struct {
-    uint32_t clus;                     /* the track s_ly is for (its first cluster; 0: none yet) */
     uint32_t nkey;                     /* the queue state s_next is for */
     uint8_t nn;
     int16_t line;                      /* the lyrics line drawn last */
@@ -119,12 +119,12 @@ static void lyrics_load(void)
     int kind;
 
     audio_status(&st);
-    if (!st.seq || st.track.ref.clus == X.clus)
+    if (st.seq && st.seq == g_player_work.lyrics_seq)
         return;
-    X.clus = st.track.ref.clus;
+    g_player_work.lyrics_seq = st.seq;
     s_ly.n = 0;
     s_ly.synced = 0;
-    if (fs_ref_name(&st.track.ref, name, sizeof name) != 0)
+    if (!st.seq || fs_ref_name(&st.track.ref, name, sizeof name) != 0)
         return;
     n = lrc_file(&st.track.ref, name);
     kind = kind_of(name);
@@ -162,7 +162,7 @@ static void title_of(const char *name, char *out, int cap)
 static void next_load(void)
 {
     int cur = queue_pos(), cnt = queue_count(), mode = queue_mode();
-    uint32_t key = (uint32_t)cur * 2654435761u ^ (uint32_t)cnt << 16 ^ (uint32_t)mode << 28 ^ X.clus;
+    uint32_t key = (uint32_t)cur * 2654435761u ^ (uint32_t)cnt << 16 ^ (uint32_t)mode << 28 ^ g_np.seq;
     char name[FS_NAME_MAX];
 
     if (key == X.nkey && X.nkey)
@@ -240,7 +240,7 @@ void npx_draw(int v)
 {
     lay_ctx_t x = { view_words, 0, 0, 0, NO_ICON, 0, T->text, BAND_Y - 1 };
 
-    lyrics_load();                     /* (X.clus: the track, for the queue's key too) */
+    lyrics_load();
     if (v == NPV_LYRICS)
         s_k = X.line = (int16_t)line_at((uint32_t)player_get_position_ms(), g_np.dur * 1000u);
     else if (v == NPV_NEXT)
@@ -254,7 +254,8 @@ void npx_draw(int v)
 void npx_tick(void)
 {
     if (g_np.seq && g_np.seq != 0xFFFFFFFFu &&    /* (nothing playing, or starting: nothing drawn) */
-        line_at((uint32_t)player_get_position_ms(), g_np.dur * 1000u) != X.line)
+        (g_player_work.lyrics_seq != g_np.seq ||
+         line_at((uint32_t)player_get_position_ms(), g_np.dur * 1000u) != X.line))
         ui_invalidate(0, BODY_Y, DISPLAY_W - 1, BAND_Y - 1);
 }
 

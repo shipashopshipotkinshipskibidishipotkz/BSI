@@ -92,7 +92,7 @@ AP_SERVICE_SRCS := \
   firmware/services/prg_cdc.c \
   firmware/services/prg_sound.c \
   firmware/services/gilb_move.c \
-  firmware/ui/layout.c \
+  firmware/ui/layout.c firmware/ui/layout_player.c \
   firmware/ui/layout_text.c \
   firmware/ui/retro_tags.c \
   firmware/services/screenshot.c \

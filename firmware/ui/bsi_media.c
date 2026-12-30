@@ -9,6 +9,7 @@
 #include "drivers/clock.h"
 #include "drivers/display.h"
 #include "services/fs.h"
+#include "services/ovl.h"
 #include "services/config.h"
 
 enum { MEDIA_HEADER = 8, MAX_FRAMES = 120, PANEL_PITCH = PANEL_WIDTH / 4 };
@@ -24,7 +25,7 @@ static int8_t previous = -1;
 bsi_style_t g_bsi_style;
 
 /* BST1 + little-endian X, Y, flags. Read only on mount, never on a frame tick. */
-static void scan_style(void)
+OVL_TEXT(viz) static void scan_style(void)
 {
     fs_file_t *f = fs_open_read("/Internal/BSI/STYLE.BIN");
     g_bsi_style = (bsi_style_t){ 58, 112, 0 };
@@ -47,7 +48,7 @@ static unsigned frame_bytes(int slot)
     return format[slot] == 2 ? size * 16 : format[slot] ? size * 4 : size;
 }
 
-void bsi_media_scan(void)
+OVL_TEXT(viz) void bsi_media_read(void)
 {
     scan_style();
     failed = 0;

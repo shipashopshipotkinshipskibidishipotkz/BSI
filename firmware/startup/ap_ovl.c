@@ -10,6 +10,7 @@
  *           panel_te_probe), SD card test (services/sd_selftest.c) -- startup/ap_ui.c
  *   npx     Now Playing's Lyrics and Up Next views (ui/np_extra.c) and the lyrics reader
  *           (services/lyrics.c): only while one of those views is on screen
+ *   stage   player layout, PCM views, key lock, full cover and Gothic tabs in the phase window
  *   fsw     the file-system writer's cold half (services/fs_write_ext.c: exFAT writes, long names,
  *           mkdir, rename), in its own window (OVL_FS): loaded at its first use, never evicted
  *
@@ -76,7 +77,7 @@ const ovl_desc_t ovl_desc[OVL_COUNT] = {
     [OVL_VIZ]    = { "ov_viz", "Spectrum", NULL, 0 },
     [OVL_LAY]    = { "ov_lay", "Layout", NULL, 0 },
     [OVL_LAYB]   = { "ov_layb", "Layout", NULL, 3 },
-    [OVL_STAGE]  = { "ov_stage", "Player", NULL, 0 },
+    [OVL_STAGE]  = { "ov_stage", "Player", NULL, 3 },
     [OVL_QSAVE]  = { "ov_qsave", "Queue", NULL, 3 },
     [OVL_ART]    = { "ov_art", "Artwork", NULL, 3 },
     [OVL_PRG]    = { "ov_prg", "Programs", NULL, 3 },
@@ -91,10 +92,13 @@ static void refused(unsigned id)
 {
     const char *why = ovl_why(id);
 
-    nav_toast(ICON_WARN, TOAST_WARN, "%s: %s", ovl_desc[id].what, why ? why : "unavailable");
+    if (g_cfg.russian)
+        nav_toast(ICON_WARN, TOAST_WARN, "%s", why && *why == 'b' ? ui_words.busy_module : ui_words.no_module);
+    else
+        nav_toast(ICON_WARN, TOAST_WARN, "%s: %s", ovl_desc[id].what, why ? why : "unavailable");
 }
 
-/* The tab transition can enter Player while executing from layb in this
+/* The tab transition can enter Player while executing from stage in this
  * same window. Consume the pending reference only after nav_tick returns. */
 typedef struct {
     int (*load)(const fs_ref_t *track);
@@ -599,12 +603,18 @@ static const queue_api_t k_qsave OVL_API(qsave) = {
 };
 OVL_HEADER(qsave, OVL_QSAVE, &k_qsave);
 
-typedef struct { void (*draw)(int); void (*tick)(int); } stage_api_t;
-static const stage_api_t k_stage OVL_API(stage) = { stage_draw, stage_tick };
+typedef struct {
+    void (*draw)(int);
+    void (*tick)(int);
+    int (*tabs)(int, int);
+    int (*np)(int);
+} stage_api_t;
+static const stage_api_t k_stage OVL_API(stage) = { stage_draw, stage_tick, gothic_tabs, lay_np };
 OVL_HEADER(stage, OVL_STAGE, &k_stage);
 
-void nav_grid_draw(void), idle_draw(void);
+void nav_grid_draw(void), idle_draw(void), bsi_media_read(void);
 typedef struct {
+    void (*media)(void);
     void (*grid)(void);
     int (*theme_scan)(char (*names)[THEME_NAME_MAX], int max);    /* theme/theme_store.c */
     int (*theme_load)(int i, const char *name, theme_t *out);
@@ -616,7 +626,7 @@ typedef struct {
 } viz_api_t;
 int gilb_move(int vol), cpuclk_log_selftest(void);
 void sd_selftest(void);
-static const viz_api_t k_viz OVL_API(viz) = { nav_grid_draw, theme_store_scan, theme_store_load,
+static const viz_api_t k_viz OVL_API(viz) = { bsi_media_read, nav_grid_draw, theme_store_scan, theme_store_load,
                                               gilb_move, cpuclk_log_selftest,
                                               sd_selftest, npx_clock, idle_draw };
 
@@ -670,23 +680,38 @@ OVL_HEADER(viz, OVL_VIZ, &k_viz);
 /* ---- lay: layouts (ui/layout.c, docs/LAYOUTS.md), in the modes' window ---------------------------- */
 
 typedef struct {
-    int (*np)(int band);
+    unsigned (*year)(void);
     int (*scan)(char (*names)[LAY_NAME], int max);
     int (*load)(void);
     int (*cfg)(void);                    /* services/config.c config_load */
     int (*screen)(int id);
     int (*look)(void);                   /* services/config.c config_look_file (GILB/LOOK.TXT) */
 } lay_api_t;
-static const lay_api_t k_lay OVL_API(lay) = { lay_np, lay_scan, lay_load, config_load, lay_screen, config_look_file };
+unsigned retro_year(void);
+static const lay_api_t k_lay OVL_API(lay) = { retro_year, lay_scan, lay_load, config_load, lay_screen, config_look_file };
 OVL_HEADER(lay, OVL_LAY, &k_lay);
 
-/* Now Playing's cover view from its layout; 0 when the overlay cannot be had (Modern's hand-made one
- * is drawn then, as Retro's was). */
-static int npx_ok(void);
+/* Only while mounting Internal, before playback or after USB disk mode. */
+void bsi_media_scan(void)
+{
+    if (npx_ok())
+        GATE_V(ovl_get, OVL_VIZ, viz_api_t, media());
+}
 
 int ap_lay_np(int band)
 {
-    return npx_ok() ? GATE(ovl_get, OVL_LAY, lay_api_t, 0, np(band)) : 0;
+    if ((g_lay_key < 0 || !g_lay_n) && !ap_lay_load())
+        return 0;
+    /* Like the tab renderer, this runs in the phase window. Holding the
+     * modes window here would prevent a custom year field from loading
+     * the tag reader. ap_layout_year keeps USB host ownership intact. */
+    const stage_api_t *a = ovl_get(OVL_STAGE);
+    return a ? a->np(band) : 0;
+}
+
+unsigned ap_layout_year(void)
+{
+    return npx_ok() ? GATE(ovl_get, OVL_LAY, lay_api_t, 0, year()) : 0;
 }
 
 /* The Look's layout parsed (ui/nav.c, before a list: the lists are drawn from it by main memory's code).
@@ -696,7 +721,7 @@ int ap_lay_load(void)
     return npx_ok() ? GATE(ovl_get, OVL_LAY, lay_api_t, 0, load()) : 0;
 }
 
-/* layb: built-in layouts, tabs and infrequently visited screens. These
+/* layb: built-in layouts and infrequently visited screens. These
  * synchronous handlers share the tabs' phase window so they cannot evict
  * USB-C audio in the mode window. Only copied row data survives the call. */
 extern const char k_lay_modern[];
@@ -706,7 +731,6 @@ void bt_row(int i, row_t *r), bt_act(int a, int i);
 #endif
 typedef struct {
     const char *modern;
-    int (*tabs)(int operation, int tab);
     int (*format)(char *text, unsigned long cap);
     void (*diag)(int i, row_t *r);
     void (*battery)(int i, row_t *r);
@@ -714,7 +738,7 @@ typedef struct {
     void (*bt_act)(int a, int i);
 } layb_api_t;
 static const layb_api_t k_layb OVL_API(layb) = {
-    k_lay_modern, gothic_tabs, config_format, diag_row, batt_row,
+    k_lay_modern, config_format, diag_row, batt_row,
 #ifndef RECHORD_SIM
     bt_row, bt_act,
 #endif
@@ -776,7 +800,7 @@ static void open_tab(int tab)
 
 void ap_gothic_tabs(int operation, int tab)
 {
-    const layb_api_t *a = ovl_get(OVL_LAYB);
+    const stage_api_t *a = ovl_get(OVL_STAGE);
 
     if (a) {
         int requested = a->tabs(operation, tab);
@@ -835,13 +859,15 @@ static uint8_t s_npv;                /* Now Playing's view (NPV_*): kept across 
 
 void ap_npx_next(void)
 {
-    ap_npx_set((s_npv + 1) % NPV_COUNT);
+    /* Lyrics and Up Next need the modes window. Leave active USB audio there. */
+    int next = (s_npv + 1) % NPV_COUNT;
+    ap_npx_set(next && next < NPV_SPECTRUM && !npx_ok() ? NPV_SPECTRUM : next);
 }
 
 void ap_npx_set(int view)
 {
     s_npv = (uint8_t)view;
-    if (s_npv && !npx_ok()) {
+    if (s_npv && s_npv < NPV_SPECTRUM && !npx_ok()) {
         refused(OVL_NPX);            /* "Lyrics: unavailable" (USB-C earphones, or why in the log) */
         s_npv = NPV_COVER;
     }
@@ -851,31 +877,31 @@ void ap_npx_set(int view)
 int ap_stage_special(int locked)
 {
     int view = locked ? NPV_LOCK : s_npv;
-    if (view < NPV_FULL || !npx_ok())
+    if (view < NPV_FULL)
         return 0;
     GATE_V(ovl_get, OVL_STAGE, stage_api_t, draw(view));
-    return ovl_current() == OVL_STAGE;
+    return ovl_if(OVL_STAGE) != NULL;
 }
 
 int ap_npx_view(void)                   /* a view is on, and can be had (ui/screens.c np_draw) */
 {
-    return npx_ok() ? s_npv : 0;
+    return s_npv >= NPV_SPECTRUM || npx_ok() ? s_npv : 0;
 }
 
 int ap_npx_draw(void)
 {
     const npx_api_t *a;
 
-    if (!s_npv || s_npv >= NPV_FULL || !npx_ok())
+    if (!ap_npx_view() || s_npv >= NPV_FULL)
         return 0;
-    {                                    /* (the view's layout first: lay shares the window with npx, stage) */
+    {                                    /* (parse first: lay shares the window with npx, and built-ins with stage) */
         int n;
 
         lay_screen_els(s_npv == NPV_LYRICS ? LS_LYRICS : s_npv == NPV_NEXT ? LS_NEXT : LS_SPECTRUM, &n);
     }
     if (s_npv >= NPV_SPECTRUM) {
         GATE_V(ovl_get, OVL_STAGE, stage_api_t, draw(s_npv));
-        return ovl_current() == OVL_STAGE;
+        return ovl_if(OVL_STAGE) != NULL;
     }
     if (!(a = ovl_get(OVL_NPX)))
         return 0;
@@ -932,6 +958,11 @@ void ap_npx_tick(void)
 {
     if (s_npv == NPV_LYRICS)
         GATE_V(ovl_if, OVL_NPX, npx_api_t, tick());
-    else if (s_npv >= NPV_SPECTRUM)
-        GATE_V(ovl_if, OVL_STAGE, stage_api_t, tick(s_npv));
+    else if (s_npv >= NPV_SPECTRUM) {
+        const stage_api_t *a = ovl_if(OVL_STAGE);
+        if (a)
+            a->tick(s_npv);
+        else if (!ovl_why(OVL_STAGE))
+            ui_invalidate_all();       /* artwork or queue paging displaced the last frame */
+    }
 }

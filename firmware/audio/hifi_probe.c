@@ -19,6 +19,9 @@
 #include "audio/audio_shared.h"
 #include "drivers/clock.h"
 #include "drivers/display.h"
+#include "drivers/text.h"
+#include "services/config.h"
+#include "ui/words.h"
 #include "player.h"
 #include "services/log.h"
 #include "services/watchdog.h"
@@ -27,9 +30,14 @@
 
 static void row(int r, const char *s)
 {
-    display_fill_rect(0, 8 + r * 14, DISPLAY_W - 1, 8 + r * 14 + 13, 0x0000);
-    display_draw_text(8, 8 + r * 14, s, 0xFFFF, 0x0000);
-    display_flush_rows(8 + r * 14, 8 + r * 14 + 13);
+    int y = 8 + r * 30;
+    text_line_t lines[2];
+    int n = text_wrap(&font_b13, s, -1, DISPLAY_W - 12, 2, lines);
+    display_fill_rect(0, y, DISPLAY_W - 1, y + 29, 0x0000);
+    for (int i = 0; i < n; i++)
+        display_text(&font_b13, 6, y, DISPLAY_W - 1, y+29, 6, y+11+15*i,
+                     s+lines[i].off, lines[i].len, 0xffff);
+    display_flush_rows(y, y + 29);
 }
 
 static void drain_b_msg(void)
@@ -80,8 +88,8 @@ void hifi_probe_test(void)
 
     player_stop();
     display_fill_rect(0, 0, DISPLAY_W - 1, DISPLAY_H - 1, 0x0000);
-    row(0, "HIFI probe (test)");
-    row(1, "FFT, MAC, FLAC, core B timing");
+    row(0, ui_words.hifi_probe_test);
+    row(1, (g_cfg.russian ? "FFT, MAC, FLAC · ядро B" : "FFT, MAC, FLAC, core B timing"));
     log_printf("hfp: start (4 passes: the probe at B / 1, timing at / 2, / 4, / 8)");
     for (pass = 0; pass < 4 && !why; pass++) {
         uint32_t t0, t_tick, ticks, shown = 0;
@@ -89,10 +97,10 @@ void hifi_probe_test(void)
 
         if (r != 0) {
             log_printf("hfp: pass %u: no fresh core B at / %u (%d)", pass, 1u << pass, r);
-            why = "core B did not start";
+            why = (g_cfg.russian ? "Ядро B не запустилось" : "core B did not start");
             break;
         }
-        snprintf(buf, sizeof buf, "pass %u of 4: core B at %u MHz", pass + 1, (unsigned)(AS->b_hz / 1000000u));
+        snprintf(buf, sizeof buf, (g_cfg.russian ? "Проход %u/4 · ядро B · %u МГц" : "pass %u of 4: core B at %u MHz"), pass + 1, (unsigned)(AS->b_hz / 1000000u));
         row(2, buf);
         AS->probe_state = AS_PROBE_NONE;
         AS->probe_step = 0;
@@ -108,23 +116,23 @@ void hifi_probe_test(void)
 
             drain_b_msg();
             if (AS->state == AS_B_FAULT) {
-                why = "faulted";
+                why = (g_cfg.russian ? "Сбой ядра" : "faulted");
                 break;
             }
             if (AS->ticks != ticks) {
                 ticks = AS->ticks;
                 t_tick = now;
             } else if (now - t_tick > 1000u) {
-                why = "stopped (no heartbeat)";
+                why = (g_cfg.russian ? "Нет ответа ядра" : "stopped (no heartbeat)");
                 break;
             }
             if (now - t0 > PASS_MS) {
-                why = "took over 20 s";
+                why = (g_cfg.russian ? "Превышено 20 с" : "took over 20 s");
                 break;
             }
             if (now - shown >= 500u) {
                 shown = now;
-                snprintf(buf, sizeof buf, "step %05x", (unsigned)AS->probe_step);
+                snprintf(buf, sizeof buf, (g_cfg.russian ? "Шаг %05x" : "step %05x"), (unsigned)AS->probe_step);
                 row(3, buf);
             }
             watchdog_feed();
@@ -142,7 +150,7 @@ void hifi_probe_test(void)
             log_printf("hfp: pass %u: core B answered %u (%s)", pass, (unsigned)AS->probe_state,
                        AS->probe_state == AS_PROBE_NOIMAGE ? "no probe in its image" :
                        AS->probe_state == AS_PROBE_NOMEM ? "no memory" : "?");
-            why = "did not run it";
+            why = (g_cfg.russian ? "Тест не запущен" : "did not run it");
             break;
         }
     }
@@ -150,8 +158,8 @@ void hifi_probe_test(void)
         log_printf("hfp: no fresh core B after the probe");
     log_printf("hfp: %s, %u lines", why ? "stopped" : "done", (unsigned)lines);
     log_flush("hfp");
-    row(3, why ? why : "done");
-    snprintf(buf, sizeof buf, "%u lines in ECHOLOG.TXT", (unsigned)lines);
+    row(3, why ? why : (g_cfg.russian ? "Готово" : "done"));
+    snprintf(buf, sizeof buf, (g_cfg.russian ? "Строк в ECHOLOG.TXT · %u" : "%u lines in ECHOLOG.TXT"), (unsigned)lines);
     row(4, buf);
     for (uint32_t t0 = time_ms(); time_ms() - t0 < 2000u; cpu_wait_tick())
         watchdog_feed();

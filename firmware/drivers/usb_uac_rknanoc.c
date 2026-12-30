@@ -121,10 +121,11 @@ static struct {
 } s;
 
 static int s_self_powered, s_mobile;  /* session options survive the controller reset */
-static uint8_t s_buf[256];            /* EP0 replies built at run time */
-static uint8_t s_cfg[320];
+#include "usb_audio_buffers.h"
+#define s_buf g_usb_audio_buffers.device.reply
+#define s_cfg g_usb_audio_buffers.device.cfg
 static uint32_t s_cfg_len, s_cfg_hid;   /* (the HID descriptor's offset in it) */
-static uint32_t s_pkt[1024 / 4];      /* one isochronous packet, as it left the FIFO */
+#define s_pkt g_usb_audio_buffers.device.packet      /* one isochronous packet, as it left the FIFO */
 
 static const uint8_t k_dev[18] = {
     18, 1, 0x00, 0x02, 0xEF, 0x02, 0x01, 64,   /* USB 2.0, IAD class triple */

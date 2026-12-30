@@ -25,6 +25,8 @@
 #include "drivers/font.h"
 #include "drivers/panel_io.h"
 #include "drivers/text.h"
+#include "services/config.h"
+#include "ui/words.h"
 #include "drivers/usb_msc.h"
 #include "drivers/usb_out.h"
 #include "audio/audio.h"
@@ -52,7 +54,7 @@ void prg_sound_close(void);
 void prg_sound_restart(void);
 
 #define MAX_APPS 16
-#define ROW_H    14
+#define ROW_H (BSI_PORTRAIT ? 26 : 14)
 
 _Static_assert(sizeof(gilb_app_hdr_t) == 64, "the header is 64 bytes");
 
@@ -289,17 +291,23 @@ static const gilb_api_t k_api = {
 
 static void text(int row, const char *s, uint16_t fg, uint16_t bg)
 {
-    display_draw_text(8, 8 + row * ROW_H, s, fg, bg);
+    int y = 2 + row * ROW_H;
+    text_line_t lines[2];
+    int n = text_wrap(&font_b13, s, -1, DISPLAY_W - 12, BSI_PORTRAIT ? 2 : 1, lines);
+    (void)bg;
+    for (int i = 0; i < n; i++, y += 13)
+        display_text(&font_b13, 6, y, DISPLAY_W - 1, y + 13, 6, y + 11,
+                     s + lines[i].off, lines[i].len, fg);
 }
 
 static void message(const char *l1, const char *l2)
 {
     display_clear(0x0000);
-    text(0, "Programs", 0xFFFF, 0x0000);
+    text(0, ui_words.programs, 0xFFFF, 0x0000);
     text(2, l1, 0xFFFF, 0x0000);
     if (l2)
         text(3, l2, 0xC618, 0x0000);
-    text(10, "Any key: back", 0x8410, 0x0000);
+    text(10, (g_cfg.russian ? "Любая кнопка — назад" : "Any key: back"), 0x8410, 0x0000);
     display_flush_rows(0, DISPLAY_H - 1);
 }
 
@@ -379,17 +387,17 @@ static void titles(void)
 static void draw_list(int sel, int top)
 {
     display_clear(0x0000);
-    text(0, "Programs", 0xFFFF, 0x0000);
+    text(0, ui_words.programs, 0xFFFF, 0x0000);
     for (int i = 0; i < 8 && top + i < s_n; i++) {
         int on = top + i == sel;
         char b[40];
 
         if (on)
-            display_fill_rect(0, 4 + (i + 2) * ROW_H, DISPLAY_W - 1, 4 + (i + 3) * ROW_H - 1, 0xFFFF);
+            display_fill_rect(0, 2 + (i + 2) * ROW_H, DISPLAY_W - 1, 2 + (i + 3) * ROW_H - 1, 0xFFFF);
         snprintf(b, sizeof b, "%s", s_title[top + i]);
         text(i + 2, b, on ? 0x0000 : 0xFFFF, on ? 0xFFFF : 0x0000);
     }
-    text(11, "PLAY start   BACK leave", 0x8410, 0x0000);
+    text(11, (g_cfg.russian ? "PLAY — запуск · BACK — выход" : "PLAY start   BACK leave"), 0x8410, 0x0000);
     display_flush_rows(0, DISPLAY_H - 1);
 }
 
@@ -408,17 +416,17 @@ static uint32_t app_crc(const uint8_t *p, uint32_t n)
 static const char *check(const gilb_app_hdr_t *h, long size)
 {
     if (h->magic != GILB_APP_MAGIC || h->hdr_size != sizeof *h)
-        return "Incompatible program";
+        return (g_cfg.russian ? "Программа несовместима" : "Incompatible program");
     if (h->api_min > GILB_API_VERSION)
-        return "Needs a newer BSI";
+        return (g_cfg.russian ? "Обновите BSI" : "Needs a newer BSI");
     if (h->base != GILB_APP_BASE)
-        return "Built for another address";
+        return (g_cfg.russian ? "Неверный адрес загрузки" : "Built for another address");
     if (size < (long)sizeof *h || h->load_end != GILB_APP_BASE + (uint32_t)size)
-        return "Damaged (length)";
+        return (g_cfg.russian ? "Ошибка размера" : "Damaged (length)");
     if (h->load_end > GILB_APP_END || h->mem_end < h->load_end || h->mem_end > GILB_APP_END)
-        return "Too big for the player";
+        return (g_cfg.russian ? "Недостаточно памяти" : "Too big for the player");
     if ((h->entry & 1u) == 0 || h->entry < GILB_APP_BASE + sizeof *h || h->entry >= h->load_end)
-        return "Damaged (entry)";
+        return (g_cfg.russian ? "Ошибка точки входа" : "Damaged (entry)");
     return NULL;
 }
 
@@ -435,13 +443,13 @@ static void run(int i)
 
     snprintf(path, sizeof path, GILB_APP_DIR "/%.12s", s_file[i]);
     if ((f = fs_open_read(path)) == NULL) {
-        message("Can't open the file", s_file[i]);
+        message((g_cfg.russian ? "Ошибка открытия файла" : "Can't open the file"), s_file[i]);
         wait_any();
         return;
     }
     size = fs_file_size(f);
     if (fs_read(f, &h, sizeof h) != (long)sizeof h)
-        why = "Can't read the file";
+        why = (g_cfg.russian ? "Ошибка чтения файла" : "Can't read the file");
     else
         why = check(&h, size);
     if (why) {
@@ -452,13 +460,13 @@ static void run(int i)
         return;
     }
 
-    message("Starting...", s_title[i]);
+    message((g_cfg.russian ? "Запуск…" : "Starting..."), s_title[i]);
     player_stop();                   /* (the input ring is the program's now) */
     ovl_take(1);
     if (fs_seek(f, 0) != 0 || fs_read(f, base, (unsigned long)size) != size)
-        why = "Can't read the file";
+        why = (g_cfg.russian ? "Ошибка чтения файла" : "Can't read the file");
     else if (app_crc(base, (uint32_t)size) != h.crc)
-        why = "Damaged (CRC)";
+        why = (g_cfg.russian ? "Ошибка CRC" : "Damaged (CRC)");
     fs_close(f);
     if (!why) {
         int (*entry)(const gilb_api_t *) = (int (*)(const gilb_api_t *))h.entry;
@@ -507,7 +515,7 @@ void programs_run(void)
     power_screen(1);
     s_n = 0;
     if (fs_scan(GILB_APP_DIR, add, NULL) < 0 || !s_n) {   /* (fs_list_dir_each is the viz overlay's) */
-        message("No programs yet.", "Copy .APP files to GILB/APPS.");
+        message((g_cfg.russian ? "Нет программ" : "No programs yet."), (g_cfg.russian ? "Скопируйте .APP в GILB/APPS" : "Copy .APP files to GILB/APPS."));
         wait_any();
         L = NULL;
         return;

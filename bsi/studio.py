@@ -155,13 +155,18 @@ class Studio(QMainWindow, Panels, LayerEditor):
         preview, live = panel(gap=13,padding=(22,19,22,18))
         middle.addWidget(preview,1)
         self.screen_choice = choice(SCREENS,'idle',self.pick_screen)
-        self.screen_choice.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.screen_choice.setFixedWidth(152)
+        self.screen_choice.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.screen_choice.setMaximumWidth(158)
+        self.orientation = choice({False:'320 × 170', True:'170 × 320'},False,self.orient)
+        self.orientation.setAccessibleName('Ориентация экрана')
+        self.orientation.setToolTip('Горизонтальный или вертикальный Gothic · отдельные макеты')
+        self.orientation.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.orientation.setFixedWidth(116)
         self.art_choice = choice({True:'С обложкой',False:'Без обложки'},True,self.preview_art)
-        self.art_choice.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.art_choice.setFixedWidth(150)
+        self.art_choice.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.art_choice.setMaximumWidth(150)
         self.run = button('',self.pause,'pause',tip='Пауза предпросмотра')
-        live.addWidget(row(self.screen_choice,None,self.art_choice,self.run))
+        live.addWidget(row(self.screen_choice,self.orientation,None,self.art_choice,self.run,gap=6))
         self.canvas = Canvas()
         self.canvas.pointer.connect(self.pointer)
         self.canvas.dropped.connect(self.drop_media)
@@ -172,7 +177,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.compare.released.connect(lambda:self.compare_view(False))
         native = button('1:1',self.native_view,style='seg',tip='Показать экран без увеличения')
         native.setCheckable(True)
-        live.addWidget(row(self.compare,native,button('',self.capture,'download','flat','Сохранить экран 320 × 170 в PNG'),
+        live.addWidget(row(self.compare,native,button('',self.capture,'download','flat','Сохранить экран в PNG'),
                            None,self.frame_text,gap=5))
         self.filmstrip, gallery = panel(gap=12)
         gallery.addWidget(line())
@@ -206,7 +211,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         right.addWidget(self.inspector,1)
 
     def sync(self):
-        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.3')
+        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.4')
         self.name.setText(self.template.name)
         self.name.setToolTip(self.template.name)
         self.state.setText('Есть изменения' if self.dirty else 'В библиотеке' if self.saved else 'Шаблон')
@@ -237,6 +242,8 @@ class Studio(QMainWindow, Panels, LayerEditor):
         if source:
             dest.append(self.template)
             self.template = source.pop()
+            self.template.profile.portrait = bool(self.orientation.currentIndex())
+            self._drag = None
             self.dirty = True
             self.rebuild()
             self.sync()
@@ -268,6 +275,16 @@ class Studio(QMainWindow, Panels, LayerEditor):
             self.select_screen(next(iter(self.profile.layout.screens)))
         else:
             self.select_screen(self.section)
+
+    def orient(self, portrait):
+        # The viewport belongs to the editor, not the undo history.
+        self._drag = None
+        self.orientation.setCurrentIndex(int(portrait))
+        self.profile.portrait = self.original.profile.portrait = portrait
+        self.filmstrip.setVisible(self.height() >= (760 if portrait else 640))
+        self.select_screen(self.section)
+        self.note('Вертикальный Gothic · для установки нужна BSI 1.6.2 или новее'
+                  if portrait else 'Горизонтальный Gothic · 320 × 170')
 
     def pick_screen(self, key):
         if self.page in ('home','player','boot') or key == 'boot' and self.page == 'layers':
@@ -334,7 +351,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         name,_ = QFileDialog.getSaveFileName(self,'Сохранить предпросмотр',self.section+'.png','PNG (*.png)')
         if name:
             try:
-                im.resize((320,170),Image.Resampling.NEAREST).save(name,format='PNG')
+                im.resize(self.profile.size,Image.Resampling.NEAREST).save(name,format='PNG')
                 self.note('Снимок экрана сохранён · '+Path(name).name)
             except OSError as exc:
                 self.error(exc)
@@ -377,6 +394,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.frame_text.setText(name)
         selected = self.active if self.page == 'layers' and not self.comparing else None
         im,self.bounds = scene(template,self.section,art,index,selected)
+        self.canvas.panel_size = template.profile.size
         self.canvas.screen = pixmap(im)
         self.canvas.update()
 
@@ -384,13 +402,14 @@ class Studio(QMainWindow, Panels, LayerEditor):
         for key,b in self.tiles.items():
             im,_ = scene(self.template,key,self.art())
             size = max(68,min(120,b.width()-13))
-            b.setIcon(QIcon(pixmap(im.resize((size,round(size*17/32)),Image.Resampling.LANCZOS))))
-            b.setIconSize(QSize(size,round(size*17/32)))
+            im.thumbnail((size, 64), Image.Resampling.LANCZOS)
+            b.setIcon(QIcon(pixmap(im)))
+            b.setIconSize(QSize(*im.size))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, 'thumbnails'):
-            self.filmstrip.setVisible(event.size().height() >= 640)
+            self.filmstrip.setVisible(event.size().height() >= (760 if self.profile.portrait else 640))
             self.thumbnails.start(100)
 
 
@@ -414,6 +433,8 @@ class Studio(QMainWindow, Panels, LayerEditor):
 
     def load(self, template, saved=None):
         self.autoload = False
+        template.profile.portrait = self.profile.portrait
+        self._drag = None
         self.template, self.saved, self.dirty = template, saved, False
         self.original = deepcopy(template)
         self.undo_stack.clear()
@@ -435,9 +456,10 @@ class Studio(QMainWindow, Panels, LayerEditor):
             t.profile.colors.update(palette_values(PRESETS[style]))
             t.profile.settings.update(clock='24')
             t.profile.style.flags |= 16 if style == 'Хвоя' else 32
-            for item in t.profile.layout.screens['np']:
-                if item.kind == 'cover':
-                    item.attrs.pop('tint',None)
+            for layout in (t.profile.landscape, t.profile.vertical):
+                for item in layout.screens['np']:
+                    if item.kind == 'cover':
+                        item.attrs.pop('tint',None)
         self.load(t)
 
     def input_name(self, copy=False):
@@ -717,9 +739,13 @@ def self_test(win):
         win.navigate(page)
         QApplication.processEvents()
     win.navigate('layers')
-    for section in SECTIONS:
-        win.select_screen(section)
-        QApplication.processEvents()
+    for portrait in (True, False):
+        win.orient(portrait)
+        for section in SECTIONS:
+            win.select_screen(section)
+            QApplication.processEvents()
+            if win.canvas.screen.size() != QSize(*win.profile.size) * 2:
+                raise RuntimeError('Preview size mismatch')
     validate_font(heading_font(Path(os.environ['WINDIR'])/'Fonts/segoeui.ttf',13),'GOTHIC.BIN')
     art = jpeg(IMAGES/'studio-play.png')
     if len(cache_item(art)[1]) != 6300 or len(cache_item(art,hd=True)[1]) != 31744:

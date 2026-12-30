@@ -256,7 +256,7 @@ def slider(low, high, value, fn):
 
 
 class Canvas(QWidget):
-    """Fixed-aspect 320x170 viewport with pointer coordinates in firmware pixels."""
+    """Orientation-aware viewport with pointer coordinates in firmware pixels."""
     pointer = pyqtSignal(str, int, int)
     dropped = pyqtSignal(list)
 
@@ -264,15 +264,17 @@ class Canvas(QWidget):
         super().__init__()
         self.setMinimumSize(320,210)
         self.screen = None
+        self.panel_size = (320, 170)
         self.native = False
         self.setAcceptDrops(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
     def viewport(self):
-        scale = min((self.width()-42)/320, (self.height()-46)/170)
+        width, height = self.panel_size
+        scale = min((self.width()-42)/width, (self.height()-46)/height)
         if self.native:
             scale = min(scale,1)
-        w, h = round(320*scale), round(170*scale)
+        w, h = round(width*scale), round(height*scale)
         return QRectF((self.width()-w)//2, (self.height()-h)//2, w, h)
 
     def paintEvent(self, e):
@@ -300,8 +302,8 @@ class Canvas(QWidget):
         r = self.viewport()
         if kind == 'press' and not r.contains(e.position()):
             return
-        self.pointer.emit(kind, int((e.position().x()-r.x())*320/r.width()),
-                          int((e.position().y()-r.y())*170/r.height()))
+        self.pointer.emit(kind, int((e.position().x()-r.x())*self.panel_size[0]/r.width()),
+                          int((e.position().y()-r.y())*self.panel_size[1]/r.height()))
 
     def mousePressEvent(self, e):
         self.send(e,'press')

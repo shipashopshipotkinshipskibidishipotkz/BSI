@@ -1,4 +1,4 @@
-"""Approximate Gothic mock-up for the editor. Coordinates match the 320 × 170 panel."""
+"""Approximate Gothic mock-up for the editor. Geometry follows the active firmware orientation."""
 from functools import lru_cache
 import struct
 
@@ -44,18 +44,54 @@ def bitmap_font(data):
     return result
 
 
+def panel_picture(canvas, picture):
+    # Raw backgrounds and bootscreens always have a 320 x 170 source.
+    source = picture.resize((320, 170), Image.Resampling.NEAREST)
+    if canvas.width == 170:
+        canvas.paste(source.crop((75, 0, 245, 170)), (0, 75))
+    else:
+        canvas.paste(source)
+
+
+def tab_icon(draw, x, y, index, ink):
+    # Same five destinations and positions as gothic_tabs.c.
+    if index == 0:
+        draw.line([(x,y+5),(x+5,y),(x+11,y+5)], ink)
+        draw.rectangle((x+2,y+5,x+9,y+10), outline=ink)
+        draw.line((x+5,y+7,x+5,y+10), ink)
+    elif index == 1:
+        draw.line([(x+3,y+9),(x+3,y+2),(x+10,y),(x+10,y+7)], ink, 2)
+        for dx,dy in [(0,8),(7,6)]:
+            draw.ellipse((x+dx,y+dy,x+dx+3,y+dy+3), fill=ink)
+    elif index == 2:
+        for i in (0, 4):
+            draw.rectangle((x+i,y+1,x+i+2,y+10), outline=ink)
+        draw.line((x+8,y+1,x+11,y+10), ink, 2)
+    elif index == 3:
+        for i in (1, 5, 9):
+            draw.point((x,y+i), ink)
+            draw.line((x+3,y+i,x+10,y+i), ink)
+    else:
+        draw.ellipse((x+1,y+1,x+10,y+10), outline=ink, width=2)
+        draw.ellipse((x+5,y+5,x+6,y+6), fill=ink)
+        for a,b in [(0,5),(10,5),(5,0),(5,10)]:
+            draw.rectangle((x+a,y+b,x+a+1,y+b+1), fill=ink)
+
+
 def render(profile, section, backdrop, art, selected=None, custom_picture=False):
     """Render a representative state with visible bounds for drag selection."""
     colors = dict(profile.colors, tone=profile.colors['accent'], panel=profile.colors['surface'])
     layout = profile.layout.screens
     ru = profile.settings.get('language') == 'ru'
     clock = {'off': '', '24': '16:17', '12': '4:17 PM'}[profile.settings.get('clock', '12')]
-    canvas = Image.new('RGB', (320, 170), colors['background'])
+    width, height = profile.size
+    footer = 302 if profile.portrait else 154
+    canvas = Image.new('RGB', profile.size, colors['background'])
     d = ImageDraw.Draw(canvas)
     bounds = []
     select_rect = None
 
-    def gradient(y, h, role, x=0, w=320):
+    def gradient(y, h, role, x=0, w=width):
         if role not in colors:
             role = 'sel_bg'
         ramp = Image.new('RGB', (1, 2), colors[role])
@@ -88,14 +124,13 @@ def render(profile, section, backdrop, art, selected=None, custom_picture=False)
             text = text[:-1]
         d.text((x, y), text, color, font=font, anchor=anchor)
 
+    gradient(0, height, 'background')
     if section == 'idle' and backdrop is not None:
-        canvas.paste(backdrop.resize(canvas.size, Image.Resampling.NEAREST))
-    else:
-        gradient(0, 170, 'background')
+        panel_picture(canvas, backdrop)
 
     def group(screen, offset=0, row=0):
         nonlocal select_rect
-        right = 312
+        right = width-8
         for e in layout.get(screen, []):
             if e.hidden or e.kind in ('height', 'row'):
                 continue
@@ -157,6 +192,8 @@ def render(profile, section, backdrop, art, selected=None, custom_picture=False)
             if k in ('label', 'value') and row == 0:
                 color = colors.get(a.get('on', 'sel_text'), color)
             rect = (x, y, x + max(w, 1)-1, y + max(h, 1)-1)
+            if k == 'recent' and profile.style.flags & 2:
+                continue
             if k in ('text', 'title', 'part', 'value', 'label', 'badge'):
                 w = w or 60
                 words(x, y, w, text, fn, color, align)
@@ -222,22 +259,32 @@ def render(profile, section, backdrop, art, selected=None, custom_picture=False)
         group('header')
     if section in ('list', 'header'):
         rh = next((e.nums[0] for e in layout.get('list', []) if e.kind == 'row'), 25)
-        for i in range(max(1, (154-hh)//rh)):
+        for i in range(max(1, (footer-hh)//rh)):
             group('list', hh+1+i*rh, i)
     elif section in SECTIONS:
         group(section)
     if section == 'idle' and art is not None and not profile.style.flags & 2:
         thumb = art if profile.style.flags & 4 else art.convert('L')
-        canvas.paste(thumb.resize((32,32), Image.Resampling.BILINEAR), (profile.style.x, profile.style.y))
-    if section in ('idle', 'np', 'list', 'header'):
-        active = dict(idle=0, np=1, header=2, list=2)[section]
-        d.rectangle((0, 154, 319, 169), fill=colors['header_bg'], outline=colors['divider'])
+        xy = (profile.style.x, profile.style.y)
+        if profile.portrait:
+            xy = next((tuple(e.nums) for e in layout.get('idle', ()) if e.kind == 'recent' and not e.hidden), (11,252))
+        canvas.paste(thumb.resize((32,32), Image.Resampling.BILINEAR), xy)
+    if section in ('idle', 'np', 'list', 'header', 'lyrics', 'spectrum', 'next'):
+        active = dict(idle=0, header=2, list=2).get(section, 1)
+        d.rectangle((0, footer, width-1, height-1), fill=colors['header_bg'], outline=colors['divider'])
         tabs = (('Главная', 'Плеер', 'Медиа', 'Списки', 'Опции') if ru else
                 ('Home', 'Player', 'Library', 'Playlists', 'Settings'))
         for i, caption in enumerate(tabs):
+            slot = width // 5
+            x = i * slot
             if i == active:
-                d.rectangle((i*64+2, 156, i*64+61, 168), fill=colors['accent'])
-            words(i*64, 167 if ru else 165, 64, caption, 'b13' if ru else 's8', colors['on_accent' if i == active else 'text_dim'], 'c')
+                d.rectangle((x+2, footer+2, x+slot-3, height-2), fill=colors['accent'])
+                d.rectangle((x+slot//2-6, footer-1, x+slot//2+5, footer+1), fill=colors['accent'])
+            ink = colors['on_accent' if i == active else 'text_dim']
+            if profile.portrait:
+                tab_icon(d, x+11, footer+3, i, ink)
+            else:
+                words(x, 167 if ru else 165, slot, caption, 'b13' if ru else 's8', ink, 'c')
     if select_rect:
         d.rectangle(select_rect, outline='#b8f58f')
-    return canvas.resize((640, 340), Image.Resampling.NEAREST), bounds
+    return canvas.resize((width*2, height*2), Image.Resampling.NEAREST), bounds

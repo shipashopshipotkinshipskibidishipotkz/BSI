@@ -30,7 +30,7 @@ extern uint8_t g_lay_own;              /* the layout in use is the theme's own (
 enum { LK_NONE, LK_TEXT, LK_COVER, LK_BOX, LK_FRAME, LK_BAR, LK_BADGE,
        LK_MARK, LK_LABEL, LK_VALUE, LK_CHEV, LK_SELECT, LK_SCROLL,      /* [list] */
        LK_PART, LK_TITLE,                                              /* [header] */
-       LK_ICON };                                                      /* the screen's icon ([question]) */
+       LK_ICON, LK_RECENT };                                                      /* the screen's icon ([question]) */
 
 /* the other screens (phase 3), one parsed at a time into g_lscr */
 enum { LS_NONE, LS_QUESTION, LS_SLIDER, LS_INFO, LS_LYRICS, LS_NEXT, LS_SPECTRUM, LS_EQ, LS_RENAME,
@@ -145,6 +145,7 @@ typedef struct {
     uint8_t hold;
 } np_scroll_t;
 extern np_scroll_t g_scroll[3];
+unsigned ap_layout_year(void);
 int lay_np(int band);
 int lay_scan(char (*names)[LAY_NAME], int max);
 int lay_load(void);

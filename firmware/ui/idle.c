@@ -173,6 +173,10 @@ layout:
             ui_icon(ICON_CHARGE, BSI_PORTRAIT ? 25 : 222, 8, t->accent);
         if (g_np.title[0] && !(g_bsi_style.flags & BSI_NO_RECENT)) {
             int rx = BSI_PORTRAIT ? 11 : g_bsi_style.x, ry = BSI_PORTRAIT ? 252 : g_bsi_style.y;
+            if (BSI_PORTRAIT && g_lscr_id == LS_IDLE)
+                for (int i = 0; i < g_lscr_n; i++)
+                    if (g_lscr[i].kind == LK_RECENT)
+                        rx = g_lscr[i].x, ry = g_lscr[i].y;
             if (g_np.cover & 1)
                 display_custom(rx, ry, rx + RECENT_SIZE - 1, ry + RECENT_SIZE - 1,
                                recent_cover_band, 0, 1);

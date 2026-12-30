@@ -141,8 +141,10 @@ static struct {
     int32_t gain;                     /* Q15, software volume (no feature unit) */
 } s;
 
-static uint8_t s_cfg[1024];
-static uint8_t s_pkt[1024];
+#include "usb_audio_buffers.h"
+usb_audio_buffers_t g_usb_audio_buffers;
+#define s_cfg g_usb_audio_buffers.host.cfg
+#define s_pkt g_usb_audio_buffers.host.packet
 
 const usb_out_status_t *usb_out_status(void)
 {

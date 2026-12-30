@@ -10,7 +10,7 @@ from studio_ui import Toggle, button, choice, label, line, number, row
 KIND = dict(text='Текст', box='Плашка', select='Выделение', bar='Шкала', frame='Рамка', label='Метка',
             cover='Обложка', title='Заголовок', part='Индикатор', value='Значение', mark='Значок',
             icon='Иконка', scroll='Прокрутка', chev='Стрелка', row='Высота строки', height='Высота панели',
-            badge='Метка качества')
+            recent='Миниатюра', badge='Метка качества')
 FIELDS = dict(title='Трек', artist='Исполнитель', album='Альбом', year='Год', queue='Номер в очереди',
               elapsed='Прошло', remaining='Осталось', total='Длительность', kbps='Битрейт',
               facts='Аудиоформат', next='Следующий трек', codec='Кодек', format='Разрядность и частота',
@@ -25,7 +25,7 @@ SOURCES = dict(np='title artist album year queue elapsed remaining total kbps fa
                idle='clock date battery song title artist elapsed', spectrum='title artist album',
                question='line1 line2', slider='label value min max note', info='label value',
                lyrics='lyric nolyrics title artist album song', next='upnum upnext endqueue title artist album song')
-UNIQUE = ('row', 'height', 'title', 'part', 'scroll', 'cover')
+UNIQUE = ('row', 'height', 'title', 'part', 'scroll', 'cover', 'recent')
 COLORS = {key: NAMES.get(key, {'tone': 'Тон', 'panel': 'Панель'}.get(key, key)) for key in ROLES}
 FONTS = {f: f.upper() if f != 'gothic' else 'Gothic' for f in FACES}
 
@@ -38,16 +38,17 @@ def _title(e):
     return ('Скрыт · ' if e.hidden else '') + title
 
 
-def _dimensions(e, section):
+def _dimensions(e, section, size):
+    width, height = size
     if e.kind in ('row', 'height'):
         lo, hi = (20, 32) if e.kind == 'height' else (18, 42) if section == 'list' else (10, 60)
         return [('Высота', 0, lo, hi)]
     if e.kind == 'title':
-        return [('X', 'x', 0, 319), ('Y', 'y', 1, 32), ('X иконки', 'ix', 0, 319), ('Y иконки', 'iy', 0, 32)]
+        return [('X', 'x', 0, width-1), ('Y', 'y', 1, 32), ('X иконки', 'ix', 0, width-1), ('Y иконки', 'iy', 0, 32)]
     if e.kind == 'part':
         return [('Отступ', 'gap', 0, 64), ('Y', 'y', 1, 32)]
-    dims = [('X', 0, -1 if e.kind == 'badge' else 0, 319), ('Y', 1, 0, 169),
-            ('Ширина', 2, 1, 320), ('Высота', 3, 1, 170)][:len(e.nums)]
+    dims = [('X', 0, -1 if e.kind == 'badge' else 0, width-1), ('Y', 1, 0, height-1),
+            ('Ширина', 2, 1, width), ('Высота', 3, 1, height)][:len(e.nums)]
     if e.kind == 'cover':
         dims[2] = ('Размер', 2, 24, 170)
     if e.attrs.get('field') in ('lyric', 'letter', 'upnum', 'upnext'):
@@ -56,7 +57,7 @@ def _dimensions(e, section):
 
 
 def _options(e, section):
-    if e.kind in ('height', 'row'):
+    if e.kind in ('height', 'row', 'recent'):
         return
     if e.kind == 'text' and 'field' in e.attrs and section in SOURCES:
         yield 'Данные', 'field', {key: FIELDS[key] for key in SOURCES[section].split()}
@@ -121,7 +122,7 @@ class LayerEditor:
         duplicate = button('', lambda: self.layer('copy'), 'copy', tip='Дублировать слой')
         duplicate.setEnabled(e.kind not in UNIQUE)
         delete = button('', lambda: self.layer('delete'), 'trash', tip='Удалить слой')
-        delete.setEnabled(len(items) > 1)
+        delete.setEnabled(len(items) > 1 and e.kind != 'recent')
         order = []
         for action, glyph, hint, enabled in (('up', '↑', 'На слой выше', self.index < len(items)-1),
                                               ('down', '↓', 'На слой ниже', self.index > 0)):
@@ -131,7 +132,7 @@ class LayerEditor:
             move.setEnabled(enabled)
             order.append(move)
         box.addWidget(row(add, duplicate, *order, delete, gap=5))
-        if e.kind not in ('row', 'height'):
+        if e.kind not in ('row', 'height', 'recent'):
             show = Toggle(not e.hidden, lambda value: self.change(lambda: setattr(e, 'hidden', not value), True))
             show.setAccessibleName('Показывать слой')
             box.addWidget(row(label('Показывать слой'), None, show))
@@ -140,7 +141,7 @@ class LayerEditor:
         box.addWidget(line())
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
-        for i, (title, key, low, high) in enumerate(_dimensions(e, self.section)):
+        for i, (title, key, low, high) in enumerate(_dimensions(e, self.section, self.profile.size)):
             value = e.nums[key] if isinstance(key, int) else int(e.attrs.get(key, 14 if key == 'y' else 0))
             spin = number(low, high, value, lambda n, k=key: self._set_layer(k, n))
             spin.setAccessibleName(title)
@@ -171,12 +172,12 @@ class LayerEditor:
                 e.attrs[key] = str(value)
         self.change(update, refresh=key == 'field')
         try:
-            e.validate(self.section)
+            e.validate(self.section, self.profile.size)
         except ValueError as exc:
             self.note(str(exc))
 
     def pointer(self, kind, x, y):
-        if self.page != 'layers':
+        if self.page != 'layers' or getattr(self, 'comparing', False):
             self._drag = None
             return
         if kind == 'press':
@@ -190,7 +191,10 @@ class LayerEditor:
                     break
         elif self._drag and self.active is self._drag[0]:
             e, x0, y0, (left, top, w, h) = self._drag
-            pos = [min(320-max(w, 1), max(0, left+x-x0)), min(170-max(h, 1), max(0, top+y-y0))]
+            width, height = self.profile.size
+            if self.section == 'spectrum' and e.kind == 'bar':
+                height = 270 if self.profile.portrait else 138
+            pos = [min(width-max(w, 1), max(0, left+x-x0)), min(height-max(h, 1), max(0, top+y-y0))]
             if kind == 'move':
                 e.nums[:2] = pos
                 self.draw()
@@ -212,6 +216,7 @@ class LayerEditor:
         layout = self.profile.layout
         items = layout.screens[self.section]
         new = None
+        text_layer = 'text 8 60 154 font=gothic' if self.profile.portrait else 'text 20 60 160 font=gothic'
         if action in ('text', 'edit'):
             initial = e.attrs['text'].strip('"') if action == 'edit' else ''
             value, ok = QInputDialog.getText(self, 'Надпись', 'Текст на экране', text=initial)
@@ -220,10 +225,10 @@ class LayerEditor:
             if '"' in value or not value.isprintable():
                 self.note('Уберите двойные кавычки и управляющие символы.')
                 return
-            new = deepcopy(e) if action == 'edit' else Element.parse('text 20 60 160 font=gothic')
+            new = deepcopy(e) if action == 'edit' else Element.parse(text_layer)
             new.attrs['text'] = f'"{value}"'
         elif action == 'field':
-            new = Element.parse('text 20 60 160 font=gothic field=' + SOURCES[self.section].split()[0])
+            new = Element.parse(text_layer + ' field=' + SOURCES[self.section].split()[0])
         elif action == 'cover':
             new = Element.parse('cover 22 42 92 noart=solid color=accent pause=1')
         elif action in ('box', 'frame'):
@@ -273,7 +278,9 @@ class LayerEditor:
             start = next(i for i, x in enumerate(lines) if isinstance(x, str) and x.startswith(f'[{self.section}]'))
             end = next((i for i in range(start+1, len(lines)) if isinstance(lines[i], str)
                         and lines[i].startswith('[')), len(lines))
-            current.screens[self.section] = Profile().layout.screens[self.section]
+            defaults = Profile()
+            defaults.portrait = self.profile.portrait
+            current.screens[self.section] = defaults.layout.screens[self.section]
             lines[start+1:end] = [*current.screens[self.section], '']
             self.index = 0
         self.change(reset, refresh=True)

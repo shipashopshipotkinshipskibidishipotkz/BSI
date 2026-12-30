@@ -760,7 +760,7 @@ int text_width(const font_t *f, const char *utf8, int nbytes)
     return w;
 }
 
-OVL_TEXT(lay) int text_advances(const font_t *f, const char *utf8, uint8_t *steps, unsigned cap)
+OVL_TEXT(stage) int text_advances(const font_t *f, const char *utf8, uint8_t *steps, unsigned cap)
 {
     const fdata_t *d = fd(f);
     const char *p = utf8, *end = p + strlen(p);

@@ -61,7 +61,7 @@ static int s_pass_held;         /* this pass held a USB disk session: not timed 
 static uint32_t s_power_down_ms;     /* time_ms() when the power key went down */
 static int s_power_armed;    /* power key seen released since boot */
 static uint32_t s_user;              /* user volume start, 0 = unknown */
-static char s_emmc[BOARD == BOARD_8G ? 48 : 32], s_usb[32] = "plug in";
+static char s_emmc[BOARD == BOARD_8G ? 48 : 32], s_usb[32];
 
 /* Read-only eMMC probe for the root menu: size and user volume start. */
 static int s_storage_failed;          /* our driver could not use the storage the ROM booted from */
@@ -135,15 +135,44 @@ static void screen(const char *title)
     display_flush_rows(0, DISPLAY_H - 1);
 }
 
+/* Recovery must still work without settings, a readable language module
+ * or loaded fonts. Leave the ROM entry path independent of storage. */
+static void recovery_language(void)
+{
+    char text[256];
+    fs_file_t *f;
+    if (!s_user || !text_font_loaded(&font_b13) || !(f = fs_open_read(BSI_SETTINGS)))
+        return;
+    long n = fs_read(f, text, sizeof text - 1);
+    fs_close(f);
+    if (n <= 0) return;
+    text[n] = 0;
+    for (char *p = text; p; ) {
+        if (!strncmp(p, "language=ru", 11) && (!p[11] || p[11] == '\r' || p[11] == '\n'))
+            g_cfg.russian = 1;
+        p = strchr(p, '\n');
+        if (p) ++p;
+    }
+    if (g_cfg.russian) {
+        ui_language_load();
+        if (!ui_words.usb_disk[0]) g_cfg.russian = 0;
+    }
+}
+
 static void update_progress(const char *what, uint32_t done, uint32_t total)
 {
     static unsigned last = 101;
+    static const char *phase;
     char buf[40];
-    unsigned pct = (unsigned)(done / (total / 100u + 1u));
+    unsigned pct = total ? (unsigned)((uint64_t)done * 100u / total) : 0;
 
-    if (pct == last)
+    if (pct == last && phase == what)
         return;
     last = pct;
+    phase = what;
+    if (g_cfg.russian)
+        what = *what == 'c' ? ui_words.up_check :
+               what[strlen(what)-1] == '1' ? ui_words.up_one : ui_words.up_two;
     snprintf(buf, sizeof buf, "%-10s %3u%%", what, pct);
     line(2, buf);
     display_flush_rows(BSI_PORTRAIT ? 64 : 36, BSI_PORTRAIT ? 91 : 49);
@@ -157,7 +186,8 @@ static void repair_progress(const char *what, uint32_t done, uint32_t total)
 
     if (!shown) {
         shown = 1;
-        screen("Repairing the firmware slots");
+        recovery_language();
+        screen(g_cfg.russian ? ui_words.recover_slots : "Repairing the firmware slots");
     }
     update_progress(what, done, total);
 }
@@ -304,7 +334,7 @@ static void power_off(const char *why)
     board_power_off();
 }
 
-/* MSC session, run on demand from the "USB storage" menu entry (the cable
+/* MSC session, run on demand from the USB storage menu entry (the cable
  * edge opens the CDC console instead): expose the user volume (LUN 0) and
  * the SD card (LUN 1, writable: services/sdcard.c unmounts it first and mounts
  * it again after) until eject/unplug/power key. */
@@ -358,17 +388,17 @@ OVL_TEXT(dev) void usb_detect_test(void)   /* in the Developer tests overlay (st
         uint32_t st[3];
         int in, out;
 
-        screen("USB detect test");
+        screen(ui_words.usb_detect);
         snprintf(buf, sizeof buf, "%d/%d: %s", n + 1, USB_DETECT_STATES, usb_detect_names[n]);
         line(1, buf);
-        line(3, "unplug the cable");
+        line(3, ui_words.usb_out_test);
         display_flush_rows(0, DISPLAY_H - 1);
         if (detect_wait(0, 15000u, &took) < 0)
             break;
         bootcrumb(BC_USBDET + (uint32_t)n);
         usb_detect_state(n);
-        line(3, "PLUG IN the cable now");
-        line(4, "(15 s; BACK: stop)");
+        line(3, ui_words.usb_in_test);
+        line(4, ui_words.usb_wait_test);
         display_flush_rows(0, DISPLAY_H - 1);
         in = detect_wait(1, 15000u, &took);
         if (in < 0)
@@ -377,7 +407,7 @@ OVL_TEXT(dev) void usb_detect_test(void)   /* in the Developer tests overlay (st
         log_printf("usbdet: %s: plug %s in %u ms, usbst e8 %x rst %x gate %x uoc %08x con6/7 %08x",
                    usb_detect_names[n], in ? "seen" : "NOT seen", (unsigned)took, (unsigned)(st[0] & 0xFu),
                    (unsigned)(st[0] >> 4 & 7u), (unsigned)(st[0] >> 7 & 3u), (unsigned)st[1], (unsigned)st[2]);
-        line(3, in ? "seen. UNPLUG now" : "not seen. UNPLUG now");
+        line(3, in ? ui_words.usb_found_test : ui_words.usb_miss_test);
         display_flush_rows(0, DISPLAY_H - 1);
         out = in ? detect_wait(0, 15000u, &took) : 0;
         if (out < 0)
@@ -391,8 +421,8 @@ OVL_TEXT(dev) void usb_detect_test(void)   /* in the Developer tests overlay (st
     bootcrumb(BC_LOOP);
     log_printf("usbdet: result %02x", (unsigned)result);
     log_flush("usbdet");
-    screen("USB detect test");
-    snprintf(buf, sizeof buf, "result %02x (see ECHOLOG)", (unsigned)result);
+    screen(ui_words.usb_detect);
+    snprintf(buf, sizeof buf, ui_words.usb_result, (unsigned)result);
     line(2, buf);
     display_flush_rows(0, DISPLAY_H - 1);
     panel_io_delay_ms(1500);
@@ -444,7 +474,7 @@ OVL_TEXT(dev) void bt_listen_test(void)   /* in the Developer tests overlay (sta
     usb_out_off();
     player_stop();
     screen(ui_words.bt_listen_test);
-    line(1, "listening, nothing sent (9 s)");
+    line(1, ui_words.listen_only);
     display_flush_rows(0, DISPLAY_H - 1);
     bt_listen(&r, g_scratch, SCRATCH_WORDS, LISTEN_MS);
     saved = listen_save(&r);
@@ -460,14 +490,14 @@ OVL_TEXT(dev) void bt_listen_test(void)   /* in the Developer tests overlay (sta
                r.nedges ? (unsigned)(r.edges[0] / (r.core_hz / 1000000u)) : 0u, r.level0,
                r.full & 2u ? " (full)" : "", saved ? "NOT saved" : "saved");
     log_flush("btlisten");
-    snprintf(buf, sizeof buf, "UART: %u bytes, %u errors", r.nbytes, r.lsr_errs);
+    snprintf(buf, sizeof buf, ui_words.listen_uart, r.nbytes, r.lsr_errs);
     line(2, buf);
     snprintf(buf, sizeof buf, "%.40s", txt);
     line(3, buf);
-    snprintf(buf, sizeof buf, "GPIO: %u edges", r.nedges);
+    snprintf(buf, sizeof buf, ui_words.listen_gpio, r.nedges);
     line(4, buf);
-    line(5, saved ? "BTLISTEN.TXT NOT saved" : "saved BTLISTEN.TXT");
-    line(7, "the module is off; any key");
+    line(5, saved ? ui_words.listen_error : ui_words.listen_ok);
+    line(7, ui_words.listen_done);
     display_flush_rows(0, DISPLAY_H - 1);
     ask(1);
     ui_invalidate_all();
@@ -503,7 +533,7 @@ static void usb_session(void)
     usb_out_off();
 
     if (!s_user) {      /* layout unknown or wrong board: never export LBA 0.. */
-        snprintf(s_usb, sizeof s_usb, "no user volume");
+        snprintf(s_usb, sizeof s_usb, "%s", ui_words.missing_volume);
         return;
     }
     player_stop();                       /* the PC may rewrite the files we stream */
@@ -516,8 +546,8 @@ static void usb_session(void)
         nav_tick();
         ui_render();
     } else {                             /* (recovery: as it always was) */
-        screen("USB mass storage");
-        line(1, "eject on the PC or press power");
+        screen(g_cfg.russian ? ui_words.usb_disk : "USB mass storage");
+        line(1, g_cfg.russian ? ui_words.recover_eject : "eject on the PC or press power");
         display_flush_rows(0, DISPLAY_H - 1);
     }
     sdcard_usb_begin();
@@ -572,7 +602,7 @@ static void usb_session(void)
         cpu_wait_tick();
     /* Scan for an update on ANY session exit the screen advertises:
      * eject (LoEj), unplug (VBUS gone), AND the power key — the screen
-     * says "eject on the PC or press power", and the reference updater
+     * says g_cfg.russian ? ui_words.recover_eject : "eject on the PC or press power", and the reference updater
      * scans after "usb: exit key pressed" too (ECHOLOG). With no image
      * present fw_update_find returns FWU_NONE and we return seamlessly. */
     if (r == USB_EXIT_EJECT || r == USB_EXIT_UNPLUG || r == USB_EXIT_USER)
@@ -651,15 +681,15 @@ OVL_TEXT(dev) void dac_test_run(void)   /* in the Developer tests overlay (start
     int rc, i, n = 0;
 
     screen(ui_words.dac_test);
-    line(1, "bring-up 44100 Hz...");
+    line(1, ui_words.dac_begin);
     display_flush_rows(0, DISPLAY_H - 1);
     rc = dac_init(44100);
 
     dac_get_hp_status(hp);
-    screen("DAC test result");
-    snprintf(buf, sizeof buf, "rc %d step %d", rc, dac_last_step());
+    screen(ui_words.dac_result);
+    snprintf(buf, sizeof buf, ui_words.dac_step, rc, dac_last_step());
     line(1, buf);
-    snprintf(buf, sizeof buf, "scan A%d%d B%d%d C%d%d",
+    snprintf(buf, sizeof buf, ui_words.dac_scan,
              dac_scan_result(0, 0), dac_scan_result(0, 1),
              dac_scan_result(1, 0), dac_scan_result(1, 1),
              dac_scan_result(2, 0), dac_scan_result(2, 1));
@@ -691,14 +721,14 @@ OVL_TEXT(dev) void dac_test_run(void)   /* in the Developer tests overlay (start
 
     if (rc != DAC_OK) {
         screen(ui_words.dac_test);
-        line(1, "bring-up FAILED - any key");
+        line(1, ui_words.dac_failed);
         display_flush_rows(0, DISPLAY_H - 1);
         ask(1);
         return;
     }
 
-    screen("DAC test tone");
-    line(1, "tone: 1 kHz, POWER = stop");
+    screen(ui_words.dac_tone);
+    line(1, ui_words.dac_stop);
     display_flush_rows(0, DISPLAY_H - 1);
     rc = tone_burst(sine64, 3, chunk, &n);
 
@@ -712,14 +742,14 @@ OVL_TEXT(dev) void dac_test_run(void)   /* in the Developer tests overlay (start
         dac_i2s_fifo_range(&lo, &hi);
         dac_read_reg(0, 0x00010006, &clk);
         dac_read_reg(0, 0x00020000, &pdn);
-        screen("DAC test tone result");
-        snprintf(buf, sizeof buf, "tone rc %d f%d", rc, n);
+        screen(ui_words.dac_done);
+        snprintf(buf, sizeof buf, ui_words.dac_frames, rc, n);
         line(1, buf);
         snprintf(buf, sizeof buf, "fifo %02x-%02x", lo, hi);
         line(2, buf);
         snprintf(buf, sizeof buf, "clk %02x pdn %02x", clk, pdn);
         line(3, buf);
-        line(4, "any key = end");
+        line(4, ui_words.exit_key);
         display_flush_rows(0, DISPLAY_H - 1);
         ask(1);
     }
@@ -801,8 +831,8 @@ OVL_TEXT(dev) void usb_console_run(void)   /* in the Developer tests overlay (st
     unsigned len = 0, frames = 0;
 
     usb_out_off();
-    screen("USB diag");
-    line(1, "enumerating... POWER=exit");
+    screen(ui_words.usb_diag);
+    line(1, ui_words.usb_enum);
     display_flush_rows(0, DISPLAY_H - 1);
     dac_init(44100);                       /* I2C0 up so r/w cmds work      */
     usb_cdc_init();
@@ -847,8 +877,8 @@ OVL_TEXT(dev) void usb_console_run(void)   /* in the Developer tests overlay (st
 static void usb_storage_run(void)
 {
     if (!s_user) {
-        screen("USB storage");
-        line(1, "no eMMC user area");
+        screen(ui_words.usb_disk);
+        line(1, ui_words.no_emmc);
         display_flush_rows(0, DISPLAY_H - 1);
         return;
     }
@@ -878,12 +908,12 @@ OVL_TEXT(dev) void usb_probe_menu(void)   /* in the Developer tests overlay (sta
     usb_out_off();
     player_stop();
     screen(ui_words.usb_c_probe);
-    line(1, "no cable; an earphone may be in");
+    line(1, ui_words.probe_begin);
     display_flush_rows(0, DISPLAY_H - 1);
     n = usb_probe_run(st, usb_probe_screen);
     screen(ui_words.usb_c_probe);
     if (n < 0) {
-        line(2, "unplug the cable first");
+        line(2, ui_words.probe_unplug);
         log_printf("probe: VBUS present, not run");
     }
     for (int i = 0; i < n; i++) {
@@ -909,9 +939,9 @@ OVL_TEXT(dev) void usb_probe_menu(void)   /* in the Developer tests overlay (sta
                    (unsigned)usb_probe_phy[6], (unsigned)usb_probe_phy[7], (unsigned)usb_probe_phy[8],
                    (unsigned)usb_probe_phy[9], (unsigned)usb_probe_phy[10], (unsigned)usb_probe_phy[11],
                    (unsigned)usb_probe_phy[12], (unsigned)usb_probe_phy[13], (unsigned)usb_probe_phy[14]);
-        snprintf(buf, sizeof buf, "VBUS up: %s", up[0] ? up : "none");
+        snprintf(buf, sizeof buf, ui_words.probe_vbus, up[0] ? up : ui_words.test_none);
         line(1 + n, buf);
-        snprintf(buf, sizeof buf, "device: %s", dev[0] ? dev : "none");
+        snprintf(buf, sizeof buf, ui_words.probe_device, dev[0] ? dev : ui_words.test_none);
         line(2 + n, buf);
         log_printf("probe: VBUS raised by: %s; a device connected in: %s", up[0] ? up : "none", dev[0] ? dev : "none");
     }
@@ -1217,15 +1247,20 @@ static void rockusb_flow(const char *why)
     ap_bg_sync();
     power_screen(1);
     for (;;) {
-        screen("USB recovery (boot ROM)");
-        line(1, why);
-        line(3, "On a computer: rkdeveloptool");
-        line(4, "  ld, then wl 0 MINIV390.IMG, rd");
-        line(6, usb_cable() ? "rebooting into USB mode..." : "connect USB to a computer");
-        line(7, usb_cable() ? "still here? unplug, RST, then" : "POWER: switch off instead");
-        line(8, usb_cable() ? "hold all keys + plug in USB" : "");
+        /* VOL- at power-on precedes storage and fonts. From the recovery
+         * menu we can also display instructions in the selected language. */
+        int ru = g_cfg.russian, cable = usb_cable();
+        screen(ru ? ui_words.rom_title : "USB recovery (boot ROM)");
+        line(1, ru ? ui_words.recover : why);
+        line(3, ru ? ui_words.rom_pc : "On a computer: rkdeveloptool");
+        line(4, "  ld, wl 0 <stock.img>, rd");
+        line(6, cable ? (ru ? ui_words.rom_enter : "rebooting into USB mode...") :
+                        (ru ? ui_words.rom_connect : "connect USB to a computer"));
+        line(7, cable ? (ru ? ui_words.rom_reset : "still here? unplug, RST, then") :
+                        (ru ? ui_words.recover_off : "POWER: switch off instead"));
+        line(8, cable ? (ru ? ui_words.rom_hold : "hold all keys + plug in USB") : "");
         display_flush_rows(0, DISPLAY_H - 1);
-        if (usb_cable())
+        if (cable)
             break;
         if (keys_power()) {
             while (keys_power())
@@ -1332,26 +1367,27 @@ static void recovery_menu(void)
     char why[48];
     input_event_t ev;
 
-    if (bootguard_crashed(&rec))
-        snprintf(why, sizeof why, "after a fault (x%u) at %08x", (unsigned)rec.count, (unsigned)rec.pc);
-    else if (s_boot_key == KEY_UP)
-        snprintf(why, sizeof why, "VOL+ held at power-on");
-    else
+    if (!bootguard_crashed(&rec) && s_boot_key != KEY_UP)
         return;
+    recovery_language();
+    if (bootguard_crashed(&rec))
+        snprintf(why, sizeof why, g_cfg.russian ? ui_words.recover_fault : "after a fault (x%u) at %08x", (unsigned)rec.count, (unsigned)rec.pc);
+    else
+        snprintf(why, sizeof why, "%s", g_cfg.russian ? ui_words.recover_key : "VOL+ held at power-on");
     log_printf("recovery: %s (lr %08x); storage %s", why, bootguard_crashed(&rec) ? (unsigned)rec.lr : 0u, s_emmc);
     log_flush("recovery");
     for (;;) {
         int k = KEY_NONE;
 
         power_screen(1);
-        screen("Recovery");
+        screen(g_cfg.russian ? ui_words.recover : "Recovery");
         line(1, why);
-        line(2, s_user ? "storage ok" : s_emmc[0] ? s_emmc : "storage: none");
-        line(4, "PLAY  install an update (MINIV*.IMG)");
-        line(5, "MENU  USB disk: copy the image");
-        line(6, "BACK  start normally");
-        line(7, "VOL-  USB recovery for a computer");
-        line(8, "POWER off");
+        line(2, s_user ? g_cfg.russian ? ui_words.recover_ok : "storage ok" : s_emmc[0] ? s_emmc : g_cfg.russian ? ui_words.recover_none : "storage: none");
+        line(4, g_cfg.russian ? ui_words.recover_img : "PLAY  install an update (MINIV*.IMG)");
+        line(5, g_cfg.russian ? ui_words.recover_copy : "MENU  USB disk: copy the image");
+        line(6, g_cfg.russian ? ui_words.recover_back : "BACK  start normally");
+        line(7, g_cfg.russian ? ui_words.recover_pc : "VOL-  USB recovery for a computer");
+        line(8, g_cfg.russian ? ui_words.recover_off : "POWER off");
         display_flush_rows(0, DISPLAY_H - 1);
         while (keys_power())
             cpu_wait_tick();
@@ -1367,8 +1403,8 @@ static void recovery_menu(void)
         if (k == KEY_SELECT && s_user) {
             update_prompt();
         } else if (k == KEY_MENU && s_user) {
-            screen("Recovery: USB disk");
-            line(2, "connect the cable (BACK: cancel)");
+            screen(g_cfg.russian ? ui_words.recover_disk : "Recovery: USB disk");
+            line(2, g_cfg.russian ? ui_words.recover_wait : "connect the cable (BACK: cancel)");
             display_flush_rows(0, DISPLAY_H - 1);
             while (!usb_cable() && input_map_adc(keys_adc()) != KEY_BACK)
                 cpu_wait_tick();
@@ -1455,7 +1491,7 @@ int ap_diag_count(void) { return 14; }
 
 OVL_TEXT(layb) void diag_row(int i, row_t *r)
 {
-    static const char *const l[14] OVL_RODATA(layb) = { ui_words.core_a, ui_words.core_b, ui_words.battery, "eMMC", ui_words.sd_card, "USB", "USB diag",
+    static const char *const l[14] OVL_RODATA(layb) = { ui_words.core_a, ui_words.core_b, ui_words.battery, "eMMC", ui_words.sd_card, "USB", ui_words.usb_diag,
                                        ui_words.frames, ui_words.last_frame, ui_words.key_to_pixels, ui_words.display_path, ui_words.display_ops,
                                        ui_words.keys, ui_words.input };
     const display_stats_t *d = display_stats();
@@ -1468,8 +1504,8 @@ OVL_TEXT(layb) void diag_row(int i, row_t *r)
     case 1: snprintf(v, n, "%u MHz", (unsigned)(clock_core_b_hz() / 1000000u)); break;
     case 2: snprintf(v, n, "%s", power_battery_text()); break;
     case 3: snprintf(v, n, "%s", s_emmc); break;
-    case 4: snprintf(v, n, "%s", sdcard_text()); break;
-    case 5: snprintf(v, n, "%s", s_usb); break;
+    case 4: snprintf(v, n, "%s", sdcard_mounted() ? sdcard_text() : ui_words.no_card); break;
+    case 5: snprintf(v, n, "%s", s_usb[0] ? s_usb : ui_words.plug_usb); break;
     case 6: snprintf(v, n, "%s", usbd_text()); break;
     case 7: snprintf(v, n, ui_words.u_u_slow, (unsigned)d->frames, (unsigned)d->slow); break;
     case 8: snprintf(v, n, ui_words.u_u_ms_u_rows, (unsigned)(d->last_us / 1000u), (unsigned)(d->last_us / 100u % 10u),
@@ -1525,7 +1561,7 @@ void ap_ui_loop(void)
             log_printf("fw: slot repair %d (%s)", r, r == 1 ? "slot 1 rebuilt from slot 2" :
                        r == 2 ? "slot 2 rebuilt from slot 1" : "failed");
         if (r < 0)
-            line(3, "firmware slots: repair failed");
+            line(3, g_cfg.russian ? ui_words.recover_failed : "firmware slots: repair failed");
     }
     bootcrumb(BC_RECOVERY);
     recovery_menu();      /* a fault last time, or VOL+ held: before anything else */

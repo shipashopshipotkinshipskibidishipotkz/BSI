@@ -2,13 +2,14 @@
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import ast
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
 from studio_device import Device
 from studio_template import MEDIA, Template, Store, encode_bsm, decode_bsm
-from studio_theme import CONFIG, LOOK, MOTION, PHOTO, STYLE, THEME, Style, replace_bytes
+from studio_theme import ASSETS, LAYOUT, PORTRAIT, CONFIG, LOOK, MOTION, PHOTO, STYLE, THEME, Style, replace_bytes
 
 
 class TemplateTest(unittest.TestCase):
@@ -51,6 +52,52 @@ class TemplateTest(unittest.TestCase):
 
     def restore(self):
         return self.store.restore(self.device, self.verify)
+
+    def test_portrait_matches_firmware_and_roundtrips(self):
+        profile = self.template.profile
+        source = (ASSETS.parent / 'firmware/ui/gothic_portrait.inc').read_text(encoding='utf-8')
+        builtin = ''.join(ast.literal_eval(s.strip()) for s in source.splitlines() if s.strip().startswith('"'))
+        self.assertEqual(profile.vertical.encode(), builtin.encode())
+        self.assertEqual((ASSETS / PORTRAIT).read_text(encoding='utf-8'), builtin)
+        wide = profile.layout.encode()
+        profile.portrait = True
+        item = next(e for e in profile.layout.screens['np'] if e.kind == 'cover')
+        item.nums[:2] = [14, 58]
+        expected = profile.layout.encode()
+        path = self.store.save(self.template)
+        with ZipFile(path) as archive:
+            self.assertEqual(archive.read(PORTRAIT), expected)
+            self.assertEqual(archive.read(LAYOUT), wide)
+        self.template = Template.load(path)
+        self.install()
+        loaded = Template.from_player(self.root)
+        self.assertEqual(loaded.profile.vertical.encode(), expected)
+        self.assertEqual(loaded.profile.landscape.encode(), wide)
+        self.restore()
+        self.assertEqual(self.snapshot(), self.before)
+
+    def test_legacy_template_preserves_portrait(self):
+        path = self.store.save(self.template)
+        with ZipFile(path) as archive:
+            self.assertNotIn(PORTRAIT, archive.namelist())
+        self.template = Template.load(path)
+        current = self.template.profile.vertical.encode().replace(b'cover 39', b'cover 18')
+        replace_bytes(self.root / PORTRAIT, current)
+        self.install()
+        self.assertEqual((self.root / PORTRAIT).read_bytes(), current)
+        self.restore()
+        self.assertEqual((self.root / PORTRAIT).read_bytes(), current)
+
+    def test_dimensions_checked_even_when_inactive(self):
+        profile = self.template.profile
+        bar = profile.vertical.screens['spectrum'][0]
+        bar.nums = [5, 65, 160, 205]
+        profile.vertical.encode()
+        for bad in ([5, 65, 166, 205], [5, 66, 160, 205], [0, 0, 54, 80]):
+            bar.nums = bad
+            with self.assertRaises(ValueError):
+                self.install()
+        self.assertEqual(self.snapshot(), self.before)
 
     def test_import_offline_replace(self):
         self.install()

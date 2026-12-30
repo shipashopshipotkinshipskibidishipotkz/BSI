@@ -26,6 +26,8 @@ extern volatile int g_sim_off;        /* the firmware powered off (the window cl
 extern volatile int g_sim_quit;       /* the window closed: the firmware thread stops at its next tick */
 
 void sim_battery(int percent, int usb);
+void sim_usbout(int on);
+int sim_usbout_active(void);
 uint32_t sim_now_ms(void);
 uint64_t sim_now_us(void);
 void sim_sleep_us(uint64_t us);

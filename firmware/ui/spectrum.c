@@ -20,7 +20,7 @@
 #include "services/config.h"
 #include "ui/layout.h"
 
-#define NFFT  256
+#include "player_work.h"
 #define NBAR  24
 /* The box, from the layout's [spectrum] (docs/LAYOUTS.md): its bar of kind=spectrum (s_e), parsed
  * before this overlay took the window (startup/ap_ovl.c ap_npx_draw). The bars stand on Y1; a bar and
@@ -53,7 +53,8 @@ static const uint8_t k_edge[NBAR + 1] = {
     1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 15, 18, 21, 24, 28, 32, 37, 43, 49, 56, 64, 73, 83, 94,
 };
 
-static int16_t s_re[NFFT], s_im[NFFT];
+#define s_re g_player_work.fft.re
+#define s_im g_player_work.fft.im
 static uint8_t s_bar[NBAR], s_peak[NBAR], s_hold[NBAR];
 
 static int isin(unsigned k)            /* sin(2 pi k / 256), Q15 */
@@ -107,13 +108,20 @@ static int height(unsigned m, int b)
 
 static int box(void)                   /* s_e: the layout's bars, or none (nothing drawn) */
 {
-    int n;
-    const lay_el_t *els = lay_screen_els(LS_SPECTRUM, &n);
-
+    /* Never page the parser in from stage: its built-in layout would
+     * replace our executing code. USB host may own the parser window. */
+    static const lay_el_t fallback = {
+        .x = BSI_PORTRAIT ? 13 : 12, .y = BSI_PORTRAIT ? 47 : 28,
+        .w = BSI_PORTRAIT ? 144 : 296, .h = BSI_PORTRAIT ? 202 : 97,
+        .color = LCOL_DEF, .color2 = LCOL_DEF, .a = LCOL_DEF, .b = LCOL_DEF
+    };
+    s_e = &fallback;
+    if (g_lscr_id != LS_SPECTRUM || g_lscr_key != g_lay_key || g_lay_key < 0)
+        return 2;
     s_e = NULL;
-    for (int i = 0; i < n; i++)
-        if (els[i].kind == LK_BAR && els[i].field == LF_SPECTRUM && els[i].h > 8)
-            s_e = &els[i];
+    for (int i = 0; i < g_lscr_n; i++)
+        if (g_lscr[i].kind == LK_BAR && g_lscr[i].field == LF_SPECTRUM && g_lscr[i].h > 8)
+            s_e = &g_lscr[i];
     return s_e != NULL;
 }
 
@@ -134,6 +142,7 @@ void viz_tick(int mode)
     if (!box())
         return;
     uint16_t peaks[2] = {0};
+    g_player_work.lyrics_seq = 0;
     ok = audio_pcm_window(s_re, NFFT, peaks) > 0;
     if (mode == NPV_SCOPE || mode == NPV_METERS) {
         if (!ok) memset(s_re, 0, sizeof s_re);
@@ -314,10 +323,13 @@ static void instruments(const display_band_t *d)
 
 void viz_draw(int mode)
 {
-    lay_ctx_t x = { viz_words, 0, 0, 0, NO_ICON, 0, T->text, 137 };
-    lay_screen_draw(LS_SPECTRUM, &x, 0);
-    if (!box()) return;
-    if (s_last_mode != mode) {
+    lay_ctx_t x = { viz_words, 0, 0, 0, NO_ICON, 0, T->text, BAND_Y - 1 };
+    int source = box();
+    if (source != 2)   /* never re-enter the layout parser from the USB fallback */
+        lay_screen_draw(LS_SPECTRUM, &x, 0);
+    if (!source) return;
+    if (s_last_mode != mode || g_player_work.lyrics_seq) {
+        g_player_work.lyrics_seq = 0;
         s_last_mode = (uint8_t)mode;
         memset(s_re, 0, sizeof s_re);
         memset(s_level, 0, sizeof s_level);

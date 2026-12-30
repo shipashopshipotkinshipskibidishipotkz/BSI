@@ -1,0 +1,97 @@
+[header]
+height 26
+box 5 24 160 1 color=divider
+box 5 24 18 1 color=accent
+box 147 24 18 1 color=accent
+part battery y=18
+part volume font=s8 y=16 gap=6
+part lock y=18 gap=14 color=warn
+title font=m13 x=21 y=18 ix=5 iy=6 color=text on=accent toast=26
+[list]
+row 39
+select 3 1 161 37 color=sel_bg
+select 3 1 161 37 color=divider style=outline
+select 3 6 2 27 color=accent
+mark 9 12 numx=6 numw=18 numy=24 numfont=s8
+value 25 32 126 font=b13 color=value on=accent gap=0
+label 25 16 126 font=b13 bold=m13 on=text
+chev 152 14 take=0 on=accent
+scroll 167
+[np]
+frame 30 43 110 110 color=divider
+box 57 39 56 1 color=accent
+box 83 36 4 7 color=accent
+frame 37 50 96 96 color=accent
+cover 39 52 92 noart=solid color=accent tint=gray pause=1
+text 6 181 158 field=title font=gothic align=c
+text 6 205 158 field=artist font=m13 color=accent align=c
+text 6 225 158 field=album font=b13 color=text_dim align=c
+box 26 239 118 1 color=divider
+box 78 239 14 1 color=accent
+text 5 260 160 field=facts font=s8 align=c color=text_dim
+bar 9 274 152 3 kind=progress style=line
+text 9 294 72 field=elapsed font=s8
+text 89 294 72 field=total font=s8 align=r
+[idle]
+bar 135 10 23 10 kind=level style=outline track=text_dim
+box 158 13 2 4 color=text_dim
+text 79 19 50 field=battery font=s8 align=r color=text_dim
+text 4 54 162 field=clock font=d28 align=c
+text 4 74 162 field=date font=b13 align=c color=accent
+frame 5 243 160 51 color=divider
+box 7 245 156 47 color=surface
+recent 11 252
+text 49 262 108 field=title font=m13
+text 49 282 108 field=artist font=b13 color=text_dim
+[lyrics]
+text 9 62 152 field=lyric at=-2 font=b13 color=text_off align=c
+text 9 89 152 field=lyric at=-1 font=b13 color=text_dim align=c
+box 63 108 44 1 color=divider
+text 6 139 158 field=lyric at=0 font=gothic color=accent wrap=2 pitch=20 grow=20 align=c
+text 9 185 152 field=lyric at=1 font=b13 color=text_dim flow=1 align=c
+text 9 212 152 field=lyric at=2 font=b13 color=text_off flow=1 align=c
+text 9 239 152 field=lyric at=3 font=b13 color=text_off flow=1 align=c
+text 6 146 158 field=nolyrics font=b13 color=text_dim align=c
+[next]
+text 8 56 154 text="Up next" font=gothic color=accent
+text 8 89 15 field=upnum at=0 font=s8 color=accent
+text 26 89 136 field=upnext at=0 font=m13 wrap=2 pitch=17
+box 8 120 154 1 color=divider
+text 8 148 15 field=upnum at=1 font=s8 color=accent
+text 26 148 136 field=upnext at=1 font=b13 wrap=2 pitch=17
+box 8 179 154 1 color=divider
+text 8 207 15 field=upnum at=2 font=s8 color=accent
+text 26 207 136 field=upnext at=2 font=b13 wrap=2 pitch=17
+text 8 89 154 field=endqueue font=b13 color=text_dim
+[spectrum]
+bar 13 47 144 202 kind=spectrum color=bar_fill
+[question]
+text 7 41 156 field=line1 font=m13 color=tone
+text 7 59 156 field=line2 font=b13 color=text_dim
+box 6 63 158 1 color=divider
+[slider]
+text 6 90 158 field=label font=m13 align=c color=accent
+text 0 135 170 field=value font=d28 align=c
+bar 10 160 150 8 kind=level ticks=1
+text 10 192 50 field=min font=s8 color=text_dim
+text 110 192 50 field=max font=s8 align=r color=text_dim
+text 6 236 158 field=note font=b13 align=c color=text_dim
+[info]
+row 35
+text 8 37 154 field=label font=m13 color=accent
+text 8 53 154 field=value font=b13 color=tone
+[eq]
+text 5 53 160 field=band font=m13 align=c color=accent
+bar 10 67 150 155 kind=eq font=s8 labels=240
+[rename]
+text 6 72 158 text="Name" font=m13 color=accent align=c
+frame 6 86 158 30 color=divider
+text 12 107 146 field=entry font=gothic
+box 71 132 28 34 color=sel_bg
+frame 71 132 28 34 color=accent
+text 7 156 28 field=letter at=-2 font=m13 align=c color=text_dim
+text 39 156 28 field=letter at=-1 font=m13 align=c color=text_dim
+text 71 156 28 field=letter at=0 font=t17 align=c color=sel_text
+text 103 156 28 field=letter at=1 font=m13 align=c color=text_dim
+text 135 156 28 field=letter at=2 font=m13 align=c color=text_dim
+text 7 198 156 field=hint font=b13 wrap=2 pitch=18 align=c color=text_dim

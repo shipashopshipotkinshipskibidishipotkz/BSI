@@ -260,7 +260,11 @@ static uint32_t csd_v1_sectors(const uint32_t *csd)
     return (uint32_t)(((uint64_t)c_size << (mult + 2u) << bl) >> 9);
 }
 
-static uint32_t s_idb1[128], s_idbw[128];   /* sector 0x40 at 1 bit, then at the new width */
+/* emmc_init reads EXT_CSD first, then compares sector 0x40 at two bus
+ * widths. Only after init does emmc_layout use both sectors together. */
+static uint32_t s_buf[256];
+#define s_idb1 (s_buf)
+#define s_idbw (s_buf + 128)
 
 static int block_read(uint32_t arg, uint32_t count, void *buf);
 
@@ -325,7 +329,7 @@ static int set_width(int width)
         return WD(4, r), -1;
     MMC[CTYPE] = width == 8 ? 0x10000u : 1u;
     r = read_idb(s_idbw);
-    if (r == 0 && !memcmp(s_idb1, s_idbw, sizeof s_idbw)) {
+    if (r == 0 && !memcmp(s_idb1, s_idbw, 128 * sizeof *s_idbw)) {
         s_width = width;
         WD(7, 0);
         return 0;
@@ -377,7 +381,7 @@ static int sdnand_init(int v2)
     if (read_idb(s_idb1) == 0 && send_cmd(55, s_rca, F_RESP | F_CRC, 0) == 0 &&
         send_cmd(6, 2, F_RESP | F_CRC, 0) == 0) {           /* ACMD6: 4-bit */
         MMC[CTYPE] = 1u;
-        if (read_idb(s_idbw) == 0 && !memcmp(s_idb1, s_idbw, sizeof s_idbw)) {
+        if (read_idb(s_idbw) == 0 && !memcmp(s_idb1, s_idbw, 128 * sizeof *s_idbw)) {
             s_width = 4;
         } else {
             MMC[CTYPE] = 0;
@@ -394,7 +398,7 @@ int emmc_width(void)        { return s_width; }
 
 int emmc_init(void)
 {
-    static uint32_t ext_csd[128];
+    uint32_t *ext_csd = s_buf;
     uint32_t i, csd[4];
 
     select_mmc(0);
@@ -1251,8 +1255,6 @@ int sd_write_async(uint32_t lba, uint32_t count, const void *buf)
 
 
 uint32_t sd_written(void) { return s_sd_wr; }
-
-static uint32_t s_buf[256];
 
 /* emmc_layout() and its volume probe: their own header, so the host test builds the same code
  * (drivers/tests/test_emmc_layout.c). */

@@ -10,7 +10,7 @@ from nocturne import storkyrkan
 from media import SLOTS, raster
 from studio_media import unpack
 from studio_template import Template, encode_bsm, decode_bsm
-from studio_preview import render
+from studio_preview import panel_picture, render
 
 IMAGES = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1])) / 'docs/images'
 TIMING = {'slow': (100, 300, 190), 'normal': (100, 200, 125), 'fast': (100, 150, 90)}
@@ -82,12 +82,14 @@ def scene(template, section, art, index=0, selected=None):
     images = frames(slot, template.media[slot]) if slot in template.media else []
     picture = images[index % len(images)] if images else None
     if section == 'boot':
-        im = (picture or Image.new('L', (160,85), 12)).resize((320,170), Image.Resampling.NEAREST)
+        im = Image.new('RGB', profile.size, 'black')
+        panel_picture(im, picture or Image.new('L', (160,85), 12))
+        x, y = im.width // 2, im.height // 2
         if not profile.style.flags & 1:
             d = ImageDraw.Draw(im)
-            d.rectangle((103,60,216,109), fill='#080808', outline='#cdcdcd')
-            d.text((160,84), 'BSI', 'white', font=ImageFont.truetype('segoeuib.ttf',28), anchor='mm')
-        return im.resize((640,340), Image.Resampling.NEAREST), []
+            d.rectangle((x-57,y-25,x+56,y+24), fill='#080808', outline='#cdcdcd')
+            d.text((x,y-1), 'BSI', 'white', font=ImageFont.truetype('segoeuib.ttf',28), anchor='mm')
+        return im.resize((im.width*2, im.height*2), Image.Resampling.NEAREST), []
     if slot == 'character':
         art = picture
     return render(profile, section, picture if section == 'idle' else None, art, selected,

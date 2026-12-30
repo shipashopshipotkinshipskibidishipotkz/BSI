@@ -41,6 +41,7 @@
     "text 4 74 162 field=date font=b13 align=c color=accent\n"
     "frame 5 243 160 51 color=divider\n"
     "box 7 245 156 47 color=surface\n"
+    "recent 11 252\n"
     "text 49 262 108 field=title font=m13\n"
     "text 49 282 108 field=artist font=b13 color=text_dim\n"
     "[lyrics]\n"

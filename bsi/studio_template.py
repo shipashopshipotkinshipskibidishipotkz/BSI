@@ -134,7 +134,8 @@ class Template:
     def _validate(self):
         _name(self.name)
         self.profile.style.encode()
-        self.profile.layout.encode()
+        self.profile.landscape.encode()
+        self.profile.vertical.encode()
         if not self.profile.fonts.keys() <= set(FONTS) or not self.media.keys() <= MEDIA.keys():
             raise ValueError('Неизвестный тип ресурса в шаблоне.')
         for slot, data in self.media.items():
