@@ -576,6 +576,12 @@ static void gpio_blit(int x0, int y0, int x1, int y1, const uint16_t *src, int p
     int w = x1 - x0 + 1;
 
     gpio_window(x0, y0, x1, y1);
+    /* A packed rotated strip is a single stream, even for an odd last
+     * strip. Align once instead of restarting the GPIO loop on every row. */
+    if (pitch == w) {
+        w *= y1 - y0 + 1;
+        y1 = y0;
+    }
     for (int y = y0; y <= y1; y++, src += pitch) {
         int a = ((uintptr_t)src & 2u) != 0;      /* (the word loads want a word-aligned row) */
 

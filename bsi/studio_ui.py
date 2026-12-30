@@ -50,7 +50,8 @@ QFrame#tools {border-left:1px solid #2c3037}
 QFrame#box {background:#20242a; border:1px solid #31353b; border-radius:12px}
 QFrame#rule {background:#30343a}
 QLabel {background:transparent}
-QLabel#name {font-size:21px; font-weight:700; color:#f6faf8}
+QLabel#version {font-size:11px; font-weight:650; color:#c1f997; background:#29372d; border-radius:5px; padding:3px 5px}
+QLabel#name {font-size:19px; font-weight:700; color:#f6faf8}
 QLabel#title {font-size:23px; font-weight:650}
 QLabel#h {font-size:16px; font-weight:600}
 QLabel#sub {color:#b4bdc8; font-size:13px}
@@ -65,9 +66,9 @@ QPushButton:disabled {color:#717b85; background:#202329; border-color:#30343a}
 QPushButton#primary:enabled {background:#c1f997;color:#142010; border-color:#c1f997;font-weight:650}
 QPushButton#primary:hover {background:#dcffc2}
 QPushButton#flat,QPushButton#nav,QPushButton#seg {background:transparent;border:1px solid transparent;color:#b9c0ca}
-QPushButton#nav {text-align:left;padding:7px 10px;font-size:14px}
+QPushButton#nav {text-align:left;padding:6px 10px;font-size:14px}
 QPushButton#flat:hover,QPushButton#nav:hover,QPushButton#seg:hover {background:#292e34;color:white}
-QPushButton#nav:checked {background:#29372d;color:#c1f997;font-weight:600}
+QPushButton#nav:checked {background:#29372d;color:#c1f997;font-weight:600;border-left:3px solid #c1f997;padding-left:8px}
 QPushButton#seg {padding:4px 9px; font-size:13px;border-radius:6px}
 QPushButton#seg:checked {background:#393f47;color:white}
 QPushButton#flat:disabled {color:#59616d}
@@ -159,6 +160,8 @@ def scroll(page):
 
 
 def button(title, fn, glyph=None, style='', tip=''):
+    if glyph and title and style != 'nav':
+        title = '  ' + title.lstrip()
     w = QPushButton(title)
     w.setObjectName(style)
     w.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -258,11 +261,13 @@ def slider(low, high, value, fn):
 class Canvas(QWidget):
     """Orientation-aware viewport with pointer coordinates in firmware pixels."""
     pointer = pyqtSignal(str, int, int)
+    nudge = pyqtSignal(int, int)
     dropped = pyqtSignal(list)
 
     def __init__(self):
         super().__init__()
         self.setMinimumSize(320,210)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.screen = None
         self.panel_size = (320, 170)
         self.native = False
@@ -304,6 +309,18 @@ class Canvas(QWidget):
             return
         self.pointer.emit(kind, int((e.position().x()-r.x())*self.panel_size[0]/r.width()),
                           int((e.position().y()-r.y())*self.panel_size[1]/r.height()))
+
+    def keyPressEvent(self, event):
+        arrows = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0),
+                  Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1)}
+        mods = event.modifiers()
+        if event.key() in arrows and mods in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier):
+            dx, dy = arrows[event.key()]
+            step = 10 if mods == Qt.KeyboardModifier.ShiftModifier else 1
+            self.nudge.emit(dx * step, dy * step)
+            event.accept()
+        else:
+            super().keyPressEvent(event)
 
     def mousePressEvent(self, e):
         self.send(e,'press')

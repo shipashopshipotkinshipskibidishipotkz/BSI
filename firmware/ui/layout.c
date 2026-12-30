@@ -439,17 +439,20 @@ static fs_file_t *lay_open1(const char *name)
  * when it is the theme's own (a bundle is on: Display > Look shows its name, ui/screens.c). */
 static fs_file_t *lay_open(void)
 {
-#if BSI_PORTRAIT
-    /* Outside LAYOUTS so a horizontal player never offers portrait coordinates. */
-    g_lay_own = 1;
-    return !strcmp(theme_now(), THEME_GOTHIC) ? fs_open_read("/Internal/GILB/PORTRAIT.TXT") : NULL;
-#else
+    if (BSI_PORTRAIT) {
+        /* Keep vertical coordinates out of the horizontal layout picker. */
+        g_lay_own = 1;
+        return !strcmp(theme_now(), THEME_GOTHIC) ? fs_open_read("/Internal/GILB/PORTRAIT.TXT") : NULL;
+    }
     fs_file_t *f = lay_open1(theme_now());
 
     g_lay_own = f != NULL;
     return f ? f : lay_open1(g_cfg.layout);
-#endif
 }
+
+static const char portrait_layout[] =
+#include "gothic_portrait.inc"
+    ;
 
 /* The Look's layout parsed into g_lay and g_lrow if it is not already: the file's sections, the
  * built-in's for those it does not have. */
@@ -457,11 +460,17 @@ int lay_load(void)
 {
     int had = 0;
     const char *name = g_cfg.layout, *th = theme_now();
-    int32_t key = (int32_t)(((hash(name) ^ hash(th) * 31u) & 0xFFFFu));
+    int32_t key = (int32_t)((hash(name) ^ hash(th) * 31u) & 0xFFFFu) | (BSI_PORTRAIT << 16);
     src_t s;
+    const char *builtin;
 
     if (g_lay_key == key && g_lay_n)
         return 1;
+    /* Fail before replacing any cached coordinates if the built-in
+     * layout could not load. The caller can keep the old orientation. */
+    builtin = BSI_PORTRAIT ? portrait_layout : ap_lay_builtin();
+    if (!builtin)
+        return 0;
     memset(g_scroll, 0, sizeof g_scroll);
     g_lay_key = key;
     memset(&s, 0, sizeof s);
@@ -470,11 +479,8 @@ int lay_load(void)
         fs_close(s.f);
     }
     memset(&s, 0, sizeof s);
-    if (!(s.mem = ap_lay_builtin())) {   /* (the built-ins cannot be had: tried again at the next list) */
-        g_lay_key = -1;
-        return 0;
-    }
-    parse(&s, had | (had && !(had & 4) ? 4 : 16));
+    s.mem = builtin;
+    parse(&s, had | (!BSI_PORTRAIT && had && !(had & 4) ? 4 : 16));
     return 1;
 }
 
@@ -498,7 +504,7 @@ int lay_screen(int id)
     }
     if (!had) {
         memset(&s, 0, sizeof s);
-        if ((s.mem = ap_lay_builtin()) != NULL)
+        if ((s.mem = BSI_PORTRAIT ? portrait_layout : ap_lay_builtin()) != NULL)
             parse(&s, 23);
         for (int i = 0; !BSI_PORTRAIT && id != LS_IDLE && i < g_lscr_n; i++)
             g_lscr[i].y += g_hdr_h - 20;  /* (the built-ins are for the 20 px header: under a taller one) */

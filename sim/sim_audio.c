@@ -349,7 +349,7 @@ static int probe(const char *path, audio_track_t *t)
 static int s_playing;
 static uint32_t s_seq;
 static audio_track_t s_track;
-static int s_vol_db = -40;
+static _Atomic int s_vol_db = -40;  /* also read by the script thread */
 static uint32_t s_seek_ms;
 
 /* Open what queue_take hands out next (skipping what doesn't open, as audio.c's open_next). */
@@ -440,7 +440,7 @@ void audio_stop(void)
 {
     decoder_stop();
     s_playing = 0;
-    memset(&s_track, 0, sizeof s_track);
+    /* Match the device: track metadata remains visible after a USB stop. */
 }
 
 /* The end of a track: the next one the queue hands out, or the end of playing. */
@@ -469,11 +469,12 @@ int audio_status(audio_status_t *st)
 
     memset(st, 0, sizeof *st);
     st->playing = s_playing;
-    if (!s_playing || !s_track.seq)
+    if (!s_track.seq)
         return 0;
     st->seq = s_track.seq;
     st->track = s_track;
-    queue_heard_ref((int)s_track.index, &s_track.ref, s_track.kind);
+    if (s_playing)
+        queue_heard_ref((int)s_track.index, &s_track.ref, s_track.kind);
     pthread_mutex_lock(&s_mx);
     played = s_consumed;
     st->underruns = s_underruns;
@@ -550,24 +551,22 @@ int audio_seek(uint32_t ms)
 }
 
 /* The Spectrum view's samples: the n frames about to be heard, mono (audio.h). */
-int audio_pcm_window(int16_t *out, int n, uint16_t peaks[2])
+int audio_pcm_window(int16_t *out, int n)
 {
     int ok;
 
     pthread_mutex_lock(&s_mx);
     ok = s_playing && !s_paused && s_wr - s_rd >= (uint32_t)n;
+    int active = 0;
     for (int i = 0; ok && i < n; i++) {
         uint32_t k = (s_rd + (uint32_t)i) % RING_FRAMES * 2u;
 
         int left = s_ring[k], right = s_ring[k + 1];
         out[i] = (int16_t)((left + right) / 2);
-        if (left < 0) left = -left;
-        if (right < 0) right = -right;
-        if (left > peaks[0]) peaks[0] = (uint16_t)left;
-        if (right > peaks[1]) peaks[1] = (uint16_t)right;
+        active |= out[i];
     }
     pthread_mutex_unlock(&s_mx);
-    return ok ? (int)DEV_RATE : -1;
+    return active ? (int)DEV_RATE : -1;
 }
 
 void audio_start_at(uint32_t ms)

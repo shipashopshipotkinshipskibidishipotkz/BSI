@@ -12,6 +12,12 @@
 /* GILB.TXT (2026-12-04): Chromium browsers hide *.cfg files from web pages, so Echo Library could not
  * see GILB.CFG; services/gilb_move.c renames GILB.CFG (or RECHORD.CFG) to this once, at boot */
 #define CONFIG_PATH "/Internal/GILB.TXT"
+#ifndef BSI_DEFAULT_PORTRAIT
+#define BSI_DEFAULT_PORTRAIT 0
+#endif
+#if BSI_DEFAULT_PORTRAIT != 0 && BSI_DEFAULT_PORTRAIT != 1
+#error "PORTRAIT must be 0 or 1"
+#endif
 #define BSI_SETTINGS "/Internal/BSI/SETTINGS.TXT"
 #define LOOK_PATH "/Internal/GILB/LOOK.TXT"   /* GILB's Land's selection after an install (config_look_file) */
 
@@ -64,6 +70,7 @@ typedef struct {
     uint8_t clock;               /* clock=12|24|off: the time in the header (services/wallclock.h) */
     uint8_t grid;                /* album_grid=year|name: Library > Albums' cells, the cover and the year
                                   * (0), or its name too (1) (ui/nav.c nav_grid_draw) */
+    uint8_t portrait;            /* BSI/SETTINGS.TXT portrait=off|on */
     uint8_t palette;             /* follow the current artwork in Gothic */
     uint8_t russian;             /* BSI/SETTINGS.TXT language=en|ru */
     uint8_t tab_motion;          /* tab_animation=off|on */

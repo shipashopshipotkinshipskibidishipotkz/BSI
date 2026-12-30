@@ -255,6 +255,8 @@ SECTIONS
         {
             KEEP(*(.ovl_hdr.layb))
             *(.ovl.layb.*)
+            /* Full-screen cover and lock return before the player/tab pass. */
+            *stage.o(.text* .rodata*)
             *(.rodata.ovl_layb .rodata.ovl_layb.*)
             *(.text.ovl_layb .ovl_text_layb)
             . = ALIGN(4);
@@ -274,7 +276,6 @@ SECTIONS
             KEEP(*(.ovl_hdr.stage))
             *(.ovl.stage.*)
             *gothic_tabs.o(.text* .rodata*)
-            *stage.o(.text* .rodata*)
             *layout_player.o(.text* .rodata*)
             *spectrum.o(.text* .rodata*)
             *(.text.ovl_stage .ovl_text_stage .rodata.ovl_stage .rodata.ovl_stage.*)

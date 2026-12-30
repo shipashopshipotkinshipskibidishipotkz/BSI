@@ -206,5 +206,41 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
 
 
+    def test_review_is_read_only_and_rejects_stale_file(self):
+        plan = self.store.preview(self.template, self.device, self.verify)
+        self.assertEqual(self.snapshot(), self.before)
+        self.assertFalse(self.store.has_backup(self.device))
+        self.assertIn(CONFIG, plan[1])
+        self.assertNotIn('Music/track.mp3', plan[1])
+        (self.root / CONFIG).write_bytes(b'volume=-42\n')
+        before = self.snapshot()
+        with self.assertRaisesRegex(OSError, 'изменились'):
+            self.store.install(self.template, self.device, self.verify, approved=plan)
+        self.assertEqual(self.snapshot(), before)
+        self.assertFalse(self.store.has_backup(self.device))
+
+    def test_orientation_palette_install_and_recovery(self):
+        (self.root / MOTION).write_bytes(b'palette=off\nportrait=on\ncustom=keep\n')
+        self.template.profile.settings.update(portrait='off', palette='on')
+        self.store.save(self.template)
+        loaded = self.store.load(self.template.name)
+        loaded.profile.portrait = True
+        plan = self.store.preview(loaded, self.device, self.verify)
+        self.assertEqual(self.store.install(loaded, self.device, self.verify, approved=plan), len(plan[1]))
+        self.assertIn(b'portrait=off', (self.root / MOTION).read_bytes())
+        self.assertIn(b'palette=on', (self.root / MOTION).read_bytes())
+        self.assertIn(b'custom=keep', (self.root / MOTION).read_bytes())
+        self.assertEqual(self.store.preview(loaded, self.device, self.verify), ({}, {}))
+        self.restore()
+        self.assertEqual((self.root / MOTION).read_bytes(), b'palette=off\nportrait=on\ncustom=keep\n')
+
+    def test_legacy_template_keeps_17_flags(self):
+        (self.root / MOTION).write_bytes(b'palette=on\nportrait=on\n')
+        self.install()
+        settings = (self.root / MOTION).read_bytes()
+        self.assertIn(b'portrait=on', settings)
+        self.assertIn(b'palette=on', settings)
+
+
 if __name__ == '__main__':
     unittest.main()

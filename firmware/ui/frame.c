@@ -284,8 +284,10 @@ static int draw_overlay(void)
             ui_fill(0, 0, DISPLAY_W, HOLD_Y + 1, t->background);
             ui_fill(0, 0, ti->a, HOLD_Y + 2, k);
             ui_icon(s_toast.icon != NO_ICON ? s_toast.icon : ICON_CHECK, ti->w, ti->h, t->on_accent);
-            tx = ti->x + ui_text(lay_font(ti->font, ti->b, s_head), ti->x, ti->y, DISPLAY_W - 8 - ti->x, 0, s_head, k, 0,
-                                 HOLD_Y) + 8;
+            /* The toast's icon cell can be wider than the normal title indent. */
+            tx = ti->x > ti->a + 4 ? ti->x : ti->a + 4;
+            tx += ui_text(lay_font(ti->font, ti->b, s_head), tx, ti->y, DISPLAY_W - 8 - tx, 0, s_head, k, 0,
+                          HOLD_Y) + 8;
             if (r)
                 ui_text(&font_b13, tx, ti->y, DISPLAY_W - 8 - tx, 0, r, t->text, 0, HOLD_Y);
             return 1;

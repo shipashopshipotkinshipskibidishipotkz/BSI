@@ -26,6 +26,7 @@
 #include "drivers/panel_io.h"
 #include "drivers/text.h"
 #include "services/config.h"
+#include "ui/nav.h"
 #include "ui/words.h"
 #include "drivers/usb_msc.h"
 #include "drivers/usb_out.h"
@@ -275,7 +276,7 @@ static int a_fast(int on)
 
 static const gilb_api_t k_api = {
     .version = GILB_API_VERSION, .api_size = sizeof(gilb_api_t),
-    .board = BOARD == BOARD_512M, .screen_w = DISPLAY_W, .screen_h = DISPLAY_H,
+    .board = BOARD == BOARD_512M,
     .blit = a_blit, .sync = panel_io_sync, .backlight = a_backlight, .glyph = a_glyph,
     .key = a_key, .poll = a_poll, .ms = a_ms, .sleep_ms = a_sleep,
     .open = a_open, .read = a_read, .write = a_write, .seek = a_seek, .size = a_size, .close = a_close,
@@ -479,7 +480,10 @@ static void run(int i)
         L->lent_a = 0;
         L->lent_b = 0;
         L->serial = 0;
-        rc = entry(&k_api);
+        gilb_api_t api = k_api;
+        api.screen_w = DISPLAY_W;
+        api.screen_h = DISPLAY_H;
+        rc = entry(&api);
         panel_io_sync();
         log_printf("programs: %s ended (%d)", s_file[i], rc);
         (void)cpuclk_program(0);     /* (fast: the UI point again, before anything else) */
@@ -525,7 +529,7 @@ void programs_run(void)
         int steps, k;
 
         draw_list(sel, top);
-        k = next_key(0xFFFFFFFFu, &steps);
+        k = nav_direction_key(next_key(0xFFFFFFFFu, &steps));
         if (k == KEY_UP)
             sel = sel - steps < 0 ? 0 : sel - steps;
         else if (k == KEY_DOWN)

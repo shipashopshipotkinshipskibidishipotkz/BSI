@@ -1,5 +1,6 @@
 """Verify linked ARM USB string tables and update header, without a device."""
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -11,13 +12,17 @@ from pack_fw1 import Elf32
 
 path = Path(sys.argv[1])
 elf = Elf32(path.read_bytes())
+brand = (Path(__file__).resolve().parents[1] / 'firmware/bsi_brand.h').read_bytes()
+version = re.search(rb'^#define BSI_VERSION "([^"]+)"', brand, re.M).group(1)
 # A working simulator does not prove that the linked ARM callbacks can
 # coexist with an interrupt handler in the USB host window.
 host, host_size = elf.section('.ovl_usbout')
 stage, stage_size = elf.section('.ovl_stage')
 assert host_size > 0 and stage_size > 0
 assert host == elf.section('.ovl_usbdac')[0]
-assert stage == elf.section('.ovl_layb')[0]
+full, full_size = elf.section('.ovl_layb')
+assert full == stage and full_size > 0
+assert full + full_size <= host or host + host_size <= full
 assert stage + stage_size <= host or host + host_size <= stage
 print(f'USB host {host:#010x}, player {stage:#010x}, independent SRAM windows OK')
 
@@ -47,7 +52,7 @@ for name, pid, product, serial in [
         raise AssertionError(f'USB descriptor table missing in {name}')
     if pid == 0x3203:
         assert b'BSI     ECHO MINI       0.1 ' in data
-        assert b'BSI 1.6.2-dev\0' in data
+        assert b'BSI ' + version + b'\0' in data
     print(f'071b:{pid:04x} {product.decode()} serial {serial.decode()} OK')
 
 header = bytearray(0x1f8)

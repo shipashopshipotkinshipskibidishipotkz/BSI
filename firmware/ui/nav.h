@@ -18,6 +18,15 @@
 #include "frame.h"
 #include "services/input.h"
 
+/* Map physical keys to their landscape bindings and vice versa. Keep the
+ * original events for ADC timing, holds, release, the lock chord and boot. */
+static inline int nav_direction_key(int key)
+{
+    if (BSI_PORTRAIT && (key == KEY_UP || key == KEY_DOWN))
+        return key == KEY_UP ? KEY_DOWN : KEY_UP;
+    return key;
+}
+
 /* The volume key that moves up in lists (and back a page): VOL+ by default. A build with
  * REVERSE_LISTS=1 (make; -DRECHORD_LISTS_REVERSED=1) gives it to VOL- and down to VOL+, for whom
  * the lower button should move up. Only list movement and paging: the volume, value editors and

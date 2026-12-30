@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include "../firmware/drivers/usb_uac_rknanoc.c"
 
+/* On hardware the USB host driver owns this shared storage. */
+usb_audio_buffers_t g_usb_audio_buffers;
 static int32_t ring[RING_FRAMES * 2];
 int32_t *audio_ext_ring(void) { return ring; }
 static uint32_t dma_pos;

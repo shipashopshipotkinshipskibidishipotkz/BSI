@@ -229,6 +229,10 @@ void list_reload(void)
 
     if (!is_list(p))
         return;
+    if (p->kind == PK_LIST) {
+        L.y0 = LIST_Y;
+        L.nr = LIST_ROWS(g_lrow_h);
+    }
     L.n = p->count ? p->count() : 0;
     clamp_view(e);
     for (int s = 0; s < L.nr && e->top + s < L.n; s++)
@@ -767,7 +771,7 @@ void nav_keys_changed(void)
 
     memset(&k, 0, sizeof k);
     for (const keydef_t *d = p ? p->keys : NULL; d && d->key; d++) {
-        int s = key_slot(d->key);
+        int s = key_slot(nav_direction_key(d->key));
         const char *l = labels[d->label];
 
         if (s < 0 || !d->label)
@@ -879,7 +883,7 @@ static void layer_key(const input_event_t *ev)
     switch (ev->key) {
     case KEY_UP:
     case KEY_DOWN:
-        ap_brightness(ev->key == KEY_VOL_UP ? 1 : -1);
+        ap_brightness(nav_direction_key(ev->key) == KEY_VOL_UP ? 1 : -1);
         nav_toast(ICON_SUN, TOAST_TEXT, ui_words.brightness_u_8, g_cfg.brightness);
         break;
     case KEY_SELECT:
@@ -899,8 +903,9 @@ static void layer_key(const input_event_t *ev)
 
 static const keydef_t *lookup(const page_t *p, const input_event_t *ev)
 {
+    int key = nav_direction_key(ev->key);
     for (const keydef_t *d = p ? p->keys : NULL; d && d->key; d++)
-        if (d->key == ev->key && d->gest == ev->gesture)
+        if (d->key == key && d->gest == ev->gesture)
             return d;
     return NULL;
 }
@@ -1076,7 +1081,10 @@ void nav_key(const input_event_t *ev)
         }
         if (tab && ev->gesture == IG_TAP) {
             frame_press(KEY_NONE);
-            ap_gothic_tabs(GOTHIC_TURN, ev->key == KEY_BACK ? -tab : tab);
+            /* Only tab navigation reverses. BACK still exits a nested page
+             * or full cover, and hold gestures keep their meanings. */
+            int previous = BSI_PORTRAIT ? KEY_MENU : KEY_BACK;
+            ap_gothic_tabs(GOTHIC_TURN, ev->key == previous ? -tab : tab);
             return;
         }
         if (tab == GOTHIC_PLAYER && ev->key == KEY_BACK && ev->gesture == IG_HOLD) {
@@ -1165,17 +1173,6 @@ void nav_tick(void)
         s_layer_at = 0;
         frame_layer(NULL);
     }
-    if (g_idle || g_locked) {             /* the idle screen: again when the minute or the battery changes */
-        static uint32_t s_was;
-        uint32_t s = 0, k;
-
-        (void)wallclock_now(&s);
-        k = s / 60u << 8 | power_battery()->vbus << 7 | power_battery()->pct10 / 10u;
-        if (k != s_was) {
-            s_was = k;
-            ui_invalidate_all();
-        }
-    }
     if (s_shot && !s_layer_at && !ui_is_dirty()) {
         int r = screenshot_save();
 
@@ -1197,6 +1194,18 @@ void nav_tick(void)
         return;
     s_force = 0;
     s_model_at = now;
+    if (g_idle || g_locked) {             /* the idle screen: again when the minute or the battery changes */
+        static uint32_t s_was;
+        uint32_t s = 0, k;
+        const power_battery_t *battery = power_battery();
+
+        (void)wallclock_now(&s);
+        k = s / 60u << 8 | battery->vbus << 7 | battery->pct10 / 10u;
+        if (k != s_was) {
+            s_was = k;
+            ui_invalidate_all();
+        }
+    }
     memset(&h, 0, sizeof h);
     nav_header(&h);
     if (p && p->kind == PK_LIST && L.n > L.nr)

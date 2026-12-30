@@ -137,11 +137,12 @@ static void screen(const char *title)
 
 /* Recovery must still work without settings, a readable language module
  * or loaded fonts. Leave the ROM entry path independent of storage. */
-static void recovery_language(void)
+static void boot_display_settings(void)
 {
+    display_rotate(BSI_DEFAULT_PORTRAIT);
     char text[256];
     fs_file_t *f;
-    if (!s_user || !text_font_loaded(&font_b13) || !(f = fs_open_read(BSI_SETTINGS)))
+    if (!s_user || !(f = fs_open_read(BSI_SETTINGS)))
         return;
     long n = fs_read(f, text, sizeof text - 1);
     fs_close(f);
@@ -150,9 +151,19 @@ static void recovery_language(void)
     for (char *p = text; p; ) {
         if (!strncmp(p, "language=ru", 11) && (!p[11] || p[11] == '\r' || p[11] == '\n'))
             g_cfg.russian = 1;
+        if (!strncmp(p, "portrait=on", 11) && (!p[11] || p[11] == '\r' || p[11] == '\n'))
+            display_rotate(1);
+        if (!strncmp(p, "portrait=off", 12) && (!p[12] || p[12] == '\r' || p[12] == '\n'))
+            display_rotate(0);
         p = strchr(p, '\n');
         if (p) ++p;
     }
+}
+
+static void recovery_language(void)
+{
+    if (!text_font_loaded(&font_b13))
+        g_cfg.russian = 0;
     if (g_cfg.russian) {
         ui_language_load();
         if (!ui_words.usb_disk[0]) g_cfg.russian = 0;
@@ -205,13 +216,16 @@ void ap_pump(void)                       /* (services/selftest.c too) */
         bt_app_tick();
 }
 
-/* KEY_SELECT = yes; BACK / power = no; any = 1 with any_key. */
-static int ask(int any_key)
+/* Once the slots change, the old player and settings code must not page
+ * overlays back in. Only the resident input scanner and timer run then. */
+enum { ASK_CONFIRM, ASK_ANY, ASK_INSTALLED };
+static int ask(int mode)
 {
     input_event_t ev;
 
     while (keys_power()) {
-        ap_pump();
+        if (mode != ASK_INSTALLED)
+            ap_pump();
         cpu_wait_tick();
     }
     input_mock_clear();
@@ -224,17 +238,19 @@ static int ask(int any_key)
             log_printf("ui: key %s%s on %s", ev.type >= 0 && ev.type < 8 ? k_names[ev.type] : "?",
                        ev.adc_value == INPUT_ADC_LONG ? " (hold)" : ev.adc_value == INPUT_ADC_REPEAT ? " (repeat)" : "",
                        nav_top() ? nav_top()->name : "-");
-            if (any_key || ev.type == KEY_SELECT)
+            if (mode != ASK_CONFIRM || ev.type == KEY_SELECT)
                 return 1;
             if (ev.type == KEY_BACK || ev.type == KEY_POWER)
                 return 0;
         }
-        ap_pump();
+        if (mode != ASK_INSTALLED)
+            ap_pump();
         cpu_wait_tick();
     }
 }
 
-static void power_off(const char *why);
+static void save_state(const char *why);
+static void cut_power(void);
 
 /* After a USB session: offer an update image (fw_update.c names) if present. */
 static void update_prompt(void)
@@ -256,7 +272,7 @@ static void update_prompt(void)
         line(2, buf);
         line(4, ru ? "Нажмите любую кнопку" : "press any key");
         display_flush_rows(0, DISPLAY_H - 1);
-        ask(1);
+        ask(ASK_ANY);
         return;
     }
     screen(ru ? "Обновление найдено" : "Firmware update detected");
@@ -270,10 +286,15 @@ static void update_prompt(void)
     }
     line(6, ru ? "Обновить? PLAY да · BACK нет" : "Update?  PLAY = yes   BACK = no");
     display_flush_rows(0, DISPLAY_H - 1);
-    if (!ask(0))
+    if (!ask(ASK_CONFIRM))
         return;
 
     screen(ru ? "Не выключайте плеер!" : "Updating - do NOT power off");
+    if (s_ui_up) {
+        ap_npx_queue(0);                 /* position before stop, old overlays still available */
+        player_stop();
+        save_state("before update");
+    }
     r = fw_update_install(&img, update_progress);
     log_printf("update: install %d", r);
     if (r) {
@@ -282,18 +303,19 @@ static void update_prompt(void)
         line(5, ru ? "Не выключайте! Переподключите USB" : "keep power on: unplug/replug USB");
         line(6, ru ? "Повтор или восстановление Maskrom" : "to retry, or debrick via maskrom");
         display_flush_rows(0, DISPLAY_H - 1);
-        ask(1);
+        ask(ASK_ANY);
         return;
     }
     r = fw_update_retire(&img);
     log_printf("update: retire %d", r);
     log_flush("update");
+    ap_bg_sync();
     snprintf(buf, sizeof buf, ru ? "Готово (очистка %d)" : "Update done (cleanup %d)", r);
     line(4, buf);
     line(5, ru ? "POWER · выключите и включите" : "press power to turn off, then on");
     display_flush_rows(0, DISPLAY_H - 1);
-    ask(1);                              /* no working warm reboot yet */
-    power_off(NULL);
+    ask(ASK_INSTALLED);                  /* no working warm reboot yet */
+    cut_power();
 }
 
 /* Before anything that ends the session (power off, USB disk): the settings and
@@ -325,6 +347,11 @@ static void power_off(const char *why)
     }
     screen(g_cfg.russian ? ui_words.powering_off : "Powering off");
     display_flush_rows(0, DISPLAY_H - 1);
+    cut_power();
+}
+
+static void cut_power(void)
+{
     while (keys_power())
         cpu_wait_tick();
     delay_ms(500);
@@ -499,7 +526,7 @@ OVL_TEXT(dev) void bt_listen_test(void)   /* in the Developer tests overlay (sta
     line(5, saved ? ui_words.listen_error : ui_words.listen_ok);
     line(7, ui_words.listen_done);
     display_flush_rows(0, DISPLAY_H - 1);
-    ask(1);
+    ask(ASK_ANY);
     ui_invalidate_all();
 }
 
@@ -536,6 +563,7 @@ static void usb_session(void)
         snprintf(s_usb, sizeof s_usb, "%s", ui_words.missing_volume);
         return;
     }
+    np_seek_cancel();                    /* no held or deferred seek may cross a disk session */
     player_stop();                       /* the PC may rewrite the files we stream */
     ap_lib_volume(0, LIB_EV_SUSPEND);    /* the library's files closed: the computer's now */
     save_state("usb");
@@ -600,6 +628,9 @@ static void usb_session(void)
     s_pass_held = 1;                     /* (the session's time is not a slow pass of the loop) */
     while (keys_power())                 /* don't leak the exit press */
         cpu_wait_tick();
+    /* The timer sampled keys throughout MSC. Discard its queued gestures
+     * and wait for held keys to be released before accepting new presses. */
+    input_mock_clear();
     /* Scan for an update on ANY session exit the screen advertises:
      * eject (LoEj), unplug (VBUS gone), AND the power key — the screen
      * says g_cfg.russian ? ui_words.recover_eject : "eject on the PC or press power", and the reference updater
@@ -717,13 +748,13 @@ OVL_TEXT(dev) void dac_test_run(void)   /* in the Developer tests overlay (start
         }
     }
     display_flush_rows(0, DISPLAY_H - 1);
-    ask(1);                          /* read the register dump first */
+    ask(ASK_ANY);                          /* read the register dump first */
 
     if (rc != DAC_OK) {
         screen(ui_words.dac_test);
         line(1, ui_words.dac_failed);
         display_flush_rows(0, DISPLAY_H - 1);
-        ask(1);
+        ask(ASK_ANY);
         return;
     }
 
@@ -751,7 +782,7 @@ OVL_TEXT(dev) void dac_test_run(void)   /* in the Developer tests overlay (start
         line(3, buf);
         line(4, ui_words.exit_key);
         display_flush_rows(0, DISPLAY_H - 1);
-        ask(1);
+        ask(ASK_ANY);
     }
 
     /* Leave the hardware in the stock STOPPED state (FUN_03055F80 stop +
@@ -1548,6 +1579,7 @@ void ap_ui_loop(void)
      * services/gilb_move.c), before the splash and the settings are read from them. */
     if (s_user)                          /* (the overlay checks; it is in for the theme at boot anyway) */
         ap_gilb_move(0);
+    boot_display_settings();
     bsi_media_scan();
     splash_key = ap_npx_splash();
     ap_npx_clock();                      /* (the viz overlay: loaded for it, ~2 ms) */
@@ -1604,6 +1636,9 @@ void ap_ui_loop(void)
      * 24/192 track found I2S0 still on the PLL and the FLAC point was refused for the whole boot.
      * Everything after waits on the tick or the storage, which feed it (5.6 s). */
     watchdog_start();
+    /* Probe before resume can reconfigure peripheral clocks for audio.
+     * cpuclk_prepare drains panel I/O before its own register checks. */
+    (void)panel_io_select(g_cfg.display);
     if (s_user && g_cfg.resume != CFG_RESUME_OFF) {
         (void)sdcard_tick();
         if (sd_event(NULL) == SD_EV_INSERTED)
@@ -1633,9 +1668,8 @@ void ap_ui_loop(void)
     }
     while (!bsi_media_count(BSI_SPLASH) && time_ms() < SPLASH_MS)
         cpu_wait_tick();
-    bootcrumb(BC_LOOP);
-    (void)panel_io_select(g_cfg.display);   /* the panel's pixel path: the VOP as a trial, now the
-                                             * watchdog ends a hang (drivers/panel_io.h) */
+    if (bootcrumb_step() != BC_DISPLAY_TRIAL)
+        bootcrumb(BC_LOOP);
     for (;;) {
         uint32_t t_pass = time_ms(), t_keys, t_play, t_draw, t_start;
         int adc = keys_adc(), raw_power = keys_power(), power = raw_power, cable = usb_cable();
@@ -1658,7 +1692,7 @@ void ap_ui_loop(void)
                        adc_value(0), adc_value(1), adc_value(2), adc_value(3));
             for (unsigned i = 0; i < ADC_DIAG_N; i++)
                 bootcrumb_kv(BCK_ADC_DIAG + i, d[i]);
-            bootcrumb(BC_LOOP);                     /* persisted with them */
+            bootcrumb(bootcrumb_step());            /* keep a pending display trial intact */
         }
 
         if (sdcard_tick())               /* card in / out, debounced (services/sdcard.c) */

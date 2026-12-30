@@ -66,9 +66,10 @@ else
 $(CFW_OBJS): AP_CFLAGS += -DOVL_STR_RESIDENT
 endif
 # Keep the BSI 512M build and its memory regression check on identical flags.
-ifeq ($(BOARD),512m)
 PORTRAIT ?= 0
-AP_CFLAGS += -DBSI_PORTRAIT=$(PORTRAIT) -Oz -finline-limit=32 -fipa-pta -fno-guess-branch-probability -fno-ipa-cp-clone -fno-early-inlining -fno-tree-loop-optimize -fno-tree-dominator-opts -fno-tree-sra -fno-reorder-blocks
+AP_CFLAGS += -DBSI_DEFAULT_PORTRAIT=$(PORTRAIT) -DBSI_ROTATE=1
+ifeq ($(BOARD),512m)
+AP_CFLAGS += -Oz -finline-limit=32 -fipa-pta -fno-guess-branch-probability -fno-ipa-cp-clone -fno-early-inlining -fno-tree-loop-optimize -fno-tree-dominator-opts -fno-tree-sra -fno-reorder-blocks
 AP_LDFLAGS += -Oz -fno-guess-branch-probability -fno-tree-loop-optimize -fno-tree-dominator-opts -fno-tree-sra -fno-reorder-blocks
 endif
 CFW_ELF := $(CFW_BUILD_DIR)/rechord_ap.elf
@@ -259,6 +260,11 @@ host-tests:
 	$(HOSTCC) -std=c99 -Wall -Werror -Ifirmware/ui -Ifirmware -Ifirmware/drivers -o build/host/test_dirty_rects \
 	  firmware/ui/tests/test_dirty_rects.c firmware/ui/ui.c
 	build/host/test_dirty_rects
+	$(HOSTCC) -std=gnu11 -O2 -Wall -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections \
+	  -DBOARD=2 -DBSI_ROTATE=1 -DOVL_STR_RESIDENT -DBSI_DEFAULT_PORTRAIT=0 -DRECHORD_SIM -DRECHORD_AP_BUILD \
+	  -Ifirmware -Ifirmware/drivers -Ifirmware/services -Ifirmware/player -Ifirmware/ui -Ifirmware/theme \
+	  -o build/host/test_update_prompt firmware/startup/tests/test_update_prompt.c
+	build/host/test_update_prompt
 	HOSTCC=$(HOSTCC) $(PYTHON) tools/test_fs_write.py
 	@mkdir -p build/host
 	$(HOSTCC) -O2 -Wall -Ifirmware -o build/host/test_fw_powercut firmware/services/test_fw_powercut.c \

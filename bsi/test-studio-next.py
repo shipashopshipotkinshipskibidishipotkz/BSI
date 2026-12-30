@@ -126,5 +126,46 @@ class Features(unittest.TestCase):
         self.assertEqual(parse_log('1.000 ui: toast Списки в памяти · SD только чтение\n'.encode())[-1].state, 'ro')
 
 
+    def test_builtins_and_independent_gallery_preview(self):
+        gallery = Gallery(self.win)
+        self.addCleanup(gallery.close)
+        self.assertTrue(gallery.collection.currentData())
+        self.assertEqual(gallery.tiles.count(), 5)
+        gallery.show()
+        gallery.orientation.setCurrentIndex(1)
+        gallery.section.setCurrentIndex(1)
+        gallery.refresh_previews()
+        self.app.processEvents()
+        self.assertGreater(gallery.section.width(), 115)
+        self.assertFalse(gallery.section.geometry().intersects(gallery.orientation.geometry()))
+        for i in range(gallery.tiles.count()):
+            gallery.thumbnail()
+            self.assertFalse(gallery.tiles.item(i).icon().isNull())
+        self.assertEqual(self.win.store.names(), [])
+        self.assertFalse(self.win.profile.portrait)
+        gallery.tiles.setCurrentRow(1)
+        gallery.open_theme()
+        self.assertEqual(self.win.template.name, 'Графит')
+        self.assertIsNone(self.win.saved)
+
+    def test_palette_matches_firmware_tones_and_preserves_base(self):
+        from studio_preview import live_colors, cover_tone
+        from studio_theme import rgb565
+        from PIL import Image
+        profile = self.win.profile
+        profile.settings['palette'] = 'on'
+        base = dict(profile.colors)
+        for color, expected in (('#ff0000', 0xfc30), ('#00ff00', 0x7f31), ('#0000ff', 0x8cdf)):
+            art = Image.new('RGB', (56, 56), color)
+            actual = live_colors(profile, art)
+            self.assertEqual(rgb565(actual['accent']), expected)
+            self.assertEqual(actual['bar_fill'], actual['accent'])
+            self.assertEqual(profile.colors, base)
+        self.assertEqual(live_colors(profile, Image.new('L', (56, 56), 155)), base)
+        self.assertEqual(cover_tone(bytes((255, 0, 0))), 0)
+        profile.settings['palette'] = 'off'
+        self.assertEqual(live_colors(profile, art), base)
+
+
 if __name__ == '__main__':
     unittest.main()

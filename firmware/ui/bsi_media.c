@@ -40,6 +40,7 @@ OVL_TEXT(viz) static void scan_style(void)
     }
 }
 
+enum { MEDIA_TOP = (PANEL_WIDTH - PANEL_HEIGHT) / 2 };
 static int pitch(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE / 4 : PANEL_PITCH; }
 static int height(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE : PANEL_HEIGHT; }
 static unsigned frame_bytes(int slot)
@@ -86,7 +87,7 @@ static void media_band(const display_band_t *b)
     uint8_t data[(DISPLAY_BAND_ROWS / 2 + 1) * PANEL_PITCH];
     _Static_assert(sizeof data >= DISPLAY_BAND_ROWS * BSI_CHARACTER_SIZE / 2, "native character band");
     int slot = b->arg & 3u;
-    int crop = BSI_PORTRAIT && slot != BSI_CHARACTER ? 75 : 0;
+    int crop = BSI_PORTRAIT && slot != BSI_CHARACTER ? MEDIA_TOP : 0;
     unsigned shift = !format[slot];
     int row_bytes = (pitch(slot) * 2) >> shift;
     int first = (b->ya - b->y0) >> shift, rows = ((b->yb - b->y0) >> shift) - first + 1;
@@ -136,7 +137,7 @@ int bsi_media_draw(int slot, unsigned frame, int x, int y)
     if (frame >= counts[slot])
         return 0;
     if (BSI_PORTRAIT && slot != BSI_CHARACTER)
-        y = 75;
+        y = MEDIA_TOP;
     display_custom(x, y, x + pitch(slot) * 4 - 1, y + height(slot) - 1,
                    media_band, frame << 2 | (unsigned)slot, 0);
     return 1;
@@ -159,9 +160,10 @@ void bsi_media_tick(int slot, int playing)
         last = now;
         if (++frames[slot] >= count)
             frames[slot] = 0;
-        if (slot == BSI_HOME)
-            ui_invalidate_all();
-        else
+        if (slot == BSI_HOME) {
+            int y = BSI_PORTRAIT ? MEDIA_TOP : 0;
+            ui_invalidate(0, y, DISPLAY_W - 1, y + PANEL_HEIGHT - 1);
+        } else
             for (int i = 0; i < g_lay_n; ++i) {
                 const lay_el_t *e = &g_lay[i];
                 if (e->kind == LK_COVER && e->w == BSI_CHARACTER_SIZE)

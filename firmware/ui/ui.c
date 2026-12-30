@@ -137,6 +137,7 @@ void ui_invalidate(int x0, int y0, int x1, int y1)
 
 void ui_invalidate_all(void)
 {
+    s_dirty_count = 0;  /* also discard rectangles from the previous orientation */
     ui_invalidate(0, 0, DISPLAY_W - 1, DISPLAY_H - 1);
 }
 

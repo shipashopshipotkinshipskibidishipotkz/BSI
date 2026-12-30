@@ -133,6 +133,9 @@ static void test_bsi_motion(void)
     CHECK(config_save() == 0 && !fs_exists(BSI_SETTINGS));
     CHECK(g_cfg.text_speed == 1 && g_cfg.anim_speed == 1);
     CHECK(g_cfg.embedded_art);
+    CHECK(!g_cfg.portrait);
+    g_cfg.portrait = 1;
+    CHECK(config_save() == 0 && config_load() == 0 && g_cfg.portrait);
     g_cfg.embedded_art = 0;
     CHECK(config_save() == 0 && config_load() == 0 && !g_cfg.embedded_art);
     for (unsigned flags = 0; flags < 8 * 3 * 3; flags++) {
@@ -152,11 +155,12 @@ static void test_bsi_motion(void)
     f = fopen(path, "wb");
     CHECK(f != NULL);
     if (f) {
-        fputs("text_speed=fast\r\nanim_speed=invalid\nhome=off\r\nvolume=0\nscroll=invalid\ncharacter=off\n", f);
+        fputs("text_speed=fast\r\nanim_speed=invalid\nportrait=invalid\nhome=off\r\nvolume=0\nscroll=invalid\ncharacter=off\n", f);
         fclose(f);
     }
     CHECK(config_reload_if_changed() == 0);
     CHECK(config_look_file() == 0);
+    CHECK(!g_cfg.portrait);
     CHECK(g_cfg.embedded_art && g_cfg.text_speed == 2 && g_cfg.anim_speed == 1);
     CHECK(!g_cfg.home_motion && g_cfg.scroll_motion && !g_cfg.char_motion && g_cfg.volume == -20);
     CHECK(remove(path) == 0);

@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "fs.h"
+#include "../audio/mp4.h"
 
 #define Q_MAX 400                            /* in-memory window, not the queue length */
 #define Q_LIMIT 65535
@@ -26,7 +27,7 @@ void queue_extend(const queue_source_t *src);
 int queue_insert(int next, const fs_ref_t *r, int kind);
 int ap_lib_entry(const queue_source_t *src, int i, fs_ref_t *r, int *kind);
 
-/* Folder scans and queue persistence share one cold overlay. */
+/* Folder scans, queue persistence and the M4A header probe share a cold overlay. */
 typedef struct {
     long (*snapshot)(int op);
     void (*mode)(int);
@@ -34,6 +35,7 @@ typedef struct {
     int (*walk)(const char *, const fs_ref_t *, const fs_ref_t *, int *, int tree, int page);
     int (*insert)(int, const fs_ref_t *, int);
     int (*smart)(int, int, const fs_ref_t *);
+    int (*mp4)(mp4_read_at_t, void *, uint32_t, mp4_info_t *);
 } queue_api_t;
 void q_mode(int mode);
 int q_player(int op, const char *path);

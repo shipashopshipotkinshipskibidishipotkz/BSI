@@ -38,6 +38,8 @@ DISPLAY = {
 }
 ANIMATIONS = {
     'language': ('Язык меню', {'ru': 'Русский', 'en': 'English'}),
+    'portrait': ('Ориентация', {'off': 'Горизонтально', 'on': 'Вертикально'}),
+    'palette': ('Цвета обложки', ON),
     'scroll': ('Бегущая строка', ON),
     'text_speed': ('Скорость текста', SPEED),
     'home': ('Анимация фона', ON),
@@ -342,7 +344,9 @@ class Profile:
                 if path.exists():
                     with path.open('rb') as f:
                         self.fonts[name] = validate_font(f.read(8*1024*1024), name)
-        self.portrait = False
+        # A template may omit the device preference entirely. Editing either
+        # layout never adds a preference to the template by itself.
+        self.portrait = self.settings.get('portrait') == 'on'
         self.landscape = Layout(layout)
         default = read_text(ASSETS, PORTRAIT)
         self.has_vertical = bool(folder and (folder / PORTRAIT).exists())
@@ -355,6 +359,11 @@ class Profile:
     @property
     def size(self):
         return self.layout.size
+
+    def content(self):
+        """Persistent editor values, independent of the selected viewport."""
+        return (self.settings, self.colors, self.extra, self.fonts, self.style,
+                self.landscape.lines, self.vertical.lines, self.has_vertical)
 
     def files(self, folder):
         for a, b in [('background', 'text'), ('background', 'accent'), ('danger', 'success'),

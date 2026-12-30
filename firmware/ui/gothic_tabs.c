@@ -37,6 +37,7 @@ static void invalidate_wipe(unsigned frame)
 {
     if (s_frame < MID && frame >= MID) {
         open_tab(s_to);
+        ui_invalidate_all();          /* the page changed, even if the title frame was skipped */
     } else if (s_frame == MID) {
         ui_invalidate_all();          /* clear the title card after the fully covered frame */
     } else {
@@ -109,7 +110,7 @@ static void draw_tabs(int tab)
         unsigned reversed = s_to < s_from;
 
         display_custom(0, 0, DISPLAY_W - 1, DISPLAY_H - 1, ribbon_band,
-                       travel | reversed << 9 | reveal << 10, 0);
+                       travel | reversed << 9 | reveal << 10, s_frame == MID);
         if (s_frame == MID) {
             ui_frame_rect(DISPLAY_W / 2 - 79, DISPLAY_H / 2 - 22, 158, 44, t->accent);
             ui_text(&font_gothic, DISPLAY_W / 2 - 75, DISPLAY_H / 2 + 5, 150, 1, labels[s_to - 1], t->text, 0, DISPLAY_H - 1);
@@ -146,7 +147,6 @@ int gothic_tabs(int operation, int tab)
         else if (frame != s_frame) {
             invalidate_wipe(frame);
             s_frame = (unsigned char)frame;
-            ui_invalidate_all();
         }
     }
     return s_requested;

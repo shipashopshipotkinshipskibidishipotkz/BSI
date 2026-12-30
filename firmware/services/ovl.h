@@ -30,10 +30,10 @@
 /* OVL_LWALK, OVL_LBUILD: the library job's walk and build, by turns in the library's phase window */
 /* OVL_NPX: Now Playing's Lyrics and Up Next views (ui/np_extra.c, services/lyrics.c), the modes' window */
 /* OVL_VIZ: idle clock, theme store and album grid in the modes' window */
-/* OVL_STAGE: player, tabs, visualizers and key lock in the phase window */
+/* OVL_STAGE: player, tabs and visualizers in the phase window */
 /* OVL_LAY: layouts (ui/layout.c, docs/LAYOUTS.md): Now Playing's cover view, the modes' window */
-/* OVL_LAYB: the built-in layouts' text (ui/layout_text.c), in the library job's phase window */
-/* OVL_ART: artwork decoding between nav_tick and ui_render, in the phase window */
+/* OVL_LAYB: full cover, key lock and the built-in layout (ui/layout_text.c), in the library job's phase window */
+/* OVL_ART: artwork decoding after ui_render, in the phase window */
 /* OVL_PRG: the program loader (services/programs.c, docs/PROGRAMS.md), in the library job's phase window */
 enum { OVL_NONE = 0, OVL_USBDAC, OVL_USBOUT, OVL_DEV, OVL_FSW, OVL_LIB, OVL_LIBTAG, OVL_LWALK, OVL_LBUILD, OVL_NPX,
        OVL_VIZ, OVL_LAY, OVL_LAYB, OVL_PRG, OVL_ART, OVL_QSAVE, OVL_STAGE, OVL_COUNT };

@@ -17,7 +17,7 @@
 
 #define PIX_OFF   512u
 #define ROW_BYTES (DISPLAY_W * 2u)
-_Static_assert(ROW_BYTES % 4u == 0, "BMP row alignment");
+_Static_assert(PANEL_WIDTH % 2 == 0 && PANEL_HEIGHT % 2 == 0, "BMP row alignment");
 
 static void put16(uint8_t *p, uint32_t x) { p[0] = (uint8_t)x; p[1] = (uint8_t)(x >> 8); }
 static void put32(uint8_t *p, uint32_t x) { put16(p, x); put16(p + 2, x >> 16); }

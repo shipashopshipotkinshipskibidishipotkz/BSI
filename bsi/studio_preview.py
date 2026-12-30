@@ -4,7 +4,50 @@ import struct
 
 from PIL import Image, ImageDraw, ImageFont, ImageColor
 
-from studio_theme import SECTIONS
+from studio_theme import SECTIONS, rgb, rgb565
+
+
+@lru_cache(maxsize=32)
+def cover_tone(samples):
+    """Same 28 × 28 sample grid and weighted hue bins as cover.c."""
+    tones = (0xfc30, 0xfd6d, 0xfed0, 0xc76d, 0x7f31, 0x76f9,
+             0x6f3f, 0x657f, 0x8cdf, 0xbc9f, 0xf49e, 0xfc57)
+    weights = [0] * len(tones)
+    best = 0
+    for r, g, b in struct.iter_unpack('BBB', samples):
+        r, g, b = r >> 3, g >> 3, b >> 3
+        hi = max(r, g, b)
+        d = hi - min(r, g, b)
+        if hi < 6 or d < 4:
+            continue
+        h = 12*d + 2*(g-b) if hi == r else 4*d + 2*(b-r) if hi == g else 8*d + 2*(r-g)
+        index = (h + d//2) // d % 12
+        weights[index] += d * (hi + 8)
+        if weights[index] > weights[best]:
+            best = index
+    return tones[best] if weights[best] >= 1800 else 0
+
+
+def live_colors(profile, art):
+    colors = dict(profile.colors)
+    if art is None or profile.settings.get('palette') != 'on':
+        return colors
+    thumb = art.convert('RGB').resize((56, 56), Image.Resampling.BOX)
+    samples = thumb.transform((28, 28), Image.Transform.AFFINE, (2, 0, -0.5, 0, 2, -0.5))
+    tone = cover_tone(samples.tobytes())
+    if tone:
+        for key in ('accent', 'bar_fill', 'scroll', 'sel_line'):
+            colors[key] = rgb(str(tone))
+        colors['on_accent'] = rgb('0x0842')
+        # Integer RGB565 interpolation, matching cover_mix in cover_scale.h.
+        for key, weight in (('background', 2), ('surface', 3), ('sel_bg', 7)):
+            base = rgb565(colors[key])
+            value = 0
+            for shift, mask in ((11, 31), (5, 63), (0, 31)):
+                a, b = (base >> shift) & mask, (tone >> shift) & mask
+                value |= ((a * (32 - weight) + b * weight + 16) >> 5) << shift
+            colors[key] = rgb(str(value))
+    return colors
 
 WORDS = dict(title='Ночные огни', artist='Lumen', album='Polar', facts='FLAC   24 / 96', elapsed='1:42',
              total='4:08', battery='93%', date='Tuesday 22 December', lyric='Город засыпает',
@@ -80,9 +123,10 @@ def tab_icon(draw, x, y, index, ink):
 
 def render(profile, section, backdrop, art, selected=None, custom_picture=False):
     """Render a representative state with visible bounds for drag selection."""
-    colors = dict(profile.colors, tone=profile.colors['accent'], panel=profile.colors['surface'])
+    colors = live_colors(profile, None if custom_picture else art)
+    colors.update(tone=colors['accent'], panel=colors['surface'])
     layout = profile.layout.screens
-    ru = profile.settings.get('language') == 'ru'
+    ru = profile.settings.get('language', 'ru') == 'ru'
     clock = {'off': '', '24': '16:17', '12': '4:17 PM'}[profile.settings.get('clock', '12')]
     width, height = profile.size
     footer = 302 if profile.portrait else 154

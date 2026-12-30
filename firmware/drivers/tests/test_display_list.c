@@ -292,6 +292,34 @@ static void logger(const char *fmt, ...)
     s_lines++;
 }
 
+static void test_gradient(void)
+{
+    /* Compare the four-pixel tile with independent per-pixel interpolation,
+     * including descending channels, clipped rows and a zero-height span. */
+    static const int threshold[16] = {0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5};
+    static const uint16_t colors[] = {0xffff,0x0000,0x07e0,0xf81f,0x1234,0xabcd};
+    for (int i = 0; i < 6; i++)
+        for (int span = 0; span <= 319; span += 29) {
+            int errors = 0;
+            for (int y = -2; y <= span + 2; y++) {
+                uint16_t pat[4];
+                int a = colors[i], b = colors[(i+1)%6], t = y < 0 ? 0 : y > span ? span : y;
+                display_grad_row(pat, (uint16_t)a, (uint16_t)b, 0, span, y);
+                for (int k = 0; k < 4; k++) {
+                    int px = 0;
+                    for (int c = 0; c < 3; c++) {
+                        int shift = c == 0 ? 0 : c == 1 ? 5 : 11, mask = c == 1 ? 63 : 31;
+                        int u = (a >> shift) & mask, v = (b >> shift) & mask;
+                        int d = threshold[(y & 3) * 4 + k];
+                        px |= ((u * 16 + (v-u) * 16 * t / (span ? span : 1) + d) / 16) << shift;
+                    }
+                    errors += pat[k] != px;
+                }
+            }
+            CHECK(!errors);
+        }
+}
+
 static void test_frame_log(void)
 {
     display_set_logger(logger);
@@ -334,6 +362,17 @@ static void test_frame_log(void)
     CHECK(s_lines == 0);
     CHECK(display_stats()->last_us == 0u);
     panel_io_sim_advance_us(7000);
+    unsigned slow = display_stats()->slow;
+    for (int i = 0; i < 4; i++) {
+        if (i == 3)
+            panel_io_sim_advance_us(1000000);
+        display_frame_begin();
+        panel_io_sim_advance_us(i == 1 ? 60000 : 40000);
+        display_flush_rows(0, 0);
+        display_frame_end();
+        CHECK(s_lines == (i == 0 ? 0 : i == 3 ? 2 : 1));
+    }
+    CHECK(display_stats()->slow == slow + 4);
     display_set_logger(NULL);
 }
 
@@ -343,6 +382,7 @@ int main(void)
     test_ops();
     test_overflow();
     test_partial_equals_full();
+    test_gradient();
     test_frame_log();
     TEST_END("test_display_list");
 }

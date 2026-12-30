@@ -148,7 +148,7 @@ class StudioTest(unittest.TestCase):
     def test_diagnostics_device_and_local_report(self):
         from studio_diagnostics_ui import Diagnostics
         w = self.window
-        self.assertIn('BSI Studio 3.4', w.windowTitle())
+        self.assertIn('BSI Studio 3.5', w.windowTitle())
         self.assertTrue(w.diagnostic_button.isEnabled())
         log = self.player/'ECHOLOG.TXT'
         original = (b'0.100 sd: card in: 193M HC 4b FAT32, serial deadbeef\n'
@@ -209,6 +209,7 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(w.profile.style.flags & 48,16)
         w.confirm = lambda *a:False
         w.install()
+        self.settle()
         self.assertFalse(w.job)
         self.assertFalse(w.store.has_backup(self.device))
         w.confirm = lambda *a:True
@@ -376,6 +377,96 @@ class StudioTest(unittest.TestCase):
         self.assertTrue(m.prepared)
         self.assertFalse(w.close())
         w.confirm = lambda *a:True
+
+    def test_arrow_keys_move_selected_layer_and_respect_bounds(self):
+        w = self.window
+        w.navigate('layers')
+        w.orient(True)
+        w.element(next(i for i,e in enumerate(w.profile.layout.screens['idle']) if e.kind == 'recent'))
+        start = w.active.nums[:2]
+        QTest.keyClick(w.canvas, Qt.Key.Key_Right)
+        QTest.keyClick(w.canvas, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
+        self.assertEqual(w.active.nums[:2], [start[0]+1, start[1]+10])
+        w.undo()
+        w.undo()
+        self.assertEqual(w.active.nums[:2], start)
+        self.assertFalse(w.dirty)
+        w.nudge(1000, 1000)
+        self.assertEqual(w.active.nums[:2], [138, 288])
+        w.undo()
+        w.nudge(0, 0)
+        self.assertTrue(w.redo_stack)
+
+    def test_device_orientation_is_independent_of_preview(self):
+        from studio_theme import MOTION
+        w = self.window
+        (self.player / MOTION).parent.mkdir()
+        (self.player / MOTION).write_bytes(b'portrait=on\npalette=off\nlanguage=ru\n')
+        with patch('studio.detected', return_value='1.7.4-dev'):
+            w.set_devices([self.device])
+            self.settle()
+        self.assertIn('1.7.4-dev', w.capacity.text())
+        self.assertTrue(w.profile.portrait)
+        self.assertEqual(w.canvas.panel_size, (170, 320))
+        w.orient(False)
+        self.assertFalse(w.dirty)
+        self.assertIn(b'portrait=on', w.template.files(self.player)[MOTION])
+        self.assertEqual(w.profile.settings['palette'], 'off')
+        w.set_devices([])
+        self.assertNotIn('1.7.4-dev', w.capacity.text())
+
+    def test_clean_after_undo_and_save(self):
+        w = self.window
+        w.change(lambda: w.profile.settings.update(palette='on'))
+        self.assertTrue(w.dirty)
+        w.undo()
+        self.assertFalse(w.dirty)
+        w.redo()
+        w.save('Цвета')
+        self.settle()
+        w.change(lambda: w.profile.settings.update(palette='off'))
+        w.orient(True)
+        w.undo()
+        self.assertTrue(w.profile.portrait)
+        self.assertFalse(w.dirty)
+        w.redo()
+        self.assertTrue(w.dirty)
+
+    def test_palette_sample_is_preview_only(self):
+        w = self.window
+        w.navigate('palette')
+        w.change(lambda: w.profile.settings.update(palette='on'), True)
+        before = w.template.files(self.player)
+        sample = self.player.parent/'sample.png'
+        Image.new('RGB', (120, 110), 'red').save(sample)
+        with patch('studio.QFileDialog.getOpenFileName', return_value=(str(sample), 'PNG')):
+            w.choose_sample()
+        from studio_preview import live_colors
+        from studio_theme import rgb565
+        self.assertEqual(rgb565(live_colors(w.profile, w.art())['accent']), 0xfc30)
+        self.assertEqual(w.template.files(self.player), before)
+        w.preview_art(False)
+        self.assertEqual(live_colors(w.profile, w.art()), w.profile.colors)
+        w.clear_sample()
+        self.assertIsNone(w.sample_art)
+
+    def test_compact_device_and_orientation_control(self):
+        from studio_ui import Combo
+        w = self.window
+        w.resize(1000, 546)
+        w.navigate('controls')
+        self.app.processEvents()
+        selector = next(c for c in w.inspector.findChildren(Combo) if c.accessibleName() == 'Ориентация')
+        selector.setCurrentIndex(2)
+        selector.activated.emit(2)
+        self.app.processEvents()
+        self.assertTrue(w.profile.portrait)
+        self.assertEqual(w.profile.settings['portrait'], 'on')
+        self.assertTrue(w.dirty)
+        self.assertTrue(w.rect().contains(w.connect_button.mapTo(w, w.connect_button.rect().bottomRight())))
+        self.assertTrue(w.navigation.viewport().rect().contains(
+            w.nav['controls'].mapTo(w.navigation.viewport(), w.nav['controls'].rect().center())))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -12,6 +12,7 @@ from studio_crop import Crop
 from studio_media import load_media
 from studio_template import encode_bsm
 from studio_theme import DISPLAY, ANIMATIONS, NAMES, Element, FONTS, Profile
+from studio_preview import live_colors
 from studio_scene import cover, can_show_gif, samples, frames
 from studio_ui import label, button, row, line, panel, number, choice, Toggle, pixmap
 
@@ -55,6 +56,9 @@ class Panels:
                 self.change(lambda:self.profile.settings.pop(key,None))
             else:
                 self.change(lambda:self.profile.settings.update({key:value}))
+                if key == 'portrait':
+                    self.orient(value == 'on')
+                    self.note('Ориентация сохранится в шаблоне и применится при установке на Gothic 1.7 и новее.')
         return field(title or caption,choice({None:'Как на плеере',**choices},active,select))
 
     def flag(self, bit, enabled, refresh=False):
@@ -277,6 +281,7 @@ class Panels:
         add(line())
         add(label('Обложки треков','h'))
         add(self.setting('embedded_art','Брать из тегов'))
+        add(self.setting('palette'))
         item = cover(self.profile)
         if item:
             def attr(key,value):
@@ -304,6 +309,11 @@ class Panels:
 
     def controls_page(self, box):
         add = box.addWidget
+        add(label('Экран плеера', 'h'))
+        add(self.setting('portrait'))
+        add(label('Gothic 1.7 и новее. Для сохранения текущего поворота выберите «Как на плеере».', 'sub', True))
+        add(self.setting('palette'))
+        add(line())
         add(label('Дисплей','h'))
         for key in ('language','brightness','screen_off','clock','idle','strip'):
             add(self.setting(key))
@@ -353,9 +363,31 @@ class Panels:
     def apply_palette(self, values):
         self.change(lambda:self.profile.colors.update(palette_values(values)),True)
 
+    def update_swatches(self):
+        colors = live_colors(self.profile, self.art())
+        for role, swatch in self.preview_swatches.items():
+            color = colors[role]
+            swatch.setStyleSheet(f'background:{color}; border-radius:5px; border:1px solid #44494f')
+            swatch.setToolTip(NAMES[role] + ' · ' + color)
+
     def palette_page(self, box):
         add = box.addWidget
         colors = self.profile.colors
+        add(label('Динамическая палитра', 'h'))
+        add(self.setting('palette'))
+        add(label('Включите, чтобы примерить оттенки обложки. Базовые цвета темы останутся прежними.', 'sub', True))
+        self.preview_swatches = {}
+        for role in ('background', 'surface', 'sel_bg', 'accent', 'text'):
+            swatch = label('')
+            swatch.setFixedHeight(23)
+            self.preview_swatches[role] = swatch
+        add(row(*self.preview_swatches.values(), gap=5))
+        controls = [button('Пример обложки', self.choose_sample, 'image')]
+        if self.sample_art is not None:
+            controls.append(button('Сбросить', self.clear_sample, 'undo'))
+        add(row(*controls))
+        add(line())
+        add(label('Основная палитра', 'h'))
         grid = QGridLayout()
         for i,(name,values) in enumerate(PRESETS.items()):
             b = button(name,lambda v=values:self.apply_palette(v))

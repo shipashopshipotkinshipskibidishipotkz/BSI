@@ -49,7 +49,26 @@ static op_t s_ops[DISPLAY_OPS_MAX];
 static unsigned s_nops;
 static char s_text[TEXT_BYTES];
 static unsigned s_text_used;
-static uint16_t s_band[BSI_PORTRAIT ? 1 : 2][BAND * DISPLAY_W] __attribute__((aligned(4)));
+/* Portrait uses one logical strip and two rotated DMA strips. The buffers
+ * never outlive a flush (panel_io_sync), so both modes share the same 5 KiB. */
+static union {
+    uint16_t wide[2][BAND * PANEL_WIDTH];
+    struct { uint16_t logical[BAND * PANEL_HEIGHT], wire[2][BAND * PANEL_HEIGHT]; } tall;
+} s_band __attribute__((aligned(4)));
+#define LOGICAL(k) (BSI_PORTRAIT ? s_band.tall.logical : s_band.wide[k])
+#ifdef BSI_ROTATE
+display_geometry_t display_geometry = { PANEL_WIDTH, PANEL_HEIGHT, 0 };
+void display_rotate(int portrait)
+{
+    display_geometry.w = portrait ? PANEL_HEIGHT : PANEL_WIDTH;
+    display_geometry.h = portrait ? PANEL_WIDTH : PANEL_HEIGHT;
+#ifdef RECHORD_SIM
+    __atomic_store_n(&display_geometry.portrait, portrait, __ATOMIC_RELEASE);
+#else
+    display_geometry.portrait = portrait;
+#endif
+}
+#endif
 static unsigned s_k;                 /* the band buffer the next band renders into */
 unsigned display_ops_dropped;        /* list overflowed (oldest op lost) */
 
@@ -195,17 +214,15 @@ void display_grad_row(uint16_t pat[4], uint16_t top, uint16_t bottom, int gy0, i
     int span = gy1 - gy0, t = y - gy0;
 
     t = t < 0 ? 0 : t > span ? span : t;
-    for (int k = 0; k < 4; k++) {
-        unsigned d = bayer[(y & 3) * 4 + k], px = 0;
-
-        for (int s = 11; s >= 0; s -= s == 11 ? 6 : 5) {           /* red (11), green (5), blue (0) */
-            unsigned m = s == 5 ? 63u : 31u;
-            int c0 = top >> s & (int)m, c1 = bottom >> s & (int)m;
-            int v = (c0 << 4) + (span > 0 ? ((c1 - c0) << 4) * t / span : 0);
-
-            px |= (unsigned)((v + (int)d) >> 4 > (int)m ? (int)m : (v + (int)d) >> 4) << s;
-        }
-        pat[k] = (uint16_t)px;
+    memset(pat, 0, 4 * sizeof *pat);
+    for (int s = 11; s >= 0; s -= s == 11 ? 6 : 5) {
+        int m = s == 5 ? 63 : 31;
+        int c0 = top >> s & m, c1 = bottom >> s & m;
+        /* Interpolate once per channel. Even adding 15 cannot push the
+         * rounded-down result beyond the larger endpoint. */
+        int v = c0 * 16 + (span > 0 ? (c1 - c0) * 16 * t / span : 0);
+        for (int k = 0; k < 4; k++)
+            pat[k] |= (uint16_t)(((v + bayer[(y & 3) * 4 + k]) >> 4) << s);
     }
 }
 
@@ -295,15 +312,20 @@ static void frame_done(uint32_t t0)
 
     s_st.frames++;
     s_st.last_us = us;
-    if (us > s_st.worst_us)
+    int new_worst = us > s_st.worst_us;
+    if (new_worst)
         s_st.worst_us = us;
     s_st.last_rows = s_rows;
     s_st.last_px = s_px;
     if (us >= DISPLAY_SLOW_MS * 1000u) {
+        static uint32_t last_report;
+        uint32_t now = panel_io_now_ms();
         s_st.slow++;
-        if (s_log)
+        if (s_log && (s_st.slow == 1 || now - last_report >= 1000u || new_worst)) {
+            last_report = now;
             s_log("ui: frame %u ms rows %u px %u path %s", (unsigned)(us / 1000u), (unsigned)s_rows,
                   (unsigned)s_px, panel_io_path());
+        }
     }
     if (s_marked && s_px) {
         uint32_t ms = panel_io_now_ms() - s_mark_ms;
@@ -485,26 +507,25 @@ void display_flush_rect(int x0, int y0, int x1, int y1)
         return;
     for (int y = y0; y <= y1; y += BAND) {
         int n = y1 - y + 1 < BAND ? y1 - y + 1 : BAND;
-        uint16_t *buf = s_band[BSI_PORTRAIT ? 0 : s_k];
+        uint16_t *buf = LOGICAL(s_k);
 
         s_k ^= 1u;                   /* (the other buffer may still be on its way to the panel) */
         t = panel_io_now_us();
         render(buf, y, n, x0, x1);
         s_st.render_us += panel_io_now_us() - t;
         t = panel_io_now_us();
-#if BSI_PORTRAIT
-        /* Clockwise on the physical panel. Double-buffer the DMA input
-         * independently of the logical strip, including partial redraws. */
-        static uint16_t wire[2][BAND * DISPLAY_W] __attribute__((aligned(4)));
-        uint16_t *dst = wire[s_k];
-        for (int x = x0; x <= x1; ++x)
-            for (int j = 0; j < n; ++j)
-                dst[(x - x0) * n + n - 1 - j] = buf[j * DISPLAY_W + x];
-        panel_io_blit(PANEL_WIDTH - y - n, x0 + PANEL_ROW_OFFSET, PANEL_WIDTH - y - 1,
-                      x1 + PANEL_ROW_OFFSET, dst, n);
-#else
-        panel_io_blit(x0, y + PANEL_ROW_OFFSET, x1, y + n - 1 + PANEL_ROW_OFFSET, buf + x0, DISPLAY_W);
-#endif
+        if (BSI_PORTRAIT) {
+            uint16_t *dst = s_band.tall.wire[s_k];
+            /* With the player turned counterclockwise, logical (x,y) is
+             * panel (319-y,x). Reverse each strip, including short ones. */
+            for (int x = x0; x <= x1; ++x)
+                for (int j = n; j-- > 0; )
+                    *dst++ = buf[j * PANEL_HEIGHT + x];
+            panel_io_blit(PANEL_WIDTH - y - n, x0 + PANEL_ROW_OFFSET, PANEL_WIDTH - y - 1,
+                          x1 + PANEL_ROW_OFFSET, s_band.tall.wire[s_k], n);
+        } else {
+            panel_io_blit(x0, y + PANEL_ROW_OFFSET, x1, y + n - 1 + PANEL_ROW_OFFSET, buf + x0, PANEL_WIDTH);
+        }
         s_st.push_us += panel_io_now_us() - t;
     }
     t = panel_io_now_us();
@@ -529,6 +550,6 @@ const uint16_t *display_render_rows(int y, int n)
     if (n > DISPLAY_H - y) { n = DISPLAY_H - y; }
     if (n < 1) { n = 1; }
     panel_io_sync();
-    render(s_band[0], y, n, 0, DISPLAY_W - 1);
-    return s_band[0];
+    render(LOGICAL(0), y, n, 0, DISPLAY_W - 1);
+    return LOGICAL(0);
 }

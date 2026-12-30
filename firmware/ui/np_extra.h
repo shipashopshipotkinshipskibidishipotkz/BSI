@@ -12,9 +12,9 @@
 #include "services/fs.h"
 
 enum { NPV_COVER = 0, NPV_LYRICS, NPV_NEXT, NPV_SPECTRUM, NPV_SCOPE,
-       NPV_RADIAL, NPV_METERS, NPV_FULL, NPV_COUNT, NPV_LOCK };
+       NPV_RADIAL, NPV_FULL, NPV_COUNT, NPV_LOCK };
 void stage_draw(int mode);
-void stage_tick(int mode);
+void stage_tick(void);
 void viz_draw(int mode);
 void viz_tick(int mode);
 void np_controls(void);

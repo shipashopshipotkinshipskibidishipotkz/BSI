@@ -7,7 +7,7 @@
 #include <string.h>
 #include <strings.h>
 #include "ui/np_extra.h"
-#include "drivers/clock.h"
+#include "services/cover.h"
 #include "services/lib.h"
 #include "services/config.h"
 #include "services/scratch.h"
@@ -22,7 +22,7 @@
 typedef struct { uint32_t pos, len; int front; } picture_t;
 static struct {
     fs_ref_t track;
-    uint32_t generation, start, steps, reads, opened;
+    uint32_t generation, start, steps, reads;
     int png, phase;
     uint32_t pos, end, base, n;
     uint8_t buf[1024];
@@ -1021,6 +1021,7 @@ static art_header_t key;
 static char destination[36];
 static unsigned bucket;
 uint8_t g_art_save;
+uint32_t g_art_opened_us;
 extern uint8_t lib_sd_wrote;   /* lib_job.c syncs SD when storage is ready */
 
 static uint32_t checksum(uint32_t h, const void *data, unsigned n)
@@ -1194,11 +1195,7 @@ static int cache_lookup(const picture_t *pic)
  * pending write. No file handles survive this call, even on a short write. */
 void cover_save(void)
 {
-    if (!g_art_save)
-        return;
-    /* Avoid starting FAT updates on the card we are skipping through.
-     * The caller cancels this pending save if a newer track arrives. */
-    if (!tile && in.track.vol == 1 && (uint32_t)time_us() - in.opened < 3000000u)
+    if (!cover_save_ready())
         return;
     g_art_save = 0;
     if (!g_lib.mounted[1] || !g_lib.writable[1] || g_lib.busy ||
@@ -1298,7 +1295,7 @@ static int begin(const fs_ref_t *t)
     if (!g_art_file)
         return 0;
     in.track = *t;
-    in.opened = in.start;
+    g_art_opened_us = in.start;
     in.generation = g_lib.changed;
     in.pos = in.base = in.n = in.bad = 0;
     in.steps = 1;
@@ -1344,7 +1341,7 @@ static int embedded(const fs_ref_t *t, grid_art_t *target)
     if (result == -1 && in.png)
         work.png.canary = g_scratch[SCRATCH_WORDS - 1];  /* lib_job.c's shared buffer canary */
     if (result == 1 && destination[0] && g_lib.writable[1])
-        g_art_save = 1;
+        g_art_save = !tile && in.track.vol == 1 ? ART_SAVE_SD : ART_SAVE_NOW;
     if (result != -1 && g_art_file) {
         fs_close(g_art_file);
         g_art_file = NULL;

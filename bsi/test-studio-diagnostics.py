@@ -152,5 +152,36 @@ class LogTests(unittest.TestCase):
             self.assertEqual(len(list(root.iterdir())), 1)
 
 
+    def test_boot_update_and_dma_boundaries(self):
+        newest, previous = parse_log(
+            b'12.004 update: install 0\n12.105 update: retire 0\n' + START +
+            b'1.700 BSI firmware 1.7.4-dev\n1.860 display: dma trial (marker set; cleared after 5 s of frames)\n'
+            b'2.115 queue: 571 tracks restored (0 gone), track 54 at 19504 ms, shuffle, 15 ms\n'
+            b'2.628 audio: output on, 8 blocks ready, B at 96 MHz\n'
+            b'2.638 ovl: ov_art 10184 B 5.1 ms\n2.664 ovl: ov_stage 9896 B 5.6 ms\n')
+        self.assertEqual(newest.firmware, '1.7.4-dev')
+        self.assertEqual(newest.queue, '54 из 571')
+        self.assertIn('0:19', newest.report())
+        self.assertIn('тест начат', newest.display)
+        self.assertTrue(newest.output)
+        self.assertEqual((newest.art_loads, newest.stage_loads), (1, 1))
+        self.assertNotIn('Прошивка записана', newest.report())
+        self.assertIn('Прошивка записана', previous.report())
+        newest.process('6.950', 'display: the dma path ran 5 s (20 bands): trial marker cleared')
+        self.assertIn('пройден', newest.display)
+
+    def test_failures_and_report_privacy(self):
+        session, = parse_log(START + b'1.700 BSI firmware private-song.flac\n'
+                              b'2.400 display: dma refused: secret-path\n'
+                              b'3.400 player: seek to 7000 ms failed (-3)\n'
+                              b'3.500 audio: underrun (1 in all), input 0 B buffered\n'
+                              b'3.900 update: install -6\n')
+        self.assertEqual(session.kinds & PROBLEMS, {'display','seek','underrun','update'})
+        self.assertNotIn('private', session.report())
+        self.assertNotIn('secret', session.report())
+        self.assertIn('Ошибка обновления', session.report())
+        self.assertIn('Код -3', session.report())
+
+
 if __name__ == '__main__':
     unittest.main()

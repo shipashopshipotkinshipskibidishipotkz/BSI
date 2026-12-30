@@ -27,6 +27,7 @@
 #include "drivers/clock.h"
 #include "drivers/panel_io.h"
 #include "drivers/usb_uac.h"
+#include "drivers/usb_out.h"
 #include "services/config.h"
 #include "services/dirlist.h"
 #include "services/fs.h"
@@ -748,7 +749,7 @@ uint8_t g_lay_n;
 char g_lay_str[LAY_STR];
 int32_t g_lay_key = -1;
 lay_el_t g_lrow[LROW_MAX];
-uint8_t g_lrow_n, g_lrow_h = ROW_H;
+uint8_t g_lrow_n, g_lrow_h = 21;
 lay_el_t g_lhdr[LHDR_MAX];
 uint8_t g_lhdr_n;
 lay_el_t g_lscr[LSCR_MAX];
@@ -1015,6 +1016,7 @@ static void seek_band(void)
 
 void np_seek_cancel(void)
 {
+    s_seek_go = -1;
     if (K.on) {
         K.on = 0;
         log_printf("ui: seek cancelled");
@@ -1279,6 +1281,8 @@ void np_act(int a, int i)
             s_vol0 = player_get_volume();
 
         player_set_volume(v < -90 ? -90 : v > 0 ? 0 : v);
+        if (ev && ev->gesture == IG_DOWN && ev->taps == 1 && (ev->key == KEY_VOL_UP || ev->key == KEY_VOL_DN))
+            log_printf("ui: %s %d -> %d dB", input_key_name(ev->key), s_vol0, player_get_volume());
         N.band = 1;
         N.until = time_ms() + 1500u;
         if (nav_top() == &pg_np)
@@ -1314,14 +1318,15 @@ void np_act(int a, int i)
             N.band = 0;
         }
         if (!player_seekable()) {
-            nav_toast(ICON_WARN, TOAST_WARN, ui_words.can_t_seek_in_s, N.codec[0] ? N.codec : ui_words.this_format);
+            nav_toast(ICON_WARN, TOAST_WARN, player_get_state() == PLAYER_STOPPED ?
+                      ui_words.start_playback_first : ui_words.can_t_seek_in_s, N.codec[0] ? N.codec : ui_words.this_format);
             if (nav_top() == &pg_np)
                 np_inval_band();
             break;
         }
         K.on = 1;
         K.key = ev->key;
-        K.dir = ev->key == KEY_VOL_UP ? 1 : -1;
+        K.dir = nav_direction_key(ev->key) == KEY_VOL_UP ? 1 : -1;
         K.t0 = ev->t_ms;
         K.from = (uint32_t)player_get_position_ms();
         K.to = seek_target(0);
@@ -2059,6 +2064,32 @@ static void apply_libdata(void) { g_lib.data = g_cfg.libdata; ap_lib_data_change
 /* -- end library -- */
 
 static const char *const n_eq[] = { ui_words.off, ui_words.retro, ui_words.bass, ui_words.heavy, ui_words.pop, ui_words.jazz, ui_words.unique, ui_words.custom, ui_words.headphone };
+static const char *const rotations[] = { "320x170", "170x320" };
+static int rotate_screen(void)
+{
+    int old = BSI_PORTRAIT;
+    if (old == g_cfg.portrait)
+        return 1;
+    /* The layout parser shares the USB host window. Keep both the
+     * running firmware and the saved preference intact if it is busy. */
+    if (usb_out_active()) {
+        g_cfg.portrait = old;
+        nav_toast(ICON_USBC, TOAST_WARN, ui_words.unplug_audio);
+        return 0;
+    }
+    display_rotate(g_cfg.portrait);
+    if (!ap_lay_load()) {
+        g_cfg.portrait = old;
+        display_rotate(old);
+        nav_toast(ICON_SUN, TOAST_WARN, ui_words.busy_module);
+        return 0;
+    }
+    g_lscr_id = 0;
+    frame_invalidate();
+    list_reload();
+    ui_invalidate_all();
+    return 1;
+}
 static const char *const languages[] = { "English", "Русский" };
 static void apply_language(void)
 {
@@ -2104,6 +2135,7 @@ static const set_t g_display[] = {
     { ICON_SUN, S_CYCLE, { 3 }, 1, ui_words.animation_speed, &g_cfg.anim_speed, { n_speed } },
     { ICON_ALBUM, S_CYCLE, { 2 }, 0, ui_words.album_grid, &g_cfg.grid, { n_grid } },   /* (Library > Albums: ui/nav.c) */
     { ICON_ALBUM, S_CYCLE, { 2 }, 1, ui_words.embedded_art, &g_cfg.embedded_art, { n_offon } },
+    { ICON_SUN, S_CYCLE, { 2 }, BSI_DEFAULT_PORTRAIT, ui_words.rotation, &g_cfg.portrait, { rotations } },
     { ICON_ALBUM, S_CYCLE, { 2 }, 1, ui_words.art_colors, &g_cfg.palette, { n_offon }, ui_invalidate_all },
     { ICON_LETTER, S_CYCLE, { 2 }, 0, ui_words.language, &g_cfg.russian, { languages }, apply_language },
 };
@@ -2231,6 +2263,8 @@ static void set_act(int a, int i)
         if (!s->field)
             return;
         *(s->kind == S_THEME ? &g_cfg.theme : s->field) = s->def;
+        if (s->field == &g_cfg.portrait && !rotate_screen())
+            return;
         if (s->kind == S_THEME)
             theme_load_index(s->def), frame_invalidate(), ui_invalidate_all();
         if (s->fn)
@@ -2253,6 +2287,8 @@ static void set_act(int a, int i)
             player_cycle_mode();
         else
             *s->field = (uint8_t)((*s->field + 1u) % s->n);
+        if (s->field == &g_cfg.portrait && !rotate_screen())
+            return;
         if (s->fn && s->field != &g_cfg.play)
             s->fn();
         config_save_later();

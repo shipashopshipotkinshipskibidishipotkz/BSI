@@ -87,12 +87,21 @@ done
 
 # Toggle using the actual Display menu and check the persisted value.
 cat >toggle.keys <<'KEYS'
-wait 1700
-press PLAY
-press DOWN
-press PLAY
+wait 2800
+press MENU
+wait 430
+press MENU
+wait 430
+press MENU
+wait 430
+press MENU
+wait 430
 press UP
 press PLAY
+wait 450
+press DOWN
+press DOWN
+press DOWN
 press DOWN
 wait 300
 shot on.bmp
@@ -107,4 +116,5 @@ sh "$root/sim/mkimage.sh" music settings.img 128
 SDL_AUDIODRIVER=dummy timeout 20 "$root/build/sim/rechord_sim" --headless --script toggle.keys settings.img
 cp on.bmp "$out/art-on.bmp"
 cp off.bmp "$out/art-off.bmp"
+mtype -i settings.img@@1M ::/ECHOLOG.TXT > "$out/art-settings.log"
 mtype -i settings.img@@1M ::/BSI/SETTINGS.TXT | grep -x 'embedded_art=off'

@@ -193,7 +193,9 @@ int player_seekable(void)
     audio_status_t st;
 
     audio_status(&st);
-    return st.seq && audio_seekable(st.track.codec);
+    /* A stopped USB session can leave the last track visible. Match
+     * audio_seek's stream preconditions, including a paused stream. */
+    return st.playing && st.seq && st.track.rate && audio_seekable(st.track.codec);
 }
 static int player_skip(int dir)
 {

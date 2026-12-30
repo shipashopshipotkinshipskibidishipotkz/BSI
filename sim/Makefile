@@ -30,7 +30,7 @@ SDL_LIBS   := $(shell sdl2-config --libs)
 # 64-bit PC the dangerous ones (a pointer through an int, a function used without a prototype)
 # are errors here, so the simulator never runs code that would silently truncate a pointer.
 CFLAGS  ?= -O1 -g
-CFLAGS  += -DBSI_PORTRAIT=$(PORTRAIT) -std=gnu11 -D_DEFAULT_SOURCE -DRECHORD_SIM -DRECHORD_AP_BUILD -DBOARD=$(BOARD_ID) -DRECHORD_LISTS_REVERSED=$(REVERSE_LISTS) -DRECHORD_VOLUME_SWAPPED=$(SWAP_VOLUME) \
+CFLAGS  += -DBSI_DEFAULT_PORTRAIT=$(PORTRAIT) -DBSI_ROTATE=1 -std=gnu11 -D_DEFAULT_SOURCE -DRECHORD_SIM -DRECHORD_AP_BUILD -DBOARD=$(BOARD_ID) -DRECHORD_LISTS_REVERSED=$(REVERSE_LISTS) -DRECHORD_VOLUME_SWAPPED=$(SWAP_VOLUME) \
            -Wall -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function \
            -Wno-unused-but-set-variable -Wno-missing-braces -Wno-format-truncation \
            -Wno-stringop-truncation -Wno-misleading-indentation -Wno-address-of-packed-member \

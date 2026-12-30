@@ -4,6 +4,7 @@
  * window" is still tracked (ovl_current) so the UI sees the same mode changes as on the device.
  */
 #include <stddef.h>
+#include <stdlib.h>
 
 #include "sim.h"
 #include "services/ovl.h"
@@ -36,8 +37,11 @@ const void *ovl_get(unsigned id)
 {
     if (id == OVL_NONE || id >= OVL_COUNT)
         return NULL;
-    if (ovl_desc[id].win == 3)
+    if (ovl_desc[id].win == 3 && s_phase != id) {
+        if (getenv("BSI_TRACE_OVERLAYS"))
+            sim_log("phase %u %s", sim_now_ms(), ovl_desc[id].module);
         s_phase = id;
+    }
     if (ovl_desc[id].win == 0 && sim_usbout_active() && id != OVL_USBOUT) {
         sim_log("USBOUT collision with %s", ovl_desc[id].module);
         return NULL;

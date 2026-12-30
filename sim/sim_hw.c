@@ -263,7 +263,9 @@ int board_usb_switchable(void) { return BOARD == BOARD_512M; }
 
 /* ---- boot trail, crash record, watchdog: nothing to keep between runs ------------------------ */
 
-void bootcrumb(uint32_t step) { }
+static uint32_t s_boot_step;
+void bootcrumb(uint32_t step) { s_boot_step = step; }
+uint32_t bootcrumb_step(void) { return s_boot_step; }
 void bootcrumb_kv(uint32_t key, uint32_t val) { }
 void bootcrumb_set(uint32_t key, uint32_t val) { }
 int bootguard_crashed(bootguard_rec_t *rec) { return 0; }
@@ -383,6 +385,16 @@ int usb_msc_run(usb_lun_t *luns, unsigned nluns, int (*user_exit)(void),
 
     if (!cmd)
         return -1;
+    /* Model a host keeping the disk mounted while the 10 ms input timer
+     * continues to sample real script presses. Default sessions stay instant. */
+    const char *hold = getenv("BSI_USB_SESSION_MS");
+    if (hold) {
+        unsigned ms = (unsigned)strtoul(hold, NULL, 10);
+        uint32_t start = sim_now_ms();
+        while (sim_now_ms() - start < ms)
+            cpu_wait_tick();
+        sim_log("MSC queued gestures %u", input_pending());
+    }
     sim_storage_flush();                 /* (the image whole on disk before the "computer" edits it) */
     r = system(cmd);
     sim_log("usb: disk session ran \"%s\": %d", cmd, r);

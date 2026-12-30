@@ -25,24 +25,24 @@
 #include <stdint.h>
 
 /* Screen width in pixels (hardware contract: 320 px, x range 0..0x13F). */
+#define PANEL_WIDTH 320
+#define PANEL_HEIGHT 170
+#ifdef BSI_ROTATE
+/* Logical geometry changes only between frames. The physical panel stays 320 x 170. */
+typedef struct { int w, h, portrait; } display_geometry_t;
+extern display_geometry_t display_geometry;
+void display_rotate(int portrait);
+#define BSI_PORTRAIT (display_geometry.portrait)
+#define DISPLAY_W (display_geometry.w)
+#define DISPLAY_H (display_geometry.h)
+#else
+/* Standalone host fixtures may require constant dimensions. */
 #ifndef BSI_PORTRAIT
 #define BSI_PORTRAIT 0
 #endif
-#define PANEL_WIDTH 320
-#define PANEL_HEIGHT 170
 #define DISPLAY_W (BSI_PORTRAIT ? PANEL_HEIGHT : PANEL_WIDTH)
-
-/*
- * Screen height in pixels.
- *
- * SINGLE CONFIG KNOB, documented: 170 rows is the height observed in the
- * boot area of the reference firmware (0..0xA9 inclusive; see
- * docs/re/route-b-minimum.md section 3), and the extracted init windows
- * (docs/rewrite/drivers.md) confirm a 170-row visible band on the panel.
- * Raising this define grows the framebuffer and everything follows
- * automatically -- but check PANEL_ROW_OFFSET first.
- */
 #define DISPLAY_H (BSI_PORTRAIT ? PANEL_WIDTH : PANEL_HEIGHT)
+#endif
 
 /*
  * Physical panel row index of logical row 0 (hardware contract,
@@ -180,9 +180,9 @@ const uint16_t *display_render_rows(int y, int n);
 
 /* ---- instrumentation ------------------------------------------------------------------------------
  * A frame is what one redraw pushes (ui_render: the screen's draw() and its dirty rectangles).
- * display_frame_end() logs "ui: frame <ms> rows <n> px <n> path <p>" when the frame took at least
- * DISPLAY_SLOW_MS from display_frame_begin(), and once after a display_mark_input(t, in), when that
- * frame put pixels on the panel:
+ * display_frame_end() counts every frame at or above DISPLAY_SLOW_MS from display_frame_begin().
+ * "ui: frame <ms> rows <n> px <n> path <p>" is sampled once per second plus new worst times.
+ * The separate display_mark_input(t, in) line always follows the first frame that pushed pixels:
  *   ui: key->px <ms> ms px <n>: in <ms>, loop <ms>, wait <ms>, render <us> us, push <us> us
  * <ms> from t, the finger's edge (the press for a DOWN, the release for a TAP or a RELEASE; a HOLD or
  * a REPEAT: when it happened), to the frame on the panel; in = t to the event (the input's

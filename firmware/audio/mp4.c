@@ -10,6 +10,9 @@
 #include <string.h>
 
 #include "mp4.h"
+#ifdef RECHORD_AP_BUILD
+#include "services/ovl.h"
+#endif
 
 #define T(a, b, c, d) ((uint32_t)(a) << 24 | (uint32_t)(b) << 16 | (uint32_t)(c) << 8 | (uint32_t)(d))
 
@@ -342,6 +345,9 @@ static int trak_parse(const io_t *io, uint32_t tb, uint32_t te, mp4_info_t *mi, 
     return 0;
 }
 
+#ifdef RECHORD_AP_BUILD
+OVL_TEXT(qsave)
+#endif
 int mp4_info(mp4_read_at_t rd, void *u, uint32_t size, mp4_info_t *mi)
 {
     io_t io = { rd, u };

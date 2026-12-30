@@ -6,6 +6,9 @@ sim=$(realpath "$1")
 out=$(realpath -m "$2")
 assets=$(realpath "$3")
 mkdir -p "$out"
+# Physical keys in the REVERSE_LISTS=1 build. The lock chord stays physical.
+next_tab=MENU next_row=UP prev_row=DOWN
+if [[ ${BSI_ORIENTATION:-off} == on ]]; then next_tab=BACK next_row=DOWN prev_row=UP; fi
 d=$(mktemp -d /tmp/bsi-stage.XXXXXXXX)
 trap '[[ $d = /tmp/bsi-stage.???????? ]] && rm -rf -- "$d"' EXIT
 cd "$d"
@@ -15,7 +18,7 @@ cp disk/GILB/LOOK.TXT disk/GILB.TXT
 printf '\nclock=24\nplay=normal\nscreen_off=never\n' >> disk/GILB.TXT
 printf '2026-03-19 22:17:00\n' > disk/GILB/TIME.TXT
 printf '\nlanguage=ru\ncharacter=on\npalette=on\n' >> disk/BSI/SETTINGS.TXT
-# Different peaks and frequencies for the two meter needles.
+# Two frequencies for the waveform and spectrum views.
 ffmpeg -loglevel error -f lavfi -i 'aevalsrc=0.56*sin(2*PI*440*t)|0.08*sin(2*PI*660*t):s=44100:d=80' \
     -sample_fmt s16 -metadata title="Ночной рейс" -metadata artist="BSI Audio Lab" disk/Music/Pulse.flac
 # A saturated RGB565 fixture plus a circular highlight and dark foreground.
@@ -38,12 +41,13 @@ C
 cc pattern.c -o pattern
 ./pattern > disk/Music/cover112.rgb
 printf '[00:00.00]BSI test 001\n[01:10.00]BSI test 002\n' > disk/Music/Pulse.lrc
+if [[ -n ${BSI_ORIENTATION:-} ]]; then printf 'portrait=%s\n' "$BSI_ORIENTATION" >> disk/BSI/SETTINGS.TXT; fi
 sh "$root/sim/mkimage.sh" disk internal.img 96
-cat > keys <<'KEYS'
+cat > keys <<KEYS
 wait 2800
-press MENU
+press $next_tab
 wait 400
-press MENU
+press $next_tab
 wait 400
 press PLAY
 wait 500
@@ -58,7 +62,7 @@ if [[ ${BSI_USBOUT:-0} == 1 ]]; then
 else
     printf 'hold BACK 650\nwait 320\nshot lyrics.bmp\nhold BACK 650\nwait 320\n' >> keys
 fi
-cat >> keys <<'KEYS'
+cat >> keys <<KEYS
 hold BACK 650
 wait 490
 shot spectrum.bmp
@@ -73,9 +77,6 @@ wait 540
 hold BACK 650
 wait 430
 shot radial.bmp
-hold BACK 650
-wait 640
-shot meters.bmp
 hold BACK 650
 wait 390
 shot caption.bmp
@@ -94,11 +95,11 @@ if [[ ${BSI_USBOUT:-0} == 0 ]]; then
     # Lyrics and FFT share RAM. Revisit Lyrics after running every PCM view.
     printf 'hold BACK 650\nwait 400\nshot lyrics2.bmp\n' >> keys
 fi
-cat >> keys <<'KEYS'
+cat >> keys <<KEYS
 battery 71 0
 hold MENU 650
 wait 350
-press DOWN
+press $prev_row
 wait 300
 shot options.bmp
 press PLAY
@@ -135,18 +136,18 @@ KEYS
 if [[ ${BSI_USBOUT:-0} == 1 ]]; then
     printf 'usbout 0\nwait 350\n' >> keys
 fi
-cat >> keys <<'KEYS'
-press MENU
+cat >> keys <<KEYS
+press $next_tab
 wait 400
-press MENU
+press $next_tab
 wait 400
-press MENU
+press $next_tab
 wait 400
-press UP
+press $next_row
 press PLAY
 wait 450
-press DOWN
-press DOWN
+press $prev_row
+press $prev_row
 wait 400
 shot on.bmp
 press PLAY
@@ -171,11 +172,11 @@ mtype -i internal.img@@1M ::/BSI/SETTINGS.TXT > "$out/settings.txt"
 mtype -i internal.img@@1M ::/GILB.TXT > look.txt
 printf '\nresume=off\n' >> look.txt
 mcopy -o -i internal.img@@1M look.txt ::/GILB.TXT
-cat > again <<'KEYS'
+cat > again <<KEYS
 wait 2800
-press MENU
+press $next_tab
 wait 400
-press MENU
+press $next_tab
 wait 400
 press PLAY
 wait 500
@@ -206,12 +207,13 @@ for name in A B C; do
 done
 cp disk/Music/cover112.rgb more/A/
 ./pattern second > more/B/cover112.rgb
+if [[ -n ${BSI_ORIENTATION:-} ]]; then printf 'portrait=%s\n' "$BSI_ORIENTATION" >> more/BSI/SETTINGS.TXT; fi
 sh "$root/sim/mkimage.sh" more more.img 96
-cat > switch <<'KEYS'
+cat > switch <<KEYS
 wait 2800
-press MENU
+press $next_tab
 wait 400
-press MENU
+press $next_tab
 wait 400
 press PLAY
 wait 500
@@ -231,8 +233,8 @@ wait 330
 shot third2.bmp
 hold MENU 650
 wait 400
-press DOWN
-press DOWN
+press $prev_row
+press $prev_row
 press PLAY
 wait 3000
 shot empty.bmp
@@ -250,7 +252,7 @@ grep -q 'track second .* B.flac' "$out/switch.log"
 grep -q 'track third .* C.flac' "$out/switch.log"
 python3 - "$out" "${BSI_USBOUT:-0}" <<'PY'
 from pathlib import Path
-import struct,sys
+import os,struct,sys
 def pixels(name):
     data = (Path(sys.argv[1])/(name+'.bmp')).read_bytes()
     off = struct.unpack_from('<I',data,10)[0]
@@ -258,12 +260,14 @@ def pixels(name):
     depth = struct.unpack_from('<H',data,28)[0]//8
     stride = (w*depth+3)//4*4
     assert (w,abs(h)) in [(320,170),(170,320)]
+    if os.environ.get('BSI_ORIENTATION'):
+        assert (w,abs(h)) == ((170,320) if os.environ['BSI_ORIENTATION']=='on' else (320,170)), name
     rows = [data[off+n*stride:off+n*stride+w*depth] for n in range(abs(h))]
     return rows[::-1] if h>0 else rows
 def diff(a,b):
     return sum(x!=y for x,y in zip(pixels(a)[25:-22],pixels(b)[25:-22]))
 assert diff('scope','quiet')>15
-assert diff('scope','radial')>30 and diff('radial','meters')>30
+assert diff('scope','radial')>30 and diff('radial','caption')>30
 # Heights vary with the phase of the PCM window. Compare the solid
 # part of the dominant bars, excluding the moving peaks and progress bar.
 def bars(name):

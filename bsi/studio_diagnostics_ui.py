@@ -17,8 +17,8 @@ AMBER = '#ffd492'
 class Diagnostics(QDialog):
     def __init__(self, studio):
         super().__init__(studio)
-        self.setWindowTitle('Диагностика microSD · BSI Studio')
-        self.resize(828, min(630, self.screen().availableGeometry().height() - 62))
+        self.setWindowTitle('Диагностика плеера · BSI Studio')
+        self.resize(885, min(704, self.screen().availableGeometry().height() - 62))
         self.pool = studio.pool
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
@@ -32,7 +32,7 @@ class Diagnostics(QDialog):
         box.setSpacing(12)
         logo = label('')
         logo.setPixmap(icon('diagnostics', GREEN, 28).pixmap(28, 28))
-        box.addWidget(row(logo, label('Диагностика microSD', 'title'), None,
+        box.addWidget(row(logo, label('Диагностика плеера', 'title'), None,
                           label('ECHOLOG.TXT  /  ТОЛЬКО ЧТЕНИЕ', 'cap')))
         self.devices = Combo()
         self.devices.setMinimumWidth(201)
@@ -47,11 +47,22 @@ class Diagnostics(QDialog):
         self.title = label('Откройте журнал плеера', 'h')
         self.state = label('', 'green')
         self.hint = label('Подключите Echo Mini в режиме USB disk или выберите сохранённый ECHOLOG.TXT. '
-                          'Studio покажет события карты, ошибки воспроизведения и состояние очереди.', 'sub', True)
+                          'Studio покажет версию прошивки, состояние экрана, звука, карты и очереди.', 'sub', True)
         info.addWidget(row(self.title, None, self.state))
         info.addWidget(self.hint)
         box.addWidget(summary)
 
+        self.stats, stats = panel(True, gap=9)
+        self.values = []
+        for _ in range(4):
+            card, fields = panel(style='box', padding=(12, 8, 12, 8), gap=3)
+            key, value = label('', 'cap'), label('', 'h')
+            fields.addWidget(key)
+            fields.addWidget(value)
+            self.values.append((key, value))
+            stats.addWidget(card, 1)
+        self.stats.hide()
+        box.addWidget(self.stats)
         self.file = label('Журнал не выбран', 'sub')
         self.session = Combo()
         self.session.addItem('Сеансы')
@@ -59,6 +70,8 @@ class Diagnostics(QDialog):
         self.session.setEnabled(False)
         self.session.currentIndexChanged.connect(self.show_session)
         box.addWidget(row(self.file, None, self.session))
+        self.modules = label('', 'sub')
+        self.modules.setToolTip('Число записей о загрузке модулей за видимую часть сеанса. Это не число песен или ошибок.')
         self.timeline = QTreeWidget()
         self.timeline.setHeaderLabels(['С запуска, с', 'Событие'])
         self.timeline.setRootIsDecorated(False)
@@ -75,7 +88,9 @@ class Diagnostics(QDialog):
         self.timeline.setColumnWidth(0, 115)
         self.timeline.currentItemChanged.connect(self.show_line)
         box.addWidget(self.timeline, 1)
+        box.addWidget(self.modules)
         self.raw = label('Выберите событие для просмотра исходной строки.', 'sub')
+        self.raw.setMinimumWidth(0)
         self.raw.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         box.addWidget(self.raw)
         self.export = button('Сохранить отчёт', self.save, 'save', 'primary')
@@ -156,11 +171,18 @@ class Diagnostics(QDialog):
         if session.omitted or session.dropped:
             hint += ' Часть записей недоступна.'
         self.hint.setText(hint)
-        self.state.setText('●  ' + STATE[session.state])
+        self.state.setText('●  microSD · ' + STATE[session.state])
+        for (key, value), (caption, text) in zip(self.values, session.summary()):
+            key.setText(caption)
+            value.setText(text)
+            value.setStyleSheet('color:' + (MUTED if text == 'Нет данных' else
+                                            AMBER if text == 'Резервный режим' else '#eef1f5'))
+        self.stats.show()
+        self.modules.setText(f'Загрузки модулей в журнале    ·    Обложки   {session.art_loads}    ·    Визуализация   {session.stage_loads}')
         self.state.setStyleSheet('color:' + (AMBER if session.state in ('missing','ro','pending') else
                                             GREEN if session.state == 'present' else MUTED))
         self.timeline.clear()
-        self.raw.setText('В сеансе нет событий карты или очереди.')
+        self.raw.setText('В сеансе нет распознанных событий.')
         focus = None
         for event in session.events:
             item = QTreeWidgetItem([event.time, event.description])
@@ -182,7 +204,7 @@ class Diagnostics(QDialog):
 
     def save(self):
         name, _ = QFileDialog.getSaveFileName(self, 'Сохранить отчёт на ПК',
-                                             str(Path.home() / 'BSI-microSD.txt'), 'Текст (*.txt)')
+                                             str(Path.home() / 'BSI-диагностика.txt'), 'Текст (*.txt)')
         if not name:
             return
         path = Path(name)

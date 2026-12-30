@@ -105,7 +105,7 @@ extern lay_el_t g_lscr[LSCR_MAX];
 extern uint8_t g_lscr_n, g_lscr_id, g_lscr_row;   /* (g_lscr_row: [info]'s line pitch) */
 extern int32_t g_lscr_key;               /* the g_lay_key it was parsed for */
 extern char g_lscr_str[LSCR_STR];        /* its own words (a screen's text: e.a their offset) */
-extern int32_t g_lay_key;                /* which one is parsed: (look << 16 | name's hash), -1: none */
+extern int32_t g_lay_key;                /* which one is parsed: (portrait << 16 | layout and theme hash), -1: none */
 
 /* A colour of the theme in use: lay_el_t.color's place, or dflt (LCOL_DEF). */
 uint16_t lay_color(unsigned c, uint16_t dflt);

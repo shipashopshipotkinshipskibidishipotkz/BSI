@@ -1,6 +1,6 @@
 /*
- * PCM views in the stage overlay. The oscilloscope and stereo peak meters
- * consume unwindowed samples. The two spectrum modes share the FFT below.
+ * PCM views in the stage overlay. The oscilloscope uses raw mono samples.
+ * The two spectrum modes share the FFT below.
  *
  * Each tick (Now Playing's poll, about 25 a second) takes the 256 frames in the middle of the PCM
  * block the DAC is playing (audio_pcm_window: what is heard now), mono, a Hann window, a fixed-point
@@ -110,12 +110,13 @@ static int box(void)                   /* s_e: the layout's bars, or none (nothi
 {
     /* Never page the parser in from stage: its built-in layout would
      * replace our executing code. USB host may own the parser window. */
-    static const lay_el_t fallback = {
-        .x = BSI_PORTRAIT ? 13 : 12, .y = BSI_PORTRAIT ? 47 : 28,
-        .w = BSI_PORTRAIT ? 144 : 296, .h = BSI_PORTRAIT ? 202 : 97,
-        .color = LCOL_DEF, .color2 = LCOL_DEF, .a = LCOL_DEF, .b = LCOL_DEF
+    static const lay_el_t fallback[] = {
+        { .x = 12, .y = 28, .w = 296, .h = 97,
+          .color = LCOL_DEF, .color2 = LCOL_DEF, .a = LCOL_DEF, .b = LCOL_DEF },
+        { .x = 13, .y = 47, .w = 144, .h = 202,
+          .color = LCOL_DEF, .color2 = LCOL_DEF, .a = LCOL_DEF, .b = LCOL_DEF }
     };
-    s_e = &fallback;
+    s_e = &fallback[BSI_PORTRAIT];
     if (g_lscr_id != LS_SPECTRUM || g_lscr_key != g_lay_key || g_lay_key < 0)
         return 2;
     s_e = NULL;
@@ -125,35 +126,30 @@ static int box(void)                   /* s_e: the layout's bars, or none (nothi
     return s_e != NULL;
 }
 
-static uint8_t s_level[2], s_last_mode;
-
-/* 0..96 covers -36..0 dBFS, eight steps per half octave. */
-static int level(unsigned v)
-{
-    if (v <= 512) return 0;
-    int bit = 31 - __builtin_clz(v);
-    return (bit - 9) * 16 + (int)((v >> (bit - 4)) & 15u);
-}
+static uint8_t s_last_mode, s_wave_active, s_paused;
 
 void viz_tick(int mode)
 {
-    int ok;
+    int ok, changed = 0;
 
     if (!box())
         return;
-    uint16_t peaks[2] = {0};
     g_player_work.lyrics_seq = 0;
-    ok = audio_pcm_window(s_re, NFFT, peaks) > 0;
-    if (mode == NPV_SCOPE || mode == NPV_METERS) {
-        if (!ok) memset(s_re, 0, sizeof s_re);
-        for (int c = 0; c < 2; c++) {
-            int target = level(peaks[c]), v = s_level[c];
-            s_level[c] = (uint8_t)(target >= v ? v + (target - v + 1) / 2 : v - (v - target + 5) / 6);
-        }
+    ok = audio_pcm_window(s_re, NFFT) > 0;
+    if (mode == NPV_SCOPE) {
+        /* Erase the last trace once when PCM stops. */
+        if (!ok && !s_wave_active)
+            return;
+        if (!ok)
+            memset(s_re, 0, sizeof s_re);
+        s_wave_active = (uint8_t)ok;
         ui_invalidate(X0, Y0, X0 + s_e->w - 1, Y1);
         return;
     }
-
+    if (mode == NPV_RADIAL) {
+        changed = s_paused != g_np.paused;
+        s_paused = g_np.paused;
+    }
     if (ok) {
         for (unsigned i = 0; i < NFFT; i++) {      /* Hann */
             int w = (32767 - isin(i + 64u)) >> 1;
@@ -163,24 +159,26 @@ void viz_tick(int mode)
         fft();
     }
     for (int b = 0; b < NBAR; b++) {
-        int h = 0;
+        int h = 0, bar = s_bar[b], peak = s_peak[b];
 
         for (unsigned k = k_edge[b]; ok && k < k_edge[b + 1]; k++) {
             int re = s_re[k], im = s_im[k], v = height((unsigned)((re < 0 ? -re : re) + (im < 0 ? -im : im)), b);
 
             h = v > h ? v : h;
         }
-        s_bar[b] = (uint8_t)(h >= s_bar[b] ? h : s_bar[b] > 4 ? s_bar[b] - 4 : 0);
+        s_bar[b] = (uint8_t)(bar - 4 > h ? bar - 4 : h);
         if (s_bar[b] >= s_peak[b]) {
             s_peak[b] = s_bar[b];
             s_hold[b] = 12;
         } else if (s_hold[b]) {
             s_hold[b]--;
         } else {
-            s_peak[b] = s_peak[b] > 2 ? s_peak[b] - 2 : 0;
+            s_peak[b] = (uint8_t)(peak - 2 > s_bar[b] ? peak - 2 : s_bar[b]);
         }
+        changed |= s_bar[b] != bar || s_peak[b] != peak;
     }
-    ui_invalidate(X0, Y0, X0 + s_e->w - 1, Y1);
+    if (changed)
+        ui_invalidate(X0, Y0, X0 + s_e->w - 1, Y1);
 }
 
 static void band(const display_band_t *d)
@@ -292,33 +290,12 @@ static void circle(const display_band_t *d, int w, int h, const theme_t *t)
     }
 }
 
-static void gauge(const display_band_t *d, int x, int y, int w, int h, int ch, const theme_t *t)
-{
-    int r = w / 2;
-    if (r > h - 10) r = h - 10;
-    if (r < 10 || y > d->yb || y + h < d->ya) return;
-    int cx = x + w / 2, cy = y + (h + r) / 2 + 1;
-    for (int i = 0; i <= 96; i++) {
-        int a = i - 48;
-        int len = i % 16 == 0 ? 10 : i % 4 == 0 ? 5 : 1;
-        spoke(d, cx, cy, a, r - len, r, i >= 80 ? 0xfb6d : t->text_dim);
-    }
-    int a = s_level[ch] - 48;
-    spoke(d, cx, cy, a, 0, r - 6, t->accent);
-    spoke(d, cx + 1, cy, a, 0, r - 6, t->accent);
-    for (int i = -2; i <= 2; i++)
-        line(d, cx - 3, cy + i, cx + 3, cy + i, t->text);
-}
-
 static void instruments(const display_band_t *d)
 {
     const theme_t *t = T;
     int w = s_e->w, h = Y1 - Y0 + 1;
     if (d->arg == NPV_SCOPE) scope(d, w, h, t);
     else if (d->arg == NPV_RADIAL) circle(d, w, h, t);
-    else for (int ch = 0; ch < 2; ch++)
-        gauge(d, X0 + ch * (BSI_PORTRAIT ? 0 : w / 2), Y0 + ch * (BSI_PORTRAIT ? h / 2 : 0),
-              BSI_PORTRAIT ? w : w / 2, BSI_PORTRAIT ? h / 2 : h, ch, t);
 }
 
 void viz_draw(int mode)
@@ -331,8 +308,8 @@ void viz_draw(int mode)
     if (s_last_mode != mode || g_player_work.lyrics_seq) {
         g_player_work.lyrics_seq = 0;
         s_last_mode = (uint8_t)mode;
+        s_wave_active = 0;
         memset(s_re, 0, sizeof s_re);
-        memset(s_level, 0, sizeof s_level);
     }
     if (mode == NPV_SPECTRUM) {
         display_custom(X0, Y0, X0 + NBAR * BAR_P - 1, Y1, band, 0, 1);
@@ -343,12 +320,4 @@ void viz_draw(int mode)
     display_custom(X0, Y0, X0 + w - 1, Y1, instruments, (uint32_t)mode, 0);
     if (mode == NPV_RADIAL)
         ui_icon(g_np.paused ? ICON_PAUSE : ICON_PLAY, X0 + w / 2 - 6, Y0 + h / 2 - 6, T->text);
-    if (mode == NPV_METERS)
-        for (int ch = 0; ch < 2; ch++) {
-            int x0 = X0 + ch * (BSI_PORTRAIT ? 0 : w / 2);
-            int y = Y0 + (BSI_PORTRAIT ? (ch + 1) * (h / 2) : h) - 4;
-            int width = BSI_PORTRAIT ? w : w / 2;
-            ui_text(&font_s8, x0 + 6, y, width - 12, 0, ch ? "R" : "L", T->text, Y0, Y1);
-            ui_text(&font_s8, x0 + 6, y, width - 12, 2, "dBFS", T->text_dim, Y0, Y1);
-        }
 }

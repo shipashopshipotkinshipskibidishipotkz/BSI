@@ -3,11 +3,12 @@ from pathlib import Path
 
 from PyQt6.QtCore import QSize, Qt, QTimer
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QDialog, QFileDialog, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout
+from PyQt6.QtWidgets import QDialog, QFileDialog, QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QVBoxLayout
 
 from studio_scene import scene
+from studio_panels import PRESETS
 from studio_template import EXTENSION, Template
-from studio_ui import button, label, pixmap, row
+from studio_ui import button, choice, label, pixmap, row
 
 FILTER = 'Тема BSI (*.bsitpl)'
 
@@ -22,16 +23,31 @@ class Gallery(QDialog):
         box = QVBoxLayout(self)
         box.setContentsMargins(22, 20, 22, 20)
         box.setSpacing(12)
+        self.collection = choice({False: 'Мои темы', True: 'Встроенные'}, not self.store.names(),
+                                 lambda _: self.reload())
+        self.collection.setAccessibleName('Источник тем')
+        self.collection.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.collection.setFixedWidth(150)
+        self.section = choice({'idle':'Главная', 'np':'Плеер', 'list':'Медиатека', 'boot':'Заставка'},
+                              'idle', lambda _: self.refresh_previews())
+        self.orientation = choice({False:'320 × 170', True:'170 × 320'}, studio.profile.portrait,
+                                  lambda _: self.refresh_previews())
+        for control, name in ((self.section, 'Экран'), (self.orientation, 'Ориентация')):
+            control.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            control.setFixedWidth(142)
+            control.setAccessibleName(name)
         self.search = QLineEdit()
         self.search.setPlaceholderText('Найти по названию')
         self.search.textChanged.connect(self.filter)
         box.addWidget(row(label('Галерея тем', 'title'), None, self.search, button('Импорт', self.browse, 'download')))
+        self.search.setMaximumWidth(260)
+        box.addWidget(row(self.collection, None, label('Предпросмотр', 'sub'), self.section, self.orientation))
         self.tiles = QListWidget()
         self.tiles.setViewMode(QListWidget.ViewMode.IconMode)
         self.tiles.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.tiles.setMovement(QListWidget.Movement.Static)
-        self.tiles.setIconSize(QSize(236, 126))
-        self.tiles.setGridSize(QSize(262, 172))
+        self.tiles.setStyleSheet('QListWidget::item {border-radius:8px; padding:4px} '
+                                 'QListWidget::item:selected {color:#c1f997; background:#28362c;}')
         self.tiles.setSpacing(4)
         self.tiles.setWordWrap(False)
         self.tiles.setTextElideMode(Qt.TextElideMode.ElideRight)
@@ -50,13 +66,13 @@ class Gallery(QDialog):
 
     def reload(self, active=None):
         self.tiles.clear()
-        for name in self.store.names():
+        names = ('Лунная ночь', *PRESETS) if self.collection.currentData() else self.store.names()
+        for name in names:
             item = QListWidgetItem(name, self.tiles)
             item.setToolTip(name)
             if name == active:
                 self.tiles.setCurrentItem(item)
-        self.next_tile = 0
-        self.timer.start(15)
+        self.refresh_previews()
         self.filter()
 
     def filter(self):
@@ -73,10 +89,24 @@ class Gallery(QDialog):
         self.export.setEnabled(enabled)
         if not self.tiles.count():
             self.note.setText('Сохраните тему в Studio или импортируйте файл .bsitpl с компьютера.')
+        elif not any(not self.tiles.item(i).isHidden() for i in range(self.tiles.count())):
+            self.note.setText('Совпадений нет. Измените запрос или выберите другую коллекцию.')
         elif item and not item.isHidden():
             self.note.setText(item.toolTip())
         else:
             self.note.setText('Выберите тему для просмотра или экспорта. Всего тем · '+str(self.tiles.count()))
+
+    def selected_template(self, name):
+        return self.studio.preset(name) if self.collection.currentData() else self.store.load(name)
+
+    def refresh_previews(self):
+        portrait = self.orientation.currentData()
+        self.tiles.setIconSize(QSize(100, 188) if portrait else QSize(236, 126))
+        self.tiles.setGridSize(QSize(156, 230) if portrait else QSize(262, 172))
+        self.next_tile = 0
+        for i in range(self.tiles.count()):
+            self.tiles.item(i).setIcon(QIcon())
+        self.timer.start(15)
 
     def thumbnail(self):
         if self.next_tile >= self.tiles.count():
@@ -85,9 +115,9 @@ class Gallery(QDialog):
         item = self.tiles.item(self.next_tile)
         self.next_tile += 1
         try:
-            template = self.store.load(item.text())
-            template.profile.portrait = self.studio.profile.portrait
-            im, _ = scene(template, 'idle', self.studio.album)
+            template = self.selected_template(item.text())
+            template.profile.portrait = self.orientation.currentData()
+            im, _ = scene(template, self.section.currentData(), self.studio.album)
             item.setIcon(QIcon(pixmap(im).scaled(self.tiles.iconSize(), Qt.AspectRatioMode.KeepAspectRatio,
                                                  Qt.TransformationMode.SmoothTransformation)))
         except Exception as exc:
@@ -109,6 +139,7 @@ class Gallery(QDialog):
             template.name = name[:64-len(suffix)]+suffix
         self.store.save(template)
         self.search.clear()
+        self.collection.setCurrentIndex(0)
         self.reload(template.name)
         return template.name
 
@@ -127,7 +158,7 @@ class Gallery(QDialog):
             try:
                 if Path(file).suffix.lower() != EXTENSION:
                     raise ValueError('Выберите файл .bsitpl.')
-                self.store.load(name).save(file)
+                self.selected_template(name).save(file)
                 self.note.setText('Экспортировано · '+str(file))
             except Exception as exc:
                 self.studio.error(exc)
@@ -136,8 +167,10 @@ class Gallery(QDialog):
         if self.open_button.isEnabled() and self.studio.can_replace():
             name = self.tiles.currentItem().text()
             try:
-                template = self.store.load(name)
-                self.studio.load(template, name)
+                template = self.selected_template(name)
+                self.studio.load(template, None if self.collection.currentData() else name)
+                if 'portrait' not in template.profile.settings and self.studio.profile.portrait != self.orientation.currentData():
+                    self.studio.orient(self.orientation.currentData())
                 self.accept()
             except Exception as exc:
                 self.studio.error(exc)

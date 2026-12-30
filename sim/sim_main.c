@@ -36,8 +36,7 @@
 
 void ap_ui_loop(void);
 
-#define W DISPLAY_W
-#define H DISPLAY_H
+static int frame_w = PANEL_WIDTH, frame_h = PANEL_HEIGHT;
 
 /* ---- the firmware thread ---------------------------------------------------------------------- */
 
@@ -119,15 +118,20 @@ static void press(int k, int down)
 
 /* ---- the picture -------------------------------------------------------------------------------- */
 
-static uint16_t s_frame[H][W];
+static uint16_t s_frame[PANEL_WIDTH * PANEL_HEIGHT];
 
 static void grab(void)
 {
     int lit = g_sim_backlight != 0;
 
-    for (int y = 0; y < H; y++)
-        for (int x = 0; x < W; x++)
-            s_frame[y][x] = lit ? (BSI_PORTRAIT ? panel_io_sim_pixel(PANEL_SIM_W - 1 - y, x) : panel_io_sim_pixel(x, y)) : 0;
+    /* Snapshot the orientation once per frame, even when the firmware
+     * thread switches while SDL is reading the panel. */
+    int portrait = __atomic_load_n(&display_geometry.portrait, __ATOMIC_ACQUIRE);
+    frame_w = portrait ? PANEL_HEIGHT : PANEL_WIDTH;
+    frame_h = portrait ? PANEL_WIDTH : PANEL_HEIGHT;
+    for (int y = 0; y < frame_h; y++)
+        for (int x = 0; x < frame_w; x++)
+            s_frame[y * frame_w + x] = lit ? (portrait ? panel_io_sim_pixel(PANEL_SIM_W - 1 - y, x) : panel_io_sim_pixel(x, y)) : 0;
 }
 
 /* The frame as a 24-bit BMP (or, for a .ppm name, a PPM), at scale 1. */
@@ -137,7 +141,7 @@ static int save_shot(const char *path)
     int r;
 
     grab();
-    s = SDL_CreateRGBSurfaceWithFormatFrom(s_frame, W, H, 16, W * 2, SDL_PIXELFORMAT_RGB565);
+    s = SDL_CreateRGBSurfaceWithFormatFrom(s_frame, frame_w, frame_h, 16, frame_w * 2, SDL_PIXELFORMAT_RGB565);
     if (!s)
         return -1;
     r = SDL_SaveBMP(s, path);
@@ -204,6 +208,8 @@ static void script_step(void)
             save_shot(arg);
         } else if (!strcmp(cmd, "pressure") && n >= 2) {
             sim_audio_pressure(atoi(arg) != 0);
+        } else if (!strcmp(cmd, "volume") && n >= 2) {
+            sim_log("volume %s %d", arg, audio_get_volume_db());
         } else if (!strcmp(cmd, "track") && n >= 2) {
             audio_status_t status;
 
@@ -291,7 +297,7 @@ int main(int argc, char **argv)
         return 1;
     if (!headless) {
         win = SDL_CreateWindow(BSI_NAME " simulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                               W * scale, H * scale, SDL_WINDOW_RESIZABLE);
+                               frame_w * scale, frame_h * scale, SDL_WINDOW_RESIZABLE);
         if (!win) {
             fprintf(stderr, "SDL window: %s\n", SDL_GetError());
             return 1;
@@ -299,9 +305,7 @@ int main(int argc, char **argv)
         ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC);
         if (!ren)
             ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
-        SDL_RenderSetLogicalSize(ren, W, H);
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
-        tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, W, H);
     }
 
     pthread_create(&fw, NULL, firmware, NULL);
@@ -334,7 +338,19 @@ int main(int argc, char **argv)
         script_step();
         if (ren) {
             grab();
-            SDL_UpdateTexture(tex, NULL, s_frame, W * 2);
+            static int texture_w;
+            if (texture_w != frame_w) {
+                if (tex) SDL_DestroyTexture(tex);
+                SDL_SetWindowSize(win, frame_w * scale, frame_h * scale);
+                SDL_RenderSetLogicalSize(ren, frame_w, frame_h);
+                tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, frame_w, frame_h);
+                if (!tex) {
+                    sim_log("texture: %s", SDL_GetError());
+                    break;
+                }
+                texture_w = frame_w;
+            }
+            SDL_UpdateTexture(tex, NULL, s_frame, frame_w * 2);
             SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
             SDL_RenderClear(ren);
             SDL_RenderCopy(ren, tex, NULL, NULL);

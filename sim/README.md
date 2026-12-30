@@ -18,7 +18,8 @@ the hardware underneath is replaced. You can try a UI change in seconds, without
 | Screen-off timer, power-key screen toggle, hold-power-to-switch-off | as on the device |
 | Battery | always 100 % |
 | EQ | the screens work, but the sound is not equalised (core B's EQ isn't simulated) |
-| USB (disk, DAC, USB-C out), Bluetooth, firmware update, Recovery tools | absent: no cable, no module, no update image |
+| USB | scripted disk sessions, DAC mode changes and USB-C window ownership. No USB audio transport |
+| Bluetooth, firmware update, Recovery tools | no module or update image |
 
 The firmware sources are not changed for the simulator. `sim/*.c` provides the hardware functions
 (clock, keys, backlight, storage, audio, overlays) and the Makefile builds the firmware's files for
@@ -94,6 +95,8 @@ rechord_sim [--sd sd.img] [--scale N] [--gain DB] [--script FILE] [--headless] i
   own scale.
 - `--script FILE`: press keys from a file and save screenshots, then quit (below).
 - `--headless`: no window (with `--script`, for automated runs).
+- Set `BSI_USB_SESSION_MS=2000` to hold each scripted USB disk session open for two seconds before the host command. The key timer keeps sampling during that interval. The simulator preserves stopped-track metadata after USB as the device does.
+- Set `BSI_TRACE_OVERLAYS=1` to log changes of the shared phase window. Each `[sim] phase` line gives the time in milliseconds and the module. This counts switches without emulating physical flash latency. See [the USB and cover-cache test](../bsi/test-usb-art.sh).
 
 `make sim` builds for the 512 MB model, as the firmware's build does; `make sim BOARD=8g` builds
 `build/sim/rechord_sim_8g` for the 8 GB one.
@@ -108,6 +111,7 @@ press DOWN           # tap a key (held 80 ms, then 150 ms pause)
 hold BACK 900        # a long press
 down UP / up UP      # hold and release separately (chords)
 shot home.bmp        # save the screen
+volume start         # log the current volume in dB
 audio before         # log time, track sequence, samples played, sample rate, underruns, pause
 pressure 1           # simulate low audio headroom for audio_write_ok(), 0 restores normal
 track sample         # sequence, queue index, codec ID, frame, rate, underruns, pause state, filename

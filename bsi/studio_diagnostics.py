@@ -16,10 +16,13 @@ QUEUE = re.compile(r'queue: saved ([0-9]{1,5}) tracks, track ([0-9]{1,5}) \((-?[
 RESTORE = re.compile(r'queue: ([0-9]{1,5}) tracks restored \(([0-9]{1,5}) gone\), track ([0-9]{1,5}) at .*')
 USB = re.compile(r'queue: ([0-9]{1,5}) tracks gone after the USB session, ([0-9]{1,5}) left')
 SELECT = re.compile(r'ui: queue: play [0-9]{1,5}: (-?[0-9]{1,5})')
+FIRMWARE = re.compile(r'BSI firmware (\d{1,3}\.\d{1,3}\.\d{1,3}(?:-(?:dev|rc|alpha|beta)\.?\d{0,3})?)', re.ASCII)
+UPDATE = re.compile(r'update: (install|retire) (-?\d{1,6})', re.ASCII)
+SEEK = re.compile(r'(?:player: seek to \d{1,10} ms failed|audio: seek failed) \((-?\d{1,6})\)(?:: from the start)?', re.ASCII)
 STATE = {'unknown':'Нет данных', 'present':'Подключена', 'ro':'Только чтение',
          'missing':'Недоступна', 'pending':'Проверка', 'absent':'Не обнаружена'}
 PROBLEMS = {'write', 'link', 'mount', 'lost', 'queue', 'mismatch', 'audio', 'ro', 'lists_ro',
-            'deferred', 'index', 'playlist'}
+            'deferred', 'index', 'playlist', 'display', 'seek', 'update', 'underrun'}
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,12 @@ class Session:
     omitted: bool = False
     dropped: bool = False
     boot: bool = False
+    firmware: str = ''
+    display: str = ''
+    output: bool = False
+    queue: str = ''
+    art_loads: int = 0
+    stage_loads: int = 0
 
     def process(self, stamp, msg):
         self.end = stamp
@@ -48,6 +57,37 @@ class Session:
 
         if msg == 'log flush (boot)':
             self.boot = True
+        elif match := FIRMWARE.fullmatch(msg):
+            self.firmware = match[1]
+            add('version', 'Запущена BSI ' + self.firmware)
+        elif match := UPDATE.fullmatch(msg):
+            action, result = match[1], int(match[2])
+            if result:
+                what = 'записи прошивки' if action == 'install' else 'очистки образа'
+                add('update', f'Ошибка {what}. Код {result}')
+            else:
+                add('updated', 'Прошивка записана' if action == 'install' else 'Образ обновления убран')
+        elif msg.startswith('display: dma trial'):
+            self.display = 'DMA · тест начат'
+            add('dma', 'Началась проверка DMA')
+        elif msg.startswith('display: the dma path ran ') and msg.endswith('trial marker cleared'):
+            self.display = 'DMA · тест пройден'
+            add('dma', 'Проверка DMA завершена')
+        elif msg.startswith('display: dma refused:') or (msg.startswith('display: the VOP ') and 'back to the GPIO' in msg):
+            self.display = 'Резервный режим'
+            add('display', 'Ускоренный вывод недоступен. Проверьте следующий запуск')
+        elif msg.startswith('ovl: ov_art '):
+            self.art_loads += 1
+        elif msg.startswith('ovl: ov_stage '):
+            self.stage_loads += 1
+        elif msg.startswith('audio: output on,'):
+            if not self.output:
+                add('output', 'Аудиовыход включён')
+            self.output = True
+        elif msg.startswith('audio: underrun ('):
+            add('underrun', 'Не хватило аудиоданных в буфере')
+        elif match := SEEK.fullmatch(msg):
+            add('seek', f'Ошибка перемотки. Код {int(match[1])}')
         elif msg.startswith('sd: card in: '):
             if re.search(r'\b(?:FAT(?:12|16|32)|exFAT)\b', msg, re.I):
                 # With lists set to Internal there may be no read-only toast.
@@ -112,7 +152,12 @@ class Session:
                 add('queue', f'Выбранный трек из очереди не запустился. Код {result}')
         elif match := RESTORE.fullmatch(msg):
             count, gone, pos = map(int, match.groups())
-            text = f'Очередь восстановлена. Трек {pos} из {count}'
+            self.queue = f'{pos} из {count}'
+            text = 'Очередь восстановлена. Трек ' + self.queue
+            resume = re.search(r' at ([0-9]{1,10}) ms(?:,|$)', msg)
+            if resume:
+                seconds = int(resume[1]) // 1000
+                text += f' · {seconds // 60}:{seconds % 60:02d}'
             if gone:
                 add('queue', text + f'. Пропущено — {gone}')
             else:
@@ -122,7 +167,8 @@ class Session:
             if result:
                 add('queue', f'Очередь не сохранена. Код {result}')
             else:
-                add('saved', f'Очередь сохранена. Трек {pos} из {count}')
+                self.queue = f'{pos} из {count}'
+                add('saved', 'Очередь сохранена. Трек ' + self.queue)
         elif msg.startswith('queue: ') and msg.endswith(' not usable'):
             add('queue', 'Плеер не смог открыть сохранённую очередь')
         elif msg.startswith(('audio: cannot open ', 'audio: read error ', 'player: play failed:')):
@@ -135,8 +181,16 @@ class Session:
     def kinds(self):
         return {event.kind for event in self.events}
 
+    def summary(self):
+        return (('ПРОШИВКА', self.firmware or 'Нет данных'),
+                ('ЭКРАН', self.display or 'Нет данных'),
+                ('ОЧЕРЕДЬ', self.queue or 'Нет данных'),
+                ('АУДИОВЫХОД', 'Включался' if self.output else 'Нет данных'))
+
     def conclusion(self):
         kinds = self.kinds
+        if 'update' in kinds:
+            return 'Ошибка обновления', 'Сверьте код в журнале с сообщением плеера. Следуйте указаниям на его экране.'
         if self.state == 'ro':
             return ('Запись на карту отключена',
                     'Плеер может читать музыку. Списки сохраняются во внутренней памяти. '
@@ -168,6 +222,8 @@ class Session:
             return 'Ошибка воспроизведения', 'Проверьте тот же файл с другого накопителя. Эта ошибка сама по себе не доказывает сбой microSD.'
         if self.state == 'absent':
             return 'Нет подтверждения подключения', 'Стартовое сообщение об отсутствии карты может появляться до её первого опроса.'
+        if kinds & {'seek', 'underrun', 'display'}:
+            return 'Есть замечания к работе плеера', 'Проверьте выделенные события и сравните их со следующим запуском.'
         if self.state == 'present':
             return 'Сбоев microSD в видимых событиях нет', 'Карта была доступна. Журнал фиксирует не все кратковременные сбои.'
         return 'Мало данных о microSD', 'В этом сеансе нет записей о состоянии карты. Попробуйте выбрать другой сеанс.'
@@ -175,8 +231,10 @@ class Session:
     def report(self):
         # Allowlist, not redaction: no file path, clock date, raw line, serial or media title.
         title, hint = self.conclusion()
-        lines = ['BSI Studio 3.4 · Диагностика microSD', title, hint,
-                 'Состояние к концу сеанса — ' + STATE[self.state], '',
+        lines = ['BSI Studio 3.5 · Диагностика плеера', title, hint,
+                 'microSD к концу сеанса — ' + STATE[self.state],
+                 *(f'{name} — {value}' for name, value in self.summary()),
+                 f'Загрузки модулей в журнале · обложки {self.art_loads}, визуализация {self.stage_loads}', '',
                  'Время в секундах с запуска плеера']
         if self.omitted or self.dropped:
             lines.append('Часть записей недоступна.')

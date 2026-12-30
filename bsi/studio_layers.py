@@ -176,6 +176,24 @@ class LayerEditor:
         except ValueError as exc:
             self.note(str(exc))
 
+    def constrained_position(self, element, x, y):
+        width, height = self.profile.size
+        if self.section == 'spectrum' and element.kind == 'bar':
+            height = 270 if self.profile.portrait else 138
+        _, _, w, h = element.rect()
+        left = -1 if element.kind == 'badge' else 0
+        return [max(left, min(width-max(1,w), x)), max(0, min(height-max(1,h), y))]
+
+    def nudge(self, dx, dy):
+        e = self.active
+        if not e or e.hidden or len(e.nums) < 2 or self._drag or self.comparing:
+            return
+        pos = self.constrained_position(e, e.nums[0]+dx, e.nums[1]+dy)
+        if pos != e.nums[:2]:
+            def move():
+                e.nums[:2] = pos
+            self.change(move, refresh=True)
+
     def pointer(self, kind, x, y):
         if self.page != 'layers' or getattr(self, 'comparing', False):
             self._drag = None
@@ -190,11 +208,8 @@ class LayerEditor:
                         self._drag = e, x, y, e.rect()
                     break
         elif self._drag and self.active is self._drag[0]:
-            e, x0, y0, (left, top, w, h) = self._drag
-            width, height = self.profile.size
-            if self.section == 'spectrum' and e.kind == 'bar':
-                height = 270 if self.profile.portrait else 138
-            pos = [min(width-max(w, 1), max(0, left+x-x0)), min(height-max(h, 1), max(0, top+y-y0))]
+            e, x0, y0, (left, top, _, _) = self._drag
+            pos = self.constrained_position(e, left+x-x0, top+y-y0)
             if kind == 'move':
                 e.nums[:2] = pos
                 self.draw()

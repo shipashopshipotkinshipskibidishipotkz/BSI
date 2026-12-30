@@ -5,7 +5,7 @@ from pathlib import Path
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, ImageOps
 from PyQt6.QtCore import Qt, QTimer, QSize, QLibraryInfo, QTranslator
 from PyQt6.QtGui import QIcon, QShortcut, QKeySequence
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QMessageBox, QInputDialog, QFileDialog,
@@ -18,13 +18,13 @@ from studio_media import load_media, unpack, save_media, SLOTS
 from studio_scene import IMAGES, starter, scene, slot_for, interval, can_show_gif
 from studio_ui import (STYLE, GREEN, MUTED, Canvas, label, icon, pixmap, row, line, panel,
                        button, choice, scroll)
-from studio_panels import Panels, PRESETS, palette_values, MOTION, STILL_MOTION
+from studio_panels import Panels, PRESETS, palette_values, MOTION, STILL_MOTION, FIELDS
 from media import RGB_STILL, STILL_SIZES
 from studio_layers import LayerEditor
 from studio_art import music_page
 from studio_diagnostics_ui import Diagnostics
 from studio_gallery import Gallery
-from studio_updates import Updates
+from studio_updates import Updates, detected
 from studio_lyrics import Lyrics
 
 PAGES = dict(templates='Шаблоны', home='Главная', player='Плеер', boot='Заставка',
@@ -50,6 +50,9 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.job = self.scan = None
         self.template = starter()
         self.original = deepcopy(self.template)
+        self.clean = self.original
+        self.firmware = ''
+        self.sample_art = None
         self.comparing = False
         self.saved = None
         self.dirty = False
@@ -95,13 +98,15 @@ class Studio(QMainWindow, Panels, LayerEditor):
     def build(self):
         base, box = panel(True, gap=0)
         self.setCentralWidget(base)
-        rail, nav = panel(style='rail', padding=(11,16,11,14), gap=3)
-        sidebar = scroll(rail)
+        sidebar, side = panel(style='rail', padding=(0, 15, 0, 11), gap=8)
         sidebar.setFixedWidth(193)
         box.addWidget(sidebar)
+        rail, nav = panel(padding=(10, 0, 9, 0), gap=2)
         logo = label('')
         logo.setPixmap(icon('logo',GREEN,29).pixmap(29,29))
-        nav.addWidget(row(5,logo,label('BSI Studio','name'),None,gap=5))
+        side.addWidget(row(14, logo, label('BSI Studio', 'name'), None, label('3.5', 'version'), 13, gap=4))
+        self.navigation = scroll(rail)
+        side.addWidget(self.navigation, 1)
         self.nav = {}
         for key,title in PAGES.items():
             caption = dict(templates='БИБЛИОТЕКА', home='ЭКРАНЫ', palette='ОФОРМЛЕНИЕ',
@@ -118,18 +123,18 @@ class Studio(QMainWindow, Panels, LayerEditor):
         nav.addWidget(button('  Текст песни', self.lyrics, 'lyrics', 'nav'))
         nav.addWidget(button('  Обновления', self.updates, 'refresh', 'nav'))
         self.diagnostic_button = button('  Диагностика', self.diagnostics, 'diagnostics', 'nav',
-                                        'Открыть журнал ECHOLOG.TXT и проверить события microSD')
+                                        'Проверить прошивку, экран, звук, карту и очередь по журналу')
         nav.addWidget(self.diagnostic_button)
         nav.addStretch()
-        device, info = panel(style='box',padding=12,gap=6)
-        device.setMinimumHeight(108)
+        device, info = panel(style='box',padding=(11, 9, 11, 10),gap=5)
+        device.setMinimumHeight(104)
         self.status = label('','green')
         self.capacity = label('', 'sub', True)
         info.addWidget(self.status)
         info.addWidget(self.capacity)
         self.connect_button = button('Подключение', self.device_dialog, 'device')
         info.addWidget(self.connect_button)
-        nav.addWidget(device)
+        side.addWidget(row(10, device, 11, gap=0))
         area, col = panel(gap=0)
         box.addWidget(area,1)
         header, actions = panel(True, 'header', gap=7, padding=(22,14,20,14))
@@ -159,16 +164,19 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.screen_choice.setMaximumWidth(158)
         self.orientation = choice({False:'320 × 170', True:'170 × 320'},False,self.orient)
         self.orientation.setAccessibleName('Ориентация экрана')
-        self.orientation.setToolTip('Горизонтальный или вертикальный Gothic · отдельные макеты')
+        self.orientation.setToolTip('Только предпросмотр. Для установки выберите ориентацию в разделе «Экран и USB».')
         self.orientation.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.orientation.setFixedWidth(116)
+        self.screen_choice.setAccessibleName('Экран предпросмотра')
         self.art_choice = choice({True:'С обложкой',False:'Без обложки'},True,self.preview_art)
         self.art_choice.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.art_choice.setMaximumWidth(150)
+        self.art_choice.setAccessibleName('Обложка в предпросмотре')
         self.run = button('',self.pause,'pause',tip='Пауза предпросмотра')
         live.addWidget(row(self.screen_choice,self.orientation,None,self.art_choice,self.run,gap=6))
         self.canvas = Canvas()
         self.canvas.pointer.connect(self.pointer)
+        self.canvas.nudge.connect(self.nudge)
         self.canvas.dropped.connect(self.drop_media)
         live.addWidget(self.canvas,1)
         self.frame_text = label('','value')
@@ -211,14 +219,22 @@ class Studio(QMainWindow, Panels, LayerEditor):
         right.addWidget(self.inspector,1)
 
     def sync(self):
-        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.4')
+        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.5')
         self.name.setText(self.template.name)
         self.name.setToolTip(self.template.name)
-        self.state.setText('Есть изменения' if self.dirty else 'В библиотеке' if self.saved else 'Шаблон')
+        self.state.setText('Не сохранено' if self.dirty else 'В библиотеке' if self.saved else 'Шаблон')
+        self.state.setStyleSheet('color:#ffd492' if self.dirty else '')
         self.back.setEnabled(bool(self.undo_stack))
         self.forward.setEnabled(bool(self.redo_stack))
         self.draw()
         self.thumbnails.start(100)
+        if self.page == 'palette':
+            self.update_swatches()
+
+    def changed(self):
+        t, ref = self.template, self.clean
+        return (ref is None or t.name != ref.name or t.media != ref.media
+                or t.profile.content() != ref.profile.content())
 
     def change(self, fn, refresh=False):
         before = deepcopy(self.template)
@@ -229,11 +245,16 @@ class Studio(QMainWindow, Panels, LayerEditor):
             self.rebuild()
             self.error(exc)
             return
+        if (self.template.name == before.name and self.template.media == before.media and
+                self.profile.content() == before.profile.content()):
+            if refresh:
+                self.rebuild()
+            return
         self.autoload = False
         self.undo_stack.append(before)
         del self.undo_stack[:-35]
         self.redo_stack.clear()
-        self.dirty = True
+        self.dirty = self.changed()
         if refresh:
             self.rebuild()
         self.sync()
@@ -244,7 +265,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
             self.template = source.pop()
             self.template.profile.portrait = bool(self.orientation.currentIndex())
             self._drag = None
-            self.dirty = True
+            self.dirty = self.changed()
             self.rebuild()
             self.sync()
 
@@ -255,10 +276,14 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.history(self.redo_stack,self.undo_stack)
 
     def tip(self):
+        if self.page == 'palette':
+            return 'Сравните «С обложкой» и «Без обложки». Пример не попадёт в музыкальные файлы.'
+        if self.page == 'controls':
+            return 'Размер над экраном меняет только предпросмотр. На плеер попадут настройки справа.'
         if self.page == 'music':
             return 'Перетащите аудиофайлы или папку на экран. Для замены обложки перетащите фото.'
         if self.page == 'layers':
-            return 'Выберите слой на экране и перетащите его мышью.'
+            return 'Выберите слой на экране. Стрелки сдвигают его на 1 пиксель, Shift со стрелкой — на 10.'
         if self.section in ('idle','np','boot'):
             return 'Перетащите сюда фото или GIF, чтобы добавить в шаблон.'
         return 'Откройте «Слои», чтобы изменить расположение элементов.'
@@ -279,12 +304,14 @@ class Studio(QMainWindow, Panels, LayerEditor):
     def orient(self, portrait):
         # The viewport belongs to the editor, not the undo history.
         self._drag = None
+        self.viewport_orientation(portrait)
+        self.select_screen(self.section)
+        self.note('Поворот предпросмотра. Ориентацию плеера можно задать в разделе «Экран и USB».')
+
+    def viewport_orientation(self, portrait):
         self.orientation.setCurrentIndex(int(portrait))
         self.profile.portrait = self.original.profile.portrait = portrait
         self.filmstrip.setVisible(self.height() >= (760 if portrait else 640))
-        self.select_screen(self.section)
-        self.note('Вертикальный Gothic · для установки нужна BSI 1.6.2 или новее'
-                  if portrait else 'Горизонтальный Gothic · 320 × 170')
 
     def pick_screen(self, key):
         if self.page in ('home','player','boot') or key == 'boot' and self.page == 'layers':
@@ -297,7 +324,8 @@ class Studio(QMainWindow, Panels, LayerEditor):
             key = next(iter(self.profile.layout.screens))
         self.section, self.index, self.frame = key, 0, 0
         self.screen_choice.setCurrentIndex(list(SCREENS).index(key))
-        self.art_choice.setVisible(key in ('np','idle'))
+        self.art_choice.setVisible(key in ('np','idle') or self.page == 'palette')
+        self.keep_nav_visible()
         for k,b in self.nav.items():
             b.setChecked(k == self.page)
             b.setIcon(icon(k, GREEN if k == self.page else MUTED))
@@ -320,6 +348,8 @@ class Studio(QMainWindow, Panels, LayerEditor):
         old = self.inspector.takeWidget()
         old.deleteLater()
         self.inspector.setWidget(page)
+        if self.page == 'palette':
+            self.update_swatches()
         bar.setValue(offset)
 
     def music_preview(self, image):
@@ -332,7 +362,30 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.frame = 0
         self.sync()
 
+    def choose_sample(self):
+        name, _ = QFileDialog.getOpenFileName(self, 'Пример обложки для предпросмотра', '',
+                                              'Изображения (*.jpg *.jpeg *.png *.webp *.bmp)')
+        if not name:
+            return
+        try:
+            with Image.open(name) as source:
+                image = ImageOps.exif_transpose(source).convert('RGB')
+                self.sample_art = ImageOps.fit(image, (112, 112), Image.Resampling.LANCZOS)
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            self.error(exc)
+            return
+        self.preview_art(True)
+        self.rebuild()
+        self.note('Пример используется только в предпросмотре. Треки и шаблон не изменены.')
+
+    def clear_sample(self):
+        self.sample_art = None
+        self.preview_art(True)
+        self.rebuild()
+
     def art(self, profile=None):
+        if self.sample_art is not None and self.page != 'music':
+            return self.sample_art if self.with_art else None
         if self.track_art is not None and (profile or self.profile).settings.get('embedded_art') == 'off':
             return None
         return (self.track_art or self.album) if self.with_art else None
@@ -411,15 +464,20 @@ class Studio(QMainWindow, Panels, LayerEditor):
         if hasattr(self, 'thumbnails'):
             self.filmstrip.setVisible(event.size().height() >= (760 if self.profile.portrait else 640))
             self.thumbnails.start(100)
+            QTimer.singleShot(0, self.keep_nav_visible)
 
+    def keep_nav_visible(self):
+        self.navigation.ensureWidgetVisible(self.nav[self.page], 0, 6)
 
-    def confirm(self, title, body):
+    def confirm(self, title, body, details=None):
         dlg = QMessageBox(self)
         dlg.setWindowTitle('BSI Studio')
         dlg.setTextFormat(Qt.TextFormat.PlainText)
         dlg.setText(title)
         dlg.setInformativeText(body)
-        yes = dlg.addButton('Продолжить', QMessageBox.ButtonRole.AcceptRole)
+        if details:
+            dlg.setDetailedText(details)
+        yes = dlg.addButton('Установить' if details else 'Продолжить', QMessageBox.ButtonRole.AcceptRole)
         no = dlg.addButton('Отмена', QMessageBox.ButtonRole.RejectRole)
         dlg.setDefaultButton(no)
         dlg.exec()
@@ -433,10 +491,14 @@ class Studio(QMainWindow, Panels, LayerEditor):
 
     def load(self, template, saved=None):
         self.autoload = False
-        template.profile.portrait = self.profile.portrait
+        preference = template.profile.settings.get('portrait')
+        template.profile.portrait = self.profile.portrait if preference is None else preference == 'on'
         self._drag = None
+        self.sample_art = None
         self.template, self.saved, self.dirty = template, saved, False
         self.original = deepcopy(template)
+        self.clean = self.original
+        self.viewport_orientation(template.profile.portrait)
         self.undo_stack.clear()
         self.redo_stack.clear()
         self.navigate('home')
@@ -448,8 +510,11 @@ class Studio(QMainWindow, Panels, LayerEditor):
                       lambda result: self.load(result, name))
 
     def new_template(self, style):
-        if not self.can_replace():
-            return
+        if self.can_replace():
+            self.load(self.preset(style))
+
+    @staticmethod
+    def preset(style):
         t = starter()
         if style != 'Лунная ночь':
             t.name = style
@@ -460,7 +525,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
                 for item in layout.screens['np']:
                     if item.kind == 'cover':
                         item.attrs.pop('tint',None)
-        self.load(t)
+        return t
 
     def input_name(self, copy=False):
         name,ok = QInputDialog.getText(self,'BSI Studio','Название шаблона',
@@ -486,6 +551,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         t.name = name
         def done(path):
             self.template.name = self.saved = name
+            self.clean = deepcopy(self.template)
             self.dirty = self.autoload = False
             self.sync()
             if self.page == 'templates':
@@ -499,6 +565,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
                 self.store.delete(name)
                 if self.saved == name:
                     self.saved = None
+                    self.clean = None
                     self.dirty = True
                 self.sync()
                 self.rebuild()
@@ -520,8 +587,8 @@ class Studio(QMainWindow, Panels, LayerEditor):
     def templates_page(self, box):
         add = box.addWidget
         add(label('Новый шаблон','h'))
-        styles = choice({'Лунная ночь':'Лунная ночь · авто','Север':'Север · обложка трека',
-                         'Хвоя':'Хвоя · GIF вместо обложки'},'Лунная ночь', lambda _:None)
+        styles = choice({'Лунная ночь': 'Лунная ночь', **{name:name for name in PRESETS}},
+                        'Лунная ночь', lambda _: None)
         add(row(styles,button('Создать',lambda:self.new_template(styles.currentData()),'plus')))
         add(row(button('Сохранить копию',self.save_as,'copy'),button('С плеера',self.read_player,'device')))
         add(row(button('Импорт',self.import_template,'download'),button('Экспорт',self.export_template,'upload')))
@@ -581,6 +648,8 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.devices = devices
         keep = next((d for d in devices if old and d.identity == old.identity),None)
         self.device = selected or keep or (devices[0] if len(devices)==1 else None)
+        if not old or not self.device or old.identity != self.device.identity:
+            self.firmware = ''
         self.device_status()
         if old and self.device and old.identity == self.device.identity:
             return
@@ -598,11 +667,13 @@ class Studio(QMainWindow, Panels, LayerEditor):
 
     def device_status(self):
         d = self.device
-        self.status.setText('●  Echo Mini' if d else 'Выберите плеер' if self.devices else '○  Автономно')
+        self.status.setText(f'●  Echo Mini   {d.root.drive}' if d else 'Выберите плеер' if self.devices else '○  Автономно')
         self.status.setStyleSheet('color:'+ (GREEN if d else MUTED))
-        self.capacity.setText(f'{d.root.drive}   ·   {d.free//1048576} МБ свободно' if d
+        self.capacity.setText(((f'BSI {self.firmware}\n' if self.firmware else '') +
+                               f'Свободно {d.free//1048576} МБ') if d
                               else f'Найдено устройств · {len(self.devices)}' if self.devices
                               else 'Ожидание USB-диска')
+        self.capacity.setToolTip(f'Внутренняя память · {d.size//1048576} МБ' if d else '')
         self.connect_button.setText('Устройство' if d else 'Подключение')
         self.apply_button.setEnabled(d is not None)
         self.apply_button.setToolTip('Установить оформление' if d else 'Подключите плеер в режиме USB disk')
@@ -668,36 +739,64 @@ class Studio(QMainWindow, Panels, LayerEditor):
         self.autoload = False
         def read():
             t = Template.from_player(verify_device(d).mount)
+            try:
+                fw = detected(d)
+            except OSError:
+                fw = ''
             verify_device(d)
-            return t
-        self.work('Считываю оформление плеера…',read,self.load,auto)
+            return t, fw
+        def ready(result):
+            template, self.firmware = result
+            self.device_status()
+            self.load(template)
+        self.work('Считываю оформление плеера…',read,ready,auto)
 
     def install(self):
         d = self.device
         if not d:
             return
         flags = self.profile.style.flags
-        if flags & 16 and (not can_show_gif(self.profile) or 'character' not in self.template.media):
+        t = deepcopy(self.template)
+        preference = t.profile.settings.get('portrait')
+        if preference is not None:
+            t.profile.portrait = preference == 'on'
+        if flags & 16 and (not can_show_gif(t.profile) or 'character' not in t.media):
             self.error('Выберите фото или GIF в разделе «Плеер» и включите видимую обложку 92 × 92.')
             return
         if flags & 8 and 'photo' not in self.template.media:
             self.error('Добавьте цветное фото или выберите анимированный фон на главной.')
             return
-        text = f'«{self.template.name}»  →  {d.model} ({d.root.drive})\n\n'
-        text += 'Главная — ' + ('цветное фото' if flags & 8 else 'фон Gothic') + '\n'
-        color = {slot for slot in STILL_SIZES if slot in self.template.media and self.template.media[slot][6] == RGB_STILL}
-        text += 'Плеер — ' + (STILL_MOTION if 'character' in color else MOTION)[flags & 48] + '\n\n'
-        text += 'Studio сохранит резервную копию на ПК, затем запишет оформление и выбранные настройки. '
-        text += 'Музыка и прошивка останутся без изменений.'
-        if color:
-            text += '\n\nДля цветных фото на заставке или в плеере нужна прошивка BSI 1.3.2-dev или новее.'
-        elif flags & 48:
-            text += '\n\nДля выбранного режима обложек нужна прошивка BSI 1.3.1-dev или новее.'
-        if self.confirm('Установить шаблон?',text):
-            t = deepcopy(self.template)
-            self.autoload = False
-            self.work('Устанавливаю шаблон. Не отключайте плеер…',
-                      lambda:self.store.install(t,d,verify_device), self.finished)
+        color = {slot for slot in STILL_SIZES if slot in t.media and t.media[slot][6] == RGB_STILL}
+
+        def review(plan):
+            old, new = plan
+            if not new:
+                self.finished(0)
+                return
+            created = sum(data is None for data in old.values())
+            size = sum(map(len, new.values()))
+            text = [f'«{t.name}»  →  {d.model} ({d.root.drive})',
+                    f'Новых файлов — {created}, замен — {len(new)-created}. Запись — {size/1024:.1f} КБ.', '',
+                    'Главная — ' + ('цветное фото' if flags & 8 else 'фон Gothic'),
+                    'Плеер — ' + (STILL_MOTION if 'character' in color else MOTION)[flags & 48]]
+            for key in ('portrait', 'palette'):
+                title, options = FIELDS[key]
+                text.append(title + ' — ' + options.get(t.profile.settings.get(key), 'как на плеере'))
+            if 'portrait' in t.profile.settings:
+                text.append('Поворот из шаблона поддерживается с Gothic 1.7.')
+            if color:
+                text.append('Для цветных фото нужна BSI 1.3.2-dev или новее.')
+            elif flags & 48:
+                text.append('Для режима обложек нужна BSI 1.3.1-dev или новее.')
+            text.extend(['', 'Studio сохранит резервную копию на ПК. Музыка и прошивка останутся без изменений.'])
+            details = '\n'.join(f'{"Добавить" if old[k] is None else "Заменить"}   {k}   ·   {len(new[k]):,} Б'
+                                for k in sorted(new))
+            if self.confirm('Установить шаблон?', '\n'.join(text), details):
+                self.autoload = False
+                self.work('Устанавливаю шаблон. Не отключайте плеер…',
+                          lambda: self.store.install(t, d, verify_device, approved=plan), self.finished)
+
+        self.work('Сравниваю файлы с плеером…', lambda: self.store.preview(t, d, verify_device), review)
 
     def restore(self):
         d = self.device
@@ -752,6 +851,12 @@ def self_test(win):
         raise RuntimeError('Invalid thumbnail')
     for dialog in (Gallery, Lyrics, Updates):
         sub = dialog(win)
+        if isinstance(sub, Gallery):
+            sub.collection.setCurrentIndex(1)
+            sub.reload()
+            sub.thumbnail()
+            if sub.tiles.count() != 5 or sub.tiles.item(0).icon().isNull():
+                raise RuntimeError('Built-in gallery unavailable')
         sub.close()
         sub.deleteLater()
     dlg = Diagnostics(win)

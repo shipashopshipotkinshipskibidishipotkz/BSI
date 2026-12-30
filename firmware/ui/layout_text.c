@@ -11,9 +11,6 @@
 #include "services/ovl.h"
 
 OVL_RODATA(layb) const char k_lay_modern[] =
-#if BSI_PORTRAIT
-#include "gothic_portrait.inc"
-#else
     "[np]\n"
     "box 0 26 26 144 color=surface\n"
     "box 26 26 1 144 color=divider\n"
@@ -142,5 +139,4 @@ OVL_RODATA(layb) const char k_lay_modern[] =
     "box 40 128 272 1 color=divider\n"
     "icon 40 146\n"
     "text 58 158 254 field=song font=b13 color=text_dim\n"
-#endif
     ;

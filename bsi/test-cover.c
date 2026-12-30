@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui/np_extra.h"
+#include "services/cover.h"
 #include "services/lib.h"
 #include "services/config.h"
 #include "services/scratch.h"
@@ -18,7 +19,6 @@ static uint8_t cache[6400];
 static char cache_name[48];
 static unsigned cache_size, writes, limit;
 static fs_file_t *const sd = (fs_file_t *)cache;
-extern uint8_t g_art_save;
 void cover_save(void);
 fs_file_t *fs_open_read(const char *p)
 {
@@ -134,6 +134,34 @@ static void cache_test(fs_ref_t track, grid_art_t *target)
     while (cover_load(&track) < 0) {}
     cover_save();
     assert(writes == 4 && !opened);
+    /* Cold SD art waits three seconds from open, even across timer wrap.
+     * Replacing the track during the wait cancels the outstanding write. */
+    cache_name[0] = 0;
+    track.vol = 1;
+    tick = 0xfff00000u;
+    while (cover_load(&track) < 0) {}
+    assert(g_art_save == ART_SAVE_SD);
+    tick = g_art_opened_us + 2999999u;
+    unsigned prev = advance;
+    advance = 0;
+    assert(!cover_save_ready());
+    cover_save();
+    assert(writes == 4 && g_art_save == ART_SAVE_SD);
+    tick++;
+    assert(cover_save_ready());
+    cover_save();
+    assert(writes == 5 && !g_art_save && !opened);
+    advance = prev;
+    cache_name[0] = 0;
+    while (cover_load(&track) < 0) {}
+    assert(g_art_save == ART_SAVE_SD);
+    track.clus++;
+    assert(cover_load(&track) == -1 && !g_art_save);
+    while (cover_load(&track) < 0) {}
+    g_lib.changed++;
+    tick += 3000000u;
+    cover_save();
+    assert(!g_art_save && writes == 5 && !opened);
     g_lib.mounted[1] = g_lib.writable[1] = 0;
 }
 

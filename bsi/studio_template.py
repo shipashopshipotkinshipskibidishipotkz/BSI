@@ -288,10 +288,20 @@ class Store:
     def has_backup(self, device):
         return self.latest_backup(device) is not None
 
-    def install(self, template, device, verify):
+    def preview(self, template, device, verify):
+        """Read-only plan. A changed input invalidates confirmation before any writes."""
+        checked = _verify(device, verify)
+        root = getattr(checked, 'mount', checked.root)
+        plan = _changes(root, template.files(root))
+        _verify(device, verify)
+        return plan
+
+    def install(self, template, device, verify, approved=None):
         checked = _verify(device, verify)
         root = getattr(checked, 'mount', checked.root)
         old, new = _changes(root, template.files(root))
+        if approved is not None and (old, new) != approved:
+            raise OSError('Данные плеера изменились. Проверьте список файлов заново.')
         if not new:
             return 0
         # Save even newly created files as explicit absences for a reversible first installation.

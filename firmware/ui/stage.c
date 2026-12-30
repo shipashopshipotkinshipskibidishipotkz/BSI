@@ -11,7 +11,7 @@
 
 #define W DISPLAY_W
 #define H DISPLAY_H
-#define SIDE (BSI_PORTRAIT ? W : H)
+#define SIDE PANEL_HEIGHT
 #define CAPTION (H - 52)
 
 static uint8_t s_hud;
@@ -118,10 +118,6 @@ void stage_draw(int mode)
         lock_screen();
         return;
     }
-    if (mode < NPV_FULL) {
-        viz_draw(mode);
-        return;
-    }
     uint32_t now = time_ms();
     if (s_track != g_np.seq) {
         s_track = g_np.seq;
@@ -153,12 +149,8 @@ void stage_draw(int mode)
     else caption(s_hud, g_np.cover);
 }
 
-void stage_tick(int mode)
+void stage_tick(void)
 {
-    if (mode < NPV_FULL) {
-        viz_tick(mode);
-        return;
-    }
     uint32_t now = time_ms();
     int hud = opacity(now);
     if (s_hud != hud) {

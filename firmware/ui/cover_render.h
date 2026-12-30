@@ -13,7 +13,7 @@ extern cover_draw_t g_cover_draw;   /* the cover being drawn */
  * failure use the 56px thumbnail for the rest of the band, or grey without it. */
 static inline void scaled_cover_band(const display_band_t *b)
 {
-    uint16_t rows[2][112], xmap[DISPLAY_W];
+    uint16_t rows[2][112], xmap[PANEL_WIDTH];
     fs_file_t *f = g_cover_draw.hi ? fs_open_ref(&g_np_cover_hi) : NULL;
     int at = -1, mapped = 0;
 
