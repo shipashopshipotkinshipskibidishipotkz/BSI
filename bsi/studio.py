@@ -18,13 +18,13 @@ from studio_media import load_media, unpack, save_media, SLOTS
 from studio_scene import IMAGES, starter, scene, slot_for, interval, can_show_gif
 from studio_ui import (STYLE, GREEN, MUTED, Canvas, label, icon, pixmap, row, line, panel,
                        button, choice, scroll)
-from studio_panels import Panels, PRESETS, palette_values, MOTION, STILL_MOTION, FIELDS
-from media import RGB_STILL, STILL_SIZES
+from studio_panels import Panels, PRESETS, palette_values, MOTION, FIELDS
+from media import RGB_MOTION
 from studio_layers import LayerEditor
 from studio_art import music_page
 from studio_diagnostics_ui import Diagnostics
 from studio_gallery import Gallery
-from studio_updates import Updates, detected
+from studio_updates import Updates, detected, version
 from studio_lyrics import Lyrics
 
 PAGES = dict(templates='Шаблоны', home='Главная', player='Плеер', boot='Заставка',
@@ -87,7 +87,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
             self.scanner.start(2300)
             self.find_devices()
         for keys, fn in [('Ctrl+S', self.save), ('Ctrl+Shift+S', self.save_as),
-                         ('Ctrl+Z', self.undo), ('Ctrl+Y', self.redo), ('Ctrl+O', self.import_template)]:
+                         ('Ctrl+V', self.paste_media), ('Ctrl+Z', self.undo), ('Ctrl+Y', self.redo), ('Ctrl+O', self.import_template)]:
             shortcut = QShortcut(QKeySequence(keys), self.centralWidget())
             shortcut.activated.connect(fn)
 
@@ -104,7 +104,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         rail, nav = panel(padding=(10, 0, 9, 0), gap=2)
         logo = label('')
         logo.setPixmap(icon('logo',GREEN,29).pixmap(29,29))
-        side.addWidget(row(14, logo, label('BSI Studio', 'name'), None, label('3.5', 'version'), 13, gap=4))
+        side.addWidget(row(14, logo, label('BSI Studio', 'name'), None, label('3.6', 'version'), 13, gap=4))
         self.navigation = scroll(rail)
         side.addWidget(self.navigation, 1)
         self.nav = {}
@@ -219,7 +219,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         right.addWidget(self.inspector,1)
 
     def sync(self):
-        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.5')
+        self.setWindowTitle(f'{"• " if self.dirty else ""}{self.template.name} — BSI Studio 3.6')
         self.name.setText(self.template.name)
         self.name.setToolTip(self.template.name)
         self.state.setText('Не сохранено' if self.dirty else 'В библиотеке' if self.saved else 'Шаблон')
@@ -284,6 +284,8 @@ class Studio(QMainWindow, Panels, LayerEditor):
             return 'Перетащите аудиофайлы или папку на экран. Для замены обложки перетащите фото.'
         if self.page == 'layers':
             return 'Выберите слой на экране. Стрелки сдвигают его на 1 пиксель, Shift со стрелкой — на 10.'
+        if self.page in ('home','player','boot'):
+            return 'Перетащите фото или GIF сюда либо нажмите Ctrl+V.'
         if self.section in ('idle','np','boot'):
             return 'Перетащите сюда фото или GIF, чтобы добавить в шаблон.'
         return 'Откройте «Слои», чтобы изменить расположение элементов.'
@@ -435,9 +437,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
         else:
             self.clock.stop()
         self.display_index = index = (self.frame % count) if period else 0
-        name = {'photo':'Фото','character':'GIF','home':'Фон','splash':'Заставка'}.get(slot, '')
-        if data and slot in STILL_SIZES and data[6] == RGB_STILL:
-            name = 'Фото · RGB565'
+        name = ('Анимация' if count>1 else 'Фото') if data else ''
         if slot and not data:
             name = 'Медиа плеера'
         elif not slot and self.section == 'np':
@@ -764,9 +764,26 @@ class Studio(QMainWindow, Panels, LayerEditor):
             self.error('Выберите фото или GIF в разделе «Плеер» и включите видимую обложку 92 × 92.')
             return
         if flags & 8 and 'photo' not in self.template.media:
-            self.error('Добавьте цветное фото или выберите анимированный фон на главной.')
+            self.error('Выберите фото или GIF для главного экрана.')
             return
-        color = {slot for slot in STILL_SIZES if slot in t.media and t.media[slot][6] == RGB_STILL}
+        # Never overwrite the inactive background on the device. Both variants
+        # stay in the local template, so the user can switch back without a file.
+        t.media.pop('home' if flags & 8 else 'photo',None)
+        motion = [k for k in SLOTS if k in t.media and t.media[k][6] == RGB_MOTION]
+
+        def prepare():
+            if motion:
+                try:
+                    current = detected(d)
+                except OSError:
+                    current = ''
+                if not current or version(current) < version('1.8.0-dev'):
+                    from studio_media import compatible_animation
+                    for slot in motion:
+                        t.media[slot] = compatible_animation(slot,t.media[slot])
+                else:
+                    motion.clear()
+            return self.store.preview(t,d,verify_device)
 
         def review(plan):
             old, new = plan
@@ -777,17 +794,16 @@ class Studio(QMainWindow, Panels, LayerEditor):
             size = sum(map(len, new.values()))
             text = [f'«{t.name}»  →  {d.model} ({d.root.drive})',
                     f'Новых файлов — {created}, замен — {len(new)-created}. Запись — {size/1024:.1f} КБ.', '',
-                    'Главная — ' + ('цветное фото' if flags & 8 else 'фон Gothic'),
-                    'Плеер — ' + (STILL_MOTION if 'character' in color else MOTION)[flags & 48]]
+                    'Главная — ' + ('фото' if flags & 8 else 'анимация' if 'home' in t.media and t.media['home'][5]>1 else 'фон плеера'),
+                    'Плеер — ' + MOTION[flags & 48]]
             for key in ('portrait', 'palette'):
                 title, options = FIELDS[key]
                 text.append(title + ' — ' + options.get(t.profile.settings.get(key), 'как на плеере'))
             if 'portrait' in t.profile.settings:
                 text.append('Поворот из шаблона поддерживается с Gothic 1.7.')
-            if color:
-                text.append('Для цветных фото нужна BSI 1.3.2-dev или новее.')
-            elif flags & 48:
-                text.append('Для режима обложек нужна BSI 1.3.1-dev или новее.')
+            if motion:
+                text.append('Для цветных GIF нужна Gothic 1.8. Обнаружена более ранняя или неизвестная версия. '
+                            'Анимации будут установлены в оттенках серого. Цвет сохранится в шаблоне.')
             text.extend(['', 'Studio сохранит резервную копию на ПК. Музыка и прошивка останутся без изменений.'])
             details = '\n'.join(f'{"Добавить" if old[k] is None else "Заменить"}   {k}   ·   {len(new[k]):,} Б'
                                 for k in sorted(new))
@@ -796,7 +812,7 @@ class Studio(QMainWindow, Panels, LayerEditor):
                 self.work('Устанавливаю шаблон. Не отключайте плеер…',
                           lambda: self.store.install(t, d, verify_device, approved=plan), self.finished)
 
-        self.work('Сравниваю файлы с плеером…', lambda: self.store.preview(t, d, verify_device), review)
+        self.work('Сравниваю файлы с плеером…', prepare, review)
 
     def restore(self):
         d = self.device
@@ -831,12 +847,30 @@ class Studio(QMainWindow, Panels, LayerEditor):
 
 
 def self_test(win):
+    from io import BytesIO
+    from studio_crop import Crop
+    from studio_template import encode_bsm
+    from studio_scene import frames
     from studio_tracks import cache_item, jpeg
     from studio_diagnostics import parse_log
     from studio_font import validate_font, heading_font
     for page in PAGES:
         win.navigate(page)
         QApplication.processEvents()
+    buf = BytesIO()
+    Image.new('RGB',(16,16),'red').save(buf,format='GIF',save_all=True,duration=200,
+            append_images=[Image.new('RGB',(16,16),'blue')])
+    buf.seek(0)
+    crop = Crop(win,buf,'home')
+    crop.future.result(timeout=10)
+    crop.ready()
+    crop.stop()
+    crop.seek.setValue(2)
+    packed = encode_bsm('home',*load_media(BytesIO(crop.animation),'home',**crop.options()))
+    if packed[6]!=RGB_MOTION or frames('home',packed)[1].tobytes()!=crop.display_pixels().tobytes():
+        raise RuntimeError('Animation preview mismatch')
+    crop.reject()
+    crop.deleteLater()
     win.navigate('layers')
     for portrait in (True, False):
         win.orient(portrait)

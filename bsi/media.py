@@ -1,11 +1,11 @@
-"""Bounded BSM1 streams. Native RGB565 stills and legacy grayscale animations."""
+"""Bounded BSM1 streams. Native stills, RGB565 animations and legacy themes."""
 import argparse
 from pathlib import Path
 import struct
 from tempfile import NamedTemporaryFile
 
 from PIL import Image, ImageOps, ImageSequence
-from studio_image import compose, pack_gray
+from studio_image import compose, pack_gray, pack_rgb565
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,7 +15,9 @@ SLOTS = {
     'character': (2, 'CHAR.BSM', (46, 46), 125, 120),
 }
 RGB_STILL = 2
+RGB_MOTION = 3
 STILL_SIZES = {'splash': (320,170), 'character': (92,92)}
+MOTION_SIZES = {'home': (160,85), 'splash': (160,85), 'character': (92,92)}
 
 
 def frame_size(name, mode, count):
@@ -27,6 +29,9 @@ def frame_size(name, mode, count):
             return 92*46
         if mode == RGB_STILL and count == 1 and name in STILL_SIZES:
             w,h = STILL_SIZES[name]
+            return w*h*2
+        if mode == RGB_MOTION:
+            w,h = MOTION_SIZES[name]
             return w*h*2
     raise ValueError('Неверный формат или число кадров BSM.')
 
@@ -46,26 +51,53 @@ def raster(source, name, size, *, brightness=None, center=(0.5, 0.5), contain=Fa
     return pack_gray(image,dither)
 
 
+def timed_frames(image, name):
+    """Sample the source at the device cadence for both playback and export."""
+    _, _, _, period, limit = SLOTS[name]
+    elapsed = emitted = 0
+    animated = getattr(image, 'is_animated', False)
+    if image.width * image.height > 32_000_000:
+        raise ValueError('Выберите изображение до 32 мегапикселей.')
+    for frame in ImageSequence.Iterator(image):
+        # Pillow exposes WebP durations only after decoding the frame.
+        frame.load()
+        elapsed += max(20, int(frame.info.get('duration') or period))
+        end = min(limit, (elapsed + period // 2) // period) if animated else 1
+        end = max(1, end)
+        if end > emitted:
+            yield frame, end - emitted
+            emitted = end
+        if emitted >= limit or elapsed >= limit * period or not animated:
+            return
+    # A very short two-frame GIF should still move on the player.
+    if animated and emitted == 1 and image.tell() > 0:
+        yield image, 1
+
+
 def read_frames(source, name, native=False, **options):
-    _, _, size, period, limit = SLOTS[name]
-    if native:
+    size = SLOTS[name][2]
+    if native == RGB_MOTION:
+        size = MOTION_SIZES[name]
+        dither = options.pop('dither', True)
+    elif native:
         if name != 'character':
             raise ValueError('Native resolution is for CHAR.BSM only')
         size = (92, 92)
-    with Image.open(source) as image:
+    def convert_frames(stream):
         frames = []
-        elapsed = 0
-        for frame in ImageSequence.Iterator(image):
-            elapsed += max(20, frame.info.get('duration') or period)
-            end = min(limit, (elapsed + period // 2) // period) if getattr(image, 'is_animated', False) else 1
-            # Keep the first frame visible in both the crop dialog and a frozen GIF.
-            if not frames:
-                end = max(1,end)
-            if end > len(frames):
-                frames.extend([raster(frame, name, size, **options)] * (end - len(frames)))
-            if len(frames) >= limit or elapsed >= limit * period:
-                break
-    return frames
+        for frame, repeats in stream:
+            packed = (pack_rgb565(compose(frame,size,**options),dither) if native == RGB_MOTION
+                      else raster(frame,name,size,**options))
+            frames.extend([packed] * repeats)
+        return frames
+
+    if isinstance(source,tuple):
+        # Frames read from a template already follow the device cadence.
+        if not 1 <= len(source) <= SLOTS[name][4]:
+            raise ValueError('Проверьте количество кадров анимации.')
+        return convert_frames((frame,1) for frame in source)
+    with Image.open(source) as image:
+        return convert_frames(timed_frames(image,name))
 
 
 def convert(source, name, output, native=False):

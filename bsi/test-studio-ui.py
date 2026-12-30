@@ -148,7 +148,7 @@ class StudioTest(unittest.TestCase):
     def test_diagnostics_device_and_local_report(self):
         from studio_diagnostics_ui import Diagnostics
         w = self.window
-        self.assertIn('BSI Studio 3.5', w.windowTitle())
+        self.assertIn('BSI Studio 3.6', w.windowTitle())
         self.assertTrue(w.diagnostic_button.isEnabled())
         log = self.player/'ECHOLOG.TXT'
         original = (b'0.100 sd: card in: 193M HC 4b FAT32, serial deadbeef\n'
@@ -252,6 +252,121 @@ class StudioTest(unittest.TestCase):
         w.undo()
         self.assertNotIn('photo',w.template.media)
         self.assertEqual(slot_for(w.profile,'idle',True),'home')
+
+    def test_paste_photo_gif_and_cancel(self):
+        from PyQt6.QtCore import QMimeData, QUrl
+        from PyQt6.QtGui import QImage
+        from PyQt6.QtWidgets import QComboBox
+        w = self.window
+        gif = self.player.parent/'цвет.gif'
+        Image.new('RGB',(200,90),'red').save(gif,save_all=True,duration=210,
+                      append_images=[Image.new('RGB',(200,90),'blue')])
+        mime = QMimeData()
+        shot = QImage(120,98,QImage.Format.Format_RGB32)
+        shot.fill(Qt.GlobalColor.green)
+        mime.setImageData(shot)
+        with patch.object(Crop,'exec',return_value=0):
+            w.paste_media(mime)
+        self.assertFalse(w.dirty)
+        with patch.object(Crop,'exec',return_value=1):
+            with patch.object(QApplication,'clipboard') as cb:
+                cb.return_value.mimeData.return_value=mime
+                QTest.keyClick(w,Qt.Key.Key_V,Qt.KeyboardModifier.ControlModifier)
+                self.app.processEvents()
+            self.assertEqual(frames('photo',w.template.media['photo'])[0].getpixel((17,9)),(0,255,0))
+            mime.setData('image/gif',gif.read_bytes())
+            for page,slot in [('home','home'),('player','character'),('boot','splash')]:
+                w.navigate(page)
+                if page=='player':
+                    w.set_mode(32)
+                if page=='boot':
+                    mime.setUrls([QUrl.fromLocalFile(str(gif))])
+                w.paste_media(mime)
+                self.settle()
+                data = w.template.media[slot]
+                self.assertEqual(data[6],3)
+                self.assertEqual(frames(slot,data)[-1].getpixel((4,4)),(0,0,255))
+                for combo in w.inspector.widget().findChildren(QComboBox):
+                    self.assertFalse(any('монохром' in combo.itemText(i).lower() for i in range(combo.count())))
+        self.assertEqual(w.profile.style.flags & 56,16)
+        self.assertIn('photo',w.template.media)
+        w.store.save(w.template)
+        self.assertEqual(w.store.load(w.template.name).media,w.template.media)
+        w.discard_media('home')
+        self.assertTrue(w.profile.style.flags & 8)
+        w.undo()
+        self.assertFalse(w.profile.style.flags & 8)
+
+    def test_drop_on_media_card_and_reopen_stored_frames(self):
+        from PyQt6.QtCore import QMimeData, QUrl, QPointF
+        from PyQt6.QtGui import QDropEvent
+        from studio_panels import MediaCard
+        w = self.window
+        gif = self.player.parent/'splash.gif'
+        Image.new('RGB',(140,70),'lime').save(gif,save_all=True,duration=205,
+                       append_images=[Image.new('RGB',(140,70),'blue')])
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(str(gif))])
+        w.navigate('player')
+        card = w.inspector.widget().findChild(MediaCard)
+        drop = QDropEvent(QPointF(15,9), Qt.DropAction.CopyAction, mime,
+                          Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        with patch.object(Crop,'exec',return_value=1):
+            card.dropEvent(drop)
+            self.app.processEvents()
+        self.settle()
+        self.assertTrue(drop.isAccepted())
+        gif.unlink()
+        data = w.template.media['character']
+        saved = tuple(frames('character',data))
+        w.set_mode(0)
+        with patch.object(Crop,'exec',return_value=1):
+            w.choose_media('character',saved,editing=True)
+        self.assertEqual(w.template.media['character'],data)
+        def adjust(crop):
+            crop.controls['light'].setValue(50)
+            return 1
+        with patch.object(Crop,'exec',adjust):
+            w.choose_media('character',saved,editing=True)
+        self.settle()
+        self.assertNotEqual(data,w.template.media['character'])
+        self.assertEqual(w.template.media['character'][5],len(saved))
+        self.assertEqual(w.profile.style.flags & 48,0)
+        w.undo()
+        self.assertEqual(w.template.media['character'],data)
+
+    def test_animated_install_compatibility_and_undo(self):
+        from studio_template import encode_bsm
+        from media import MOTION_SIZES, RGB_MOTION
+        from studio_image import pack_rgb565
+        w = self.window
+        for slot,size in MOTION_SIZES.items():
+            items = [pack_rgb565(Image.new('RGB',size,color)) for color in ('red','blue')]
+            w.apply_media(slot,encode_bsm(slot,items,RGB_MOTION))
+        w.set_devices([self.device])
+        original = w.template.media.copy()
+        for version in ('1.7.5','','1.8.0-dev','1.8.0'):
+            compatible = version in ('','1.7.5')
+            with patch('studio.detected',return_value=version),patch.object(w,'confirm',return_value=True) as confirm:
+                w.install()
+                self.settle()
+                self.assertEqual('в оттенках серого' in confirm.call_args.args[1],compatible)
+            installed = Template.from_player(self.player)
+            for slot in MOTION_SIZES:
+                self.assertEqual(installed.media[slot][6],int(slot=='character') if compatible else RGB_MOTION)
+                self.assertEqual(installed.media[slot][5],2)
+            self.assertEqual(w.template.media,original)
+            w.restore()
+            self.settle()
+            self.assertFalse((self.player/MEDIA['home']).exists())
+        w.apply_media('photo',b'\0'*108800)
+        (self.player/'BSI').mkdir(exist_ok=True)
+        previous = encode_bsm('home',[b'B'*6800])
+        (self.player/MEDIA['home']).write_bytes(previous)
+        with patch('studio.detected',return_value='1.8.0'):
+            w.install()
+            self.settle()
+        self.assertEqual((self.player/MEDIA['home']).read_bytes(),previous)
 
     def test_frame_editor(self):
         w = self.window

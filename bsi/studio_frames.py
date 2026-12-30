@@ -3,7 +3,7 @@ from PIL import Image
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QDialog, QVBoxLayout
 
-from media import SLOTS
+from media import SLOTS, RGB_MOTION, MOTION_SIZES
 from studio_scene import frames, interval
 from studio_template import decode_bsm, encode_bsm
 from studio_ui import label, button, row, slider, number, pixmap, Toggle, line, icon
@@ -25,7 +25,10 @@ def edit(data, slot, order, mirror):
     swap = bytes((i >> 4) | ((i & 15) << 4) for i in range(256))
     for index in order:
         raw = original[index]
-        if mirror:
+        if mirror and native == RGB_MOTION:
+            # Flip complete RGB565 words without re-quantizing the image.
+            raw = Image.frombytes('LA', MOTION_SIZES[slot], raw).transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes()
+        elif mirror:
             raw = b''.join(raw[p:p+stride][::-1] for p in range(0,len(raw),stride)).translate(swap)
         result.append(raw)
     return encode_bsm(slot,result,native)

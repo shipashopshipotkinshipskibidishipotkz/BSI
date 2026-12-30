@@ -12,6 +12,24 @@ from studio_media import load_media, unpack
 
 
 class PhotoTest(unittest.TestCase):
+    def test_motion_dimensions_limits_and_incomplete_data(self):
+        from media import SLOTS, MOTION_SIZES, RGB_MOTION, frame_size
+        from studio_template import decode_bsm, encode_bsm
+        from studio_media import compatible_animation
+        for key,(w,h) in MOTION_SIZES.items():
+            limit = SLOTS[key][4]
+            stride = frame_size(key,RGB_MOTION,limit)
+            self.assertEqual(stride,w*h*2)
+            data = encode_bsm(key,[b'\xe0\x07'*(w*h)]*limit,RGB_MOTION)
+            self.assertEqual(len(data),8+stride*limit)
+            with self.assertRaises(ValueError):
+                frame_size(key,RGB_MOTION,limit+1)
+            for bad in (data[:-1],data+b'x',data[:6]+b'\x04'+data[7:]):
+                with self.assertRaises(ValueError):
+                    decode_bsm(key,bad)
+            legacy = encode_bsm(key,[b'\x12'*(SLOTS[key][2][0]*SLOTS[key][2][1]//2)])
+            self.assertEqual(compatible_animation(key,legacy),legacy)
+
     def test_exact_native_rgb565_roundtrip(self):
         # A saved background can be opened in Правка without accumulating conversion loss.
         data = bytes((i*37+i//256) & 255 for i in range(108800))
@@ -98,7 +116,7 @@ class EditorTest(unittest.TestCase):
         from studio_crop import Crop
         for slot in ('photo','home','splash','character'):
             dialog = Crop(self.win,self.image,slot)
-            dialog.set_mode(slot)
+            self.assertEqual(dialog.slot,'photo' if slot=='home' else slot)
             dialog.turn(90)
             dialog.set_framing('blur')
             dialog.controls['zoom'].setValue(120)
@@ -106,8 +124,8 @@ class EditorTest(unittest.TestCase):
             dialog.controls['sharpness'].setValue(65)
             dialog.controls['x'].setValue(24)
             dialog.toggle_dither(True)
-            name = 'home' if slot=='photo' else slot
-            frames,native = load_media(self.image,name,color=slot=='photo' or dialog.rgb_still,**dialog.options())
+            name = 'home' if dialog.slot=='photo' else slot
+            frames,native = load_media(self.image,name,color=dialog.slot=='photo' or dialog.rgb_still,**dialog.options())
             self.assertEqual(dialog.display_pixels().tobytes(),unpack(frames[0],name,native).tobytes(),slot)
             dialog.close()
 
@@ -128,9 +146,82 @@ class EditorTest(unittest.TestCase):
         frames,native = load_media(gif,'home',**dialog.options())
         self.assertEqual(dialog.display_pixels().tobytes(),unpack(frames[0],'home',native).tobytes())
         self.assertEqual(len(frames),2)
-        dialog.set_mode('photo')
+        dialog.future.result(timeout=5)
+        dialog.ready()
+        dialog.stop()
+        dialog.seek.setValue(2)
+        self.assertEqual(dialog.display_pixels().tobytes(),unpack(frames[1],'home',native).tobytes())
+        dialog.as_photo.click()
+        self.assertEqual(dialog.slot,'photo')
+        self.assertEqual(dialog.display_pixels().getpixel((42,16)),(0,0,255))
         self.assertEqual(len(dialog.encoded_photo()),108800)
         dialog.close()
+
+    def test_motion_preview_and_export_in_both_orientations(self):
+        from studio_crop import Crop
+        from media import RGB_MOTION
+        from studio_template import encode_bsm
+        from studio_frames import edit
+        img = Image.new('RGB',(84,128),'red')
+        img.paste('blue',(30,0,84,100))
+        gif = self.folder/'two.gif'
+        img.save(gif,save_all=True,append_images=[Image.new('RGB',img.size,'lime')],duration=220)
+        for slot in ('home','character','splash'):
+            self.win.orient(slot!='character')
+            dialog = Crop(self.win,gif,slot)
+            dialog.future.result(timeout=5)
+            dialog.ready()
+            dialog.stop()
+            dialog.turn(90)
+            dialog.set_framing('blur')
+            dialog.controls['zoom'].setValue(122)
+            dialog.controls['contrast'].setValue(90)
+            items,mode = load_media(gif,slot,**dialog.options())
+            self.assertEqual(mode,RGB_MOTION)
+            self.assertEqual(len(items),len(dialog.indices))
+            for n,raw in enumerate(items,1):
+                dialog.seek.setValue(n)
+                self.assertEqual(dialog.display_pixels().tobytes(),unpack(raw,slot,mode).tobytes())
+            encoded = encode_bsm(slot,items,mode)
+            order = range(len(items))
+            from studio_scene import frames
+            flipped = edit(encoded,slot,order,True)
+            self.assertEqual(frames(slot,flipped)[0].tobytes(),
+                             frames(slot,encoded)[0].transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes())
+            self.assertEqual(edit(flipped,slot,order,True),encoded)
+            dialog.close()
+
+    def test_short_webp_and_animation_without_source(self):
+        from studio_crop import Crop
+        from studio_template import encode_bsm
+        from studio_scene import frames
+        for extension in ['gif','webp']:
+            path = self.folder/('short.'+extension)
+            Image.new('RGB',(90,140),'red').save(path,save_all=True,duration=30,lossless=True,
+                          append_images=[Image.new('RGB',(90,140),'blue')])
+            dlg = Crop(self.win,path,'home')
+            dlg.future.result(timeout=5)
+            dlg.ready()
+            dlg.stop()
+            self.assertEqual(dlg.indices,[0,1])
+            data = encode_bsm('home',*load_media(path,'home',**dlg.options()))
+            dlg.reject()
+            path.unlink()
+            saved = tuple(frames('home',data))
+            crop = Crop(self.win,saved,'home')
+            crop.stop()
+            self.assertTrue(crop.unmodified())
+            self.assertEqual(encode_bsm('home',*load_media(saved,'home',**crop.options())),data)
+            crop.dim.click()
+            self.assertEqual(crop.values['light'],60)
+            darker = encode_bsm('home',*load_media(saved,'home',**crop.options()))
+            self.assertNotEqual(data,darker)
+            crop.dim.click()
+            self.assertTrue(crop.unmodified())
+            crop.seek.setValue(2)
+            crop.as_photo.click()
+            self.assertEqual(crop.display_pixels().getpixel((34,15)),(0,0,255))
+            crop.reject()
 
 
 if __name__ == '__main__':

@@ -1,4 +1,5 @@
-/* BSM1 byte 6: 0 = half-size gray, 1 = native gray, 2 = single RGB565 photo. */
+/* BSM1 byte 6: 0/1 = half/native gray, 2 = native RGB565 still,
+ * 3 = RGB565 animation (160x85 background or 92x92 player). */
 #include <stdint.h>
 #include <string.h>
 
@@ -18,7 +19,11 @@ static const char *const paths[] = {
     "/Internal/BSI/SPLASH.BSM", "/Internal/BSI/HOME.BSM", "/Internal/BSI/CHAR.BSM",
 };
 static uint8_t counts[3], frames[3];
-static uint8_t format[3];
+static struct media_info {
+    uint8_t shift, rgb;
+    uint16_t stride;
+    unsigned bytes;
+} media[3];
 static uint8_t failed;
 static uint32_t last;
 static int8_t previous = -1;
@@ -43,11 +48,6 @@ OVL_TEXT(viz) static void scan_style(void)
 enum { MEDIA_TOP = (PANEL_WIDTH - PANEL_HEIGHT) / 2 };
 static int pitch(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE / 4 : PANEL_PITCH; }
 static int height(int slot) { return slot == BSI_CHARACTER ? BSI_CHARACTER_SIZE : PANEL_HEIGHT; }
-static unsigned frame_bytes(int slot)
-{
-    unsigned size = (unsigned)(pitch(slot) * height(slot) / 2);
-    return format[slot] == 2 ? size * 16 : format[slot] ? size * 4 : size;
-}
 
 OVL_TEXT(viz) void bsi_media_read(void)
 {
@@ -62,11 +62,15 @@ OVL_TEXT(viz) void bsi_media_read(void)
             long bytes = fs_file_size(f);
 
             if (fs_read(f, h, sizeof h) == sizeof h && !memcmp(h, "BSM1", 4) &&
-                h[4] == slot && h[5] && h[5] <= MAX_FRAMES && !h[7] &&
+                h[4] == slot && h[5] && h[5] <= (slot == BSI_SPLASH ? 28 : MAX_FRAMES) && !h[7] &&
                 (!h[6] || (slot == BSI_CHARACTER && h[6] == 1) ||
-                 (slot != BSI_HOME && h[6] == 2 && h[5] == 1))) {
-                format[slot] = h[6];
-                if (bytes == (long)(MEDIA_HEADER + h[5] * frame_bytes(slot)))
+                 (slot != BSI_HOME && h[6] == 2 && h[5] == 1) || h[6] == 3)) {
+                struct media_info *m = &media[slot];
+                m->shift = !h[6] || (h[6] == 3 && slot != BSI_CHARACTER);
+                m->rgb = h[6] >= 2;
+                m->stride = (uint16_t)((pitch(slot) * (m->rgb ? 8 : 2)) >> m->shift);
+                m->bytes = m->stride * (height(slot) >> m->shift);
+                if (bytes == (long)(MEDIA_HEADER + h[5] * m->bytes))
                     counts[slot] = h[5];
             }
             fs_close(f);
@@ -88,23 +92,34 @@ static void media_band(const display_band_t *b)
     _Static_assert(sizeof data >= DISPLAY_BAND_ROWS * BSI_CHARACTER_SIZE / 2, "native character band");
     int slot = b->arg & 3u;
     int crop = BSI_PORTRAIT && slot != BSI_CHARACTER ? MEDIA_TOP : 0;
-    unsigned shift = !format[slot];
-    int row_bytes = (pitch(slot) * 2) >> shift;
+    const struct media_info *m = &media[slot];
+    unsigned shift = m->shift;
+    int row_bytes = m->stride;
     int first = (b->ya - b->y0) >> shift, rows = ((b->yb - b->y0) >> shift) - first + 1;
-    long length = rows * row_bytes, offset = (long)(MEDIA_HEADER + (b->arg >> 2) * frame_bytes(slot)) + first * row_bytes;
+    long length = rows * row_bytes, offset = (long)(MEDIA_HEADER + (b->arg >> 2) * m->bytes) + first * row_bytes;
     fs_file_t *f = counts[slot] ? fs_open_read(paths[slot]) : NULL;
-    if (f && format[slot] == 2) {
-        /* Stream just the visible part of each row directly into the band.
-         * No decompression or full-size framebuffer for a static picture. */
-        long n = (long)(b->cx1 - b->cx0 + 1) * 2;
+    if (f && m->rgb) {
+        /* Read the visible pixels once per source row. Expand from right to
+         * left in the existing display band, including odd portrait crops. */
+        int left = b->cx0 - b->x0 + crop, width = b->cx1 - b->cx0 + 1;
+        int phase = left & shift;
+        long n = ((width + phase + shift) >> shift) * 2;
+        long pos = offset + (left >> shift) * 2;
         for (int y = b->ya; y <= b->yb; y++) {
-            long pos = MEDIA_HEADER + ((y - b->y0) * pitch(slot) * 4 + b->cx0 - b->x0 + crop) * 2;
             uint16_t *dst = b->band + (y - b->band_y) * DISPLAY_W + b->cx0;
+            if (y != b->ya && ((y - b->y0) & shift)) {
+                memcpy(dst, dst - DISPLAY_W, (unsigned)width * 2);
+                continue;
+            }
             if (fs_seek(f, pos) != pos || fs_read(f, dst, (unsigned long)n) != n) {
                 failed |= (uint8_t)(1u << slot);
                 counts[slot] = 0;
                 break;
             }
+            if (shift)
+                for (int x = width - 1; x >= 0; --x)
+                    dst[x] = dst[(x + phase) >> 1];
+            pos += row_bytes;
         }
         fs_close(f);
         return;

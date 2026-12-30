@@ -3,8 +3,20 @@ from pathlib import Path
 from datetime import datetime
 import shutil
 from PIL import Image
-from media import SLOTS, RGB_STILL, STILL_SIZES, frame_size, read_frames, write_frames
+from media import (SLOTS, RGB_STILL, RGB_MOTION, STILL_SIZES, MOTION_SIZES,
+                   frame_size, read_frames, write_frames)
 from studio_image import PANEL, compose, pack_rgb565
+
+
+def compatible_animation(slot, data):
+    """Make an install-only copy that older firmware can decode."""
+    from studio_image import pack_gray
+    from studio_template import decode_bsm, encode_bsm
+    frames, mode = decode_bsm(slot,data)
+    if mode != RGB_MOTION:
+        return data
+    packed = (pack_gray(unpack(raw,slot,mode), True) for raw in frames)
+    return encode_bsm(slot, packed, slot=='character')
 
 
 def color_photo(path, light, x, y, fit, dither=True, **adjustments):
@@ -13,11 +25,12 @@ def color_photo(path, light, x, y, fit, dither=True, **adjustments):
         return pack_rgb565(rgb,dither)
 
 
-def load_media(path, name, light, x, y, fit, color=False, **adjustments):
+def load_media(path, name, light, x, y, fit, color=False, motion=False, **adjustments):
     slot = SLOTS[name][0]
-    native = name == 'character'
+    native = RGB_MOTION if motion else name == 'character'
+    suffix = path.suffix.lower() if isinstance(path, Path) else ''
     if color and name == 'home':
-        if path.suffix.lower() == '.rgb':
+        if suffix == '.rgb':
             with path.open('rb') as f:
                 data = f.read(108801)
             if len(data) != 108800:
@@ -25,7 +38,7 @@ def load_media(path, name, light, x, y, fit, color=False, **adjustments):
         else:
             data = color_photo(path, light, x, y, fit, **adjustments)
         return [data], False
-    if path.suffix.lower() != '.bsm':
+    if suffix != '.bsm':
         if color and name in STILL_SIZES:
             dither = adjustments.pop('dither', True)
             with Image.open(path) as src:
@@ -59,6 +72,8 @@ def save_media(folder, name, frames, native):
 
 
 def unpack(data, name, native):
+    if native == RGB_MOTION:
+        return Image.frombytes('RGB', MOTION_SIZES[name], data, 'raw', 'BGR;16')
     if native == RGB_STILL:
         return Image.frombytes('RGB', STILL_SIZES[name], data, 'raw', 'BGR;16')
     if name == 'home' and len(data) == 108800:

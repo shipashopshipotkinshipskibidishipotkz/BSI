@@ -67,7 +67,7 @@ def _options(e, section):
     if e.kind == 'text':
         yield 'Положение', 'align', {'l': 'Слева', 'c': 'По центру', 'r': 'Справа'}
     if e.kind == 'cover':
-        yield 'Оттенок', 'tint', {'gray': 'Монохром', '1': 'Цвет темы'}
+        yield 'Обложка', 'tint', {'gray': 'Чёрно-белая', '1': 'Цвет темы'}
         yield 'Знак паузы', 'pause', {'1': 'Вкл.', '0': 'Выкл.'}
     if e.kind == 'bar':
         yield 'Дорожка', 'track', COLORS
@@ -149,8 +149,11 @@ class LayerEditor:
             grid.addWidget(spin, i//2*2 + 1, i%2)
         box.addLayout(grid)
         if e.kind == 'cover':
-            box.addWidget(label('Для GIF нужен размер 92 × 92.', 'sub', True))
+            box.addWidget(label('Для своего фото или GIF нужен размер 92 × 92.', 'sub', True))
         for title, key, choices in _options(e, self.section):
+            if key == 'tint' and self.profile.style.flags & 16:
+                # This setting only affects album art, never a custom image.
+                continue
             if key != 'field':
                 choices = {None: 'Цветная' if key == 'tint' else 'По умолчанию', **choices}
             control = choice(choices, e.attrs.get(key), lambda v, k=key: self._set_layer(k, v))

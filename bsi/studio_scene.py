@@ -81,7 +81,14 @@ def scene(template, section, art, index=0, selected=None):
     slot = slot_for(profile, section, art is not None)
     images = frames(slot, template.media[slot]) if slot in template.media else []
     picture = images[index % len(images)] if images else None
-    if section == 'boot':
+    if slot is not None:
+        return preview_media(profile,slot,picture,art,selected)
+    return render(profile,section,None,art,selected)
+
+
+def preview_media(profile,slot,picture,art,selected=None):
+    """Same screen compositing for the editor and an installed template."""
+    if slot == 'splash':
         im = Image.new('RGB', profile.size, 'black')
         panel_picture(im, picture or Image.new('L', (160,85), 12))
         x, y = im.width // 2, im.height // 2
@@ -91,6 +98,5 @@ def scene(template, section, art, index=0, selected=None):
             d.text((x,y-1), 'BSI', 'white', font=ImageFont.truetype('segoeuib.ttf',28), anchor='mm')
         return im.resize((im.width*2, im.height*2), Image.Resampling.NEAREST), []
     if slot == 'character':
-        art = picture
-    return render(profile, section, picture if section == 'idle' else None, art, selected,
-                  custom_picture=slot == 'character')
+        return render(profile,'np',None,picture,selected,custom_picture=True)
+    return render(profile,'idle',picture,art,selected)

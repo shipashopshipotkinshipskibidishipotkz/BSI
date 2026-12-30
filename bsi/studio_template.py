@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 from zlib import error as ZlibError
 
-from media import SLOTS, frame_size
+from media import SLOTS, RGB_MOTION, frame_size
 from studio_theme import (ANIMATIONS, CONFIG, DISPLAY, MOTION, STYLE, THEME, LAYOUT, LOOK,
                           FONTS, PHOTO, LIMITS, Profile, merge, read_text, replace_bytes)
 
@@ -20,8 +20,8 @@ MEDIA['photo'] = PHOTO
 # Those are the only paths a template or a backup is ever allowed to touch.
 BOUNDS = {**LIMITS, STYLE: 8, PHOTO: 320*170*2,
           **{'GILB/' + name: 8*1024*1024 for name in FONTS}}
-for key, (_, _, (w, h), _, limit) in SLOTS.items():
-    BOUNDS[MEDIA[key]] = 8 + limit * (4232 if key == 'character' else w*h//2)
+for key, (_, _, _, _, limit) in SLOTS.items():
+    BOUNDS[MEDIA[key]] = 8 + limit * frame_size(key, RGB_MOTION, limit)
 EXTENSION = '.bsitpl'
 
 
@@ -94,7 +94,7 @@ def _write_archive(path, meta, files):
 
 
 def _read_archive(path, kind):
-    if Path(path).stat().st_size > 20*1024*1024:
+    if Path(path).stat().st_size > sum(BOUNDS.values()) + 1024*1024:
         raise ValueError('Архив слишком большой.')
     try:
         with ZipFile(path) as z:
