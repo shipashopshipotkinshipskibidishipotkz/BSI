@@ -1,5 +1,7 @@
 # BSI Gothic 1.6.2-dev и Studio 3.4
 
+> Это описание версии 1.6.2-dev. В [Gothic 1.7.5](../README.md#downloads) обе ориентации входят в один образ. [Управление](ROTATION.md) · [Studio 3.5](releases/studio-3.5.0.md)
+
 Тестовая версия для **SNOWSKY Echo Mini 512 МБ**. На модели 8 ГБ эти образы использовать нельзя. На физическом устройстве загрузка, скорость отрисовки, звук, расход энергии и работа с разными картами памяти пока не проверены.
 
 [Скачать прошивку](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.6.2-dev) · [Скачать Studio и темы](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/studio-v3.4.0) · [Управление плеером и блокировка](VISUALS.md)

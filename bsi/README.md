@@ -1,21 +1,10 @@
-# BSI Gothic · 1.6.1-dev
+# BSI Gothic 1.7.5 · ресурсы и тесты
 
-[Новые режимы плеера и экран блокировки](VISUALS.md) · [Интеграционный тест симулятора](test-visuals.sh)
+**SNOWSKY Echo Mini 512 МБ.** В одном образе `MINIV926.IMG` доступны 320 × 170 и 170 × 320. Модель 8 ГБ не поддерживается. Прошивка 1.7.5 прошла программные проверки, запуск на физическом плеере ещё не подтверждён.
 
-[Выбор ориентации и настройка языка](NEXT.md) · [Что изменилось в прошивке](releases/1.6.1-dev.md) · [Новое в Studio](releases/studio-3.3.0.md)
+[Скачать прошивку и Studio 3.5](../README.md#downloads) · [Установка](../README.md#install) · [Восстановление](RECOVERY-RU.md)
 
-| Для Echo Mini 512 МБ | Первая установка | Обновление Gothic |
-| --- | --- | --- |
-| Горизонтальная версия | [Gothic 320 × 170](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/BSI-1.6.1-dev-Gothic-512M.zip) | [MINIV916.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/MINIV916.IMG) |
-| Вертикальная версия | [Portrait 170 × 320](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/BSI-1.6.1-dev-Portrait-512M.zip) | [MINIV917.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/MINIV917.IMG) |
-
-[SHA-256 прошивки](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.1-dev/SHA256SUMS.txt) · [Studio 3.3 для Windows](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.3.0/BSI-Studio.exe) · [Темы](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.3.0/BSI-Themes-RU.zip) · [SHA-256 Studio](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/studio-v3.3.0/SHA256SUMS.txt)
-
-**Предварительные версии.** Образы 1.6.1-dev проверены в симуляторе. Загрузка на устройстве ещё не проверена. Не устанавливайте их на плеер с 8 ГБ памяти.
-
-[Предыдущая версия 1.4.0-rc2](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.4.0-rc2) · [Очередь и испытания на плеере](QUEUE.md) · [Диагностика](STUDIO-DIAGNOSTICS.md)
-
-[Скачать прошивку и BSI Studio](../README.md#downloads) · [Установка](../README.md#install) · [Восстановление](RECOVERY-RU.md)
+[Изменения 1.7.5](releases/1.7.5.md) · [Поворот и кнопки](ROTATION.md) · [Режимы плеера](VISUALS.md) · [Очередь](QUEUE.md) · [Studio 3.5](releases/studio-3.5.0.md)
 
 Основа — GILB v2026.12.09. В меню Gothic и Modern прошивка
 называется BSI. Версия и дата сборки доступны в Settings → System → About.
@@ -23,12 +12,6 @@ USB-накопитель и последовательная консоль ис
 BSI USB DAC. Метка существующего тома, USB VID/PID и серийные номера
 сохранены. Прошивка не переименовывает подключённые Bluetooth-наушники.
 
-[Полный архив 1.3.3-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/BSI-1.3.3-dev-512M.zip) · [MINIV909.IMG](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/MINIV909.IMG) · [HOME.BSM](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/HOME.BSM) · [SHA-256](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.3.3-dev/SHA256SUMS.txt) · [Предварительный релиз](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/tag/v1.3.3-dev)
-
-Сборка 1.3.3-dev для 512 МБ использует `UPDATE_IMG=MINIV909.IMG`.
-[Что происходит при сбое microSD](ARTWORK.md#переключение-треков-с-microsd).
-В опубликованной 1.1.0 используется `MINIV902.IMG`.
-[Установка и подключение телефона](../README.md#phone) описаны в основном руководстве.
 Для совместимости оставлены GILB.TXT с прежним
 маркером формата, каталог GILB, очередь, индексы, плейлисты, форматы тем,
 шрифтов, EQ и приложений. Переименовывать эти файлы и папки вручную не нужно.
@@ -38,7 +21,7 @@ BSI USB DAC. Метка существующего тома, USB VID/PID и се
 
 ## Обложки
 
-В Studio 3.3 откройте **Музыка → Найти треки на плеере → Высокое · 112 × 112 → Подготовить на плеере**. Для microSD укажите папку с треками, затем корень карты через **На microSD или в папку**. Подготовленные записи `GILB/ART2` включают два размера. Совместимые миниатюры `GILB/ART1` плеер создаёт автоматически на microSD.
+В Studio 3.5 откройте **Музыка → Найти треки на плеере → Высокое · 112 × 112 → Подготовить на плеере**. Для microSD укажите папку с треками, затем корень карты через **На microSD или в папку**. Подготовленные записи `GILB/ART2` включают два размера. Совместимые миниатюры `GILB/ART1` плеер создаёт автоматически на microSD.
 **Settings → Display → Embedded art** включает и отключает
 чтение картинок из тегов. Положение Off сохраняется в `BSI/SETTINGS.TXT`
 как `embedded_art=off`. [Подробности и тесты](ARTWORK.md).
@@ -150,7 +133,7 @@ anim_speed=slow
 Симулятор использует FFmpeg и виртуальный выход SDL. Измерения на самом
 плеере нужны отдельно.
 
-## Настройки Studio 3.3
+## Настройки Studio 3.5
 
 В [Studio](../README.md#studio) можно менять палитру, макеты, шрифты и работу экрана. Параметр `usb=mobile` в GILB.TXT включает Mobile DAC при подключении, `usb=ask` возвращает меню. Для [сравнения версий](PERFORMANCE.md) доступны тесты и замеры.
 
@@ -171,7 +154,7 @@ anim_speed=slow
 
 ## Фото и GIF
 
-В [Studio 3.3](../README.md#studio) неподвижные фотографии по умолчанию сохраняются в цвете RGB565 с исходным соотношением сторон. Фон `GILB/PHOTOS/Gothic.RGB` и заставка имеют размер 320 × 170, фото в области обложки — 92 × 92. Начиная с BSI 1.3.2-dev файлы `SPLASH.BSM` и `CHAR.BSM` с одним цветным кадром содержат значение 2 в байте 6 заголовка BSM1 (отсчёт от нуля). Данные читаются полосами. Для старой прошивки на этих двух экранах выберите «Монохром / GIF». Чтобы вернуть детали при переходе со старого шаблона, повторно загрузите оригинал.
+В [Studio 3.5](../README.md#studio) неподвижные фотографии по умолчанию сохраняются в цвете RGB565 с исходным соотношением сторон. Фон `GILB/PHOTOS/Gothic.RGB` и заставка имеют размер 320 × 170, фото в области обложки — 92 × 92. Начиная с BSI 1.3.2-dev файлы `SPLASH.BSM` и `CHAR.BSM` с одним цветным кадром содержат значение 2 в байте 6 заголовка BSM1 (отсчёт от нуля). Данные читаются полосами. Для старой прошивки на этих двух экранах выберите «Монохром / GIF». Чтобы вернуть детали при переходе со старого шаблона, повторно загрузите оригинал.
 
 Для работы из командной строки три файла можно заменить независимо. Конвертер переводит JPEG, PNG или GIF
 в 16 оттенков серого и формирует папку BSI. Внутренний формат BSM позволяет
@@ -235,8 +218,7 @@ wsl -d SnowSkyMini -u snow -- bash bsi/test-target.sh
 Georgia Bold в заголовках и MS Gothic для японских знаков и кириллицы мелкого
 текста. Генератор принимает пути к другим шрифтам и проверяет латиницу,
 русский алфавит с Ё и ё, основную кану и выборку кандзи. Файлы установленных
-шрифтов и сгенерированные растровые таблицы хранятся локально. Пункты меню сейчас
-на английском. Метаданные и тексты песен могут содержать все три письменности.
+шрифтов и сгенерированные растровые таблицы хранятся локально. В меню доступны русский и английский языки. Метаданные и тексты песен могут содержать все три письменности.
 
 Тест запускает симулятор 512m в отдельном временном каталоге с тестовым FLAC.
 Режим `all` собирает симулятор один раз, создаёт отдельные образы дисков

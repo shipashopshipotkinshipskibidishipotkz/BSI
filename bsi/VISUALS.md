@@ -1,4 +1,4 @@
-# Воспроизведение в BSI Gothic 1.7.5-dev
+# Воспроизведение в BSI Gothic 1.7.5
 
 Для Echo Mini **512 МБ** обе [ориентации экрана](ROTATION.md) доступны в одном образе. Установка прошивки на модель 8 ГБ не поддерживается.
 
@@ -30,7 +30,7 @@
 | :---: | :---: | :---: |
 | ![Без подбора цветов](../docs/images/bsi-161/static.png) | ![Сиреневые акценты](../docs/images/bsi-161/player.png) | ![Тёплые акценты](../docs/images/bsi-161/palette.png) |
 
-[Галерея предыдущего выпуска 1.6.2-dev](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.6.2-dev/Preview.html). Откройте HTML в браузере и переключайте ориентацию или используйте стрелки.
+[Галерея 1.7.5 · 22 снимка из симулятора](https://github.com/shipashopshipotkinshipskibidishipotkz/BSI/releases/download/v1.7.5/Preview.html). Откройте HTML в браузере и выберите ориентацию.
 
 ## Блокировка
 
